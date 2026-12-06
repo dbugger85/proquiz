@@ -1220,7 +1220,7 @@ export const STRINGS = {
     'n-triple': 'Trippel',
     'n-bomb': 'Bombe',
     'n-hotseat': 'Den varme stolen',
-    'n-rescue': 'Redningsaksjon',
+    'n-rescue': 'Rednings\u00ADaksjon', // soft hyphen: breaks as «Rednings-aksjon» only when the space is too narrow
     'n-turbo': 'Turbo',
     'n-jackpot': 'Jackpot',
     'n-freeze': 'Frys',

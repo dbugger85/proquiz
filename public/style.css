@@ -199,6 +199,16 @@ input[type='number']:focus,
 select:focus {
   border-color: var(--light);
 }
+/* Text fields get one ring on their own edge, not the border plus a floating outline with a gap. */
+input[type='text']:focus-visible,
+input[type='search']:focus-visible,
+input[type='number']:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+  border-color: var(--focus);
+}
 input[type='number'] {
   width: 6em;
 }
@@ -4673,23 +4683,33 @@ kbd {
 .crazy-kinds {
   border: 1px solid var(--edge);
   border-radius: var(--r-m);
-  padding: 0.6rem 0.9rem 0.8rem;
-  margin: 0.6rem 0 0; /* the legend sits on the top edge, so it needs room under the hint above */
+  padding: 0.7rem 0.9rem 0.8rem;
+  margin: 0.6rem 0 0;
   min-width: 0; /* a fieldset is as wide as its contents by default, which pushed it past the panel */
 }
+/* The heading sits inside the box (float takes it off the border), so the glass shine never runs through it. */
 .crazy-kinds legend {
+  float: left;
+  width: 100%;
   font-weight: 700;
-  padding: 0 0.3rem;
+  padding: 0;
+  margin-bottom: 0.2rem;
+}
+.crazy-kinds legend + * {
+  clear: both;
 }
 #crazy-kind-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(7.25rem, 100%), 1fr)); /* two columns in the lobby panel */
+  /* two columns in the normal lobby panel, never more than three (four made Redningsaksjon run out of a wide box) */
+  grid-template-columns: repeat(auto-fill, minmax(max(9.5rem, (100% - 1.5rem) / 3), 1fr));
   gap: 0 0.75rem;
 }
 #crazy-kind-list .check {
   min-height: 48px;
   gap: 0.4rem;
   line-height: 1.2;
+  min-width: 0;
+  overflow-wrap: anywhere; /* a name never runs out of the box, even if a column gets narrow */
 }
 .kind-icon {
   display: inline-grid;
