@@ -97,9 +97,10 @@ test('bomb: no question, the picking team loses the value at once (undo gives it
   assert.deepEqual(s.q.result, { type: 'boom', teamId: 'r', amount: 500 });
   assert.equal(score(s, 'r'), -500);
   assert.equal(s.event.type, 'boom');
-  assert.equal(s.picker, 'r');
+  assert.equal(s.picker, 'b'); // the turn to pick passes on
   s = apply(s, { type: 'undo' });
   assert.equal(score(s, 'r'), 0);
+  assert.equal(s.picker, 'r');
   assert.equal(s.phase, 'special');
   // With negative scores switched off, a bomb stops at zero.
   const z = run(game({ '0-4': 'bomb' }, { allowNegative: false }), { type: 'pick', c: 0, i: 4 }, { type: 'next', now: 0 });
@@ -128,7 +129,7 @@ test('rescue: the team in last place answers alone, and a wrong answer costs not
   assert.equal(s.q.solo, 'b');
   s = run(s, { type: 'arm', now: 0 }, { type: 'wrong', now: 1 });
   assert.equal(score(s, 'b'), 0);
-  assert.equal(s.picker, 'r');
+  assert.equal(s.picker, 'b'); // nobody got it, so the turn to pick passes on
 });
 
 test('turbo: three questions in a row for the picking team, 5 seconds each, no penalty', () => {

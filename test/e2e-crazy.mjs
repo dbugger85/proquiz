@@ -138,7 +138,9 @@ try {
   await shot(tv, 'crazy-bomb-boom-tv');
   await shot(blue, 'crazy-bomb-phone');
   assert.equal(score('Blue Steel'), 100);
+  assert.notEqual(state().picker, id('Blue Steel')); // after a bomb the turn to pick passes on
   await space('board');
+  srv.hub.dispatch({ type: 'setPicker', teamId: id('Blue Steel') }); // the host hands it back, for the hot seat below
 
   // Hot seat: only Blue answers; wrong costs half of 300.
   await reveal(0, 2, 'hotseat');

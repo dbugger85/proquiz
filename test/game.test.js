@@ -284,13 +284,28 @@ test('after a wrong answer the others can buzz, the wrong team cannot', () => {
   assert.equal(score(s, 'r'), -100);
 });
 
-test('when every team has answered wrong the answer is revealed and the picker stays', () => {
+test('when every team has answered wrong the answer is revealed and the next team picks', () => {
   let s = armedAt(started());
   for (const id of ['r', 'b', 'g']) s = run(s, { type: 'buzz', teamId: id, now: 1100 }, { type: 'wrong', now: 1200 });
   assert.equal(s.phase, 'revealed');
   assert.deepEqual(s.q.result, { type: 'nobody' });
   assert.equal(s.deadline, null);
+  assert.equal(s.picker, 'b');
+});
+
+test('nobody gets it: the turn to pick passes on, round and round, and undo brings it back', () => {
+  let s = armedAt(started());
   assert.equal(s.picker, 'r');
+  s = apply(s, { type: 'timeout', now: 11_000 }); // nobody buzzed
+  assert.equal(s.picker, 'b');
+  assert.equal(apply(s, { type: 'undo' }).picker, 'r');
+  s = run(s, { type: 'next' }, { type: 'pick', c: 1, i: 0 }, { type: 'reveal' }); // the host shows the answer
+  assert.equal(s.picker, 'g');
+  s = run(s, { type: 'next' }, { type: 'pick', c: 1, i: 1 }, { type: 'reveal' });
+  assert.equal(s.picker, 'r'); // back to the first team
+  // A right answer still gives the pick to the team that got it.
+  s = run(s, { type: 'next' }, { type: 'pick', c: 0, i: 0 }, { type: 'arm', now: 1000 }, { type: 'buzz', teamId: 'g', now: 1100 }, { type: 'correct' });
+  assert.equal(s.picker, 'g');
 });
 
 test('timers: nobody buzzes, and running out of answer time counts as wrong', () => {
@@ -371,7 +386,7 @@ test('only the picking team gets the board on its phone: names, points and used 
   s = apply(s, { type: 'pick', c: 1, i: 0 });
   assert.equal(phoneView(s, 'r').board, undefined); // gone once a question is open
   s = run(s, { type: 'reveal' }, { type: 'next', now: 0 });
-  assert.deepEqual(phoneView(s, 'r').board[1].used, [true, false]);
+  assert.deepEqual(phoneView(s, 'b').board[1].used, [true, false]); // nobody got it, so Blue picks now
 });
 
 test('used tiles cannot be picked again', () => {

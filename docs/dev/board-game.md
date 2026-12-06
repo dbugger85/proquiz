@@ -10,6 +10,10 @@ the TV shows the category and bet ticks, then the question with answer ticks, th
 
 (`set.round2 = {categories}`, setting `round2`, on by default, lobby tick `#round2-setting` shown only when the quiz has one): `state.round` is 1 or 2, and `boardOf(s)` (crazy.js, re-exported by game.js) is the board being played; everything that reads the board goes through it. `hostView`/`displayView` put the current board in `set.categories` (the host also keeps `set.round2`), so the screens don't care which round it is, and views carry `round`. `endBoard()` in round 1 with a round 2 runs `startRound2()`: `round = 2`, fresh `used`, `picker = lastPlace()`, specials re-placed (`placeAllSpecials()`), pot kept, phase `round2` (the intro; event `round2`, phone status `round2`, music mood `board`), and `next` goes to `board`. Validation problems on round 2 have `r: 2`; the editor's `boardParts(r)` draws either board and `openQuestion(c, i, r)` edits it; AI-filled marks use `2:c-i`. `gapsOf()` gives round 2 tiles `r: 2` and `names2`; `buildRequest({round2, round2Topics})` and `parseReply(…, {round2})` handle making one.
 
+## Who picks next
+
+A right answer gives `state.picker` to the team that got it (`correct`). When nobody gets it (result `timeout` or `nobody`: nobody buzzed, every team answered wrong, a solo team answered wrong, or the host's `reveal`) and after a bomb, `passPick()` gives the pick to the next team in `s.teams`, wrapping round; not during a turbo run. Owner's choice, 2026-12-06.
+
 ## Picking on the phone
 
 (setting `phonePick`, on by default): `phoneView` gives the picking team `canPick` and `board` (category names, values and `used` only, never questions, answers, files or specials) while the phase is `board`. The phone sends `pick {c, i}`, and the server adds its `teamId`. `pick` in game.js refuses non-integer tiles and, when a `teamId` is given, anyone but `state.picker` or the setting being off. Host clicks (no `teamId`) always work. The phone shows categories first, then their points (`pickStage()`, `pickCat`). The host's board hint and the TV say the team picks on its phone when that phone is connected.
