@@ -223,7 +223,8 @@ try {
   await shot(home, 'web-home-play');
   await home.evaluate(() => scrollTo(0, 0));
   // Play alone: /play without a link lists the quizzes in this browser that can be played alone. Nothing of this
-  // browser's own yet, so only the sample Quick quiz in the page's language; tapping it gives the usual start screen.
+  // browser's own yet, so only the sample Quick quiz in the page's language; tapping it gives the start screen, and
+  // the quiz is played from this device with its pictures and clip (local mode), so nothing is left out.
   await home.click('#lang-no');
   assert.equal(await home.textContent('#play-btn'), 'Spill alene');
   await home.click('#lang-en');
@@ -232,12 +233,14 @@ try {
   assert.equal(new URL(home.url()).pathname + new URL(home.url()).hash, '/play');
   assert.equal(await home.textContent('.play-pick-head'), 'Play a quiz alone');
   const pickRows = (pg) => pg.$$eval('.play-pick', (els) => els.map((a) => [a.querySelector('.play-pick-title').textContent, a.querySelector('.play-pick-meta').textContent]));
-  assert.deepEqual(await pickRows(home), [['Sample quick quiz', '13 questions · Sample']]); // two of its 15 need a picture or a clip
+  assert.deepEqual(await pickRows(home), [['Sample quick quiz', '15 questions · Sample']]);
   assert.deepEqual(await home.$$eval('.play-pick, button, a.btn', (els) => els.filter((el) => el.offsetParent && el.getBoundingClientRect().height < 48).map((el) => el.textContent)), []);
   await home.click('.play-pick');
   await home.waitForSelector('body[data-play=start]');
   assert.equal(await home.textContent('#play-card .quiz-title'), 'Sample quick quiz');
-  assert.equal(await home.textContent('.play-left-out'), 'Questions left out because they need a picture or sound: 2');
+  assert.equal(await home.locator('.play-left-out').count(), 0);
+  assert.equal(new URL(home.url()).hash, '#local.quick-sample');
+  assert.equal(await home.getAttribute('body', 'data-local'), 'yes');
   await home.goto(`${base}/`);
   await home.waitForSelector('#code');
 
@@ -925,14 +928,14 @@ try {
   // board quizzes are not listed. (The quiz is made straight in the browser's store, and taken away again.)
   const picker = await open('/play', { width: 390, height: 844 }, 'picker', { context: 'home' });
   await picker.waitForSelector('body[data-play=pick] .play-picks');
-  assert.deepEqual(await pickRows(picker), [['Sample quick quiz', '13 questions · Sample']]);
+  assert.deepEqual(await pickRows(picker), [['Sample quick quiz', '15 questions · Sample']]);
   const pickId = await picker.evaluate(async (set) => {
     const made = await (await import('/js/quizapi.js')).api.create(set);
     return made.id ?? made;
   }, aloneQuiz);
   await picker.reload();
   await picker.waitForSelector('body[data-play=pick] .play-picks');
-  assert.deepEqual(await pickRows(picker), [['Two for one', '2 questions'], ['Sample quick quiz', '13 questions · Sample']]);
+  assert.deepEqual(await pickRows(picker), [['Two for one', '2 questions'], ['Sample quick quiz', '15 questions · Sample']]);
   await picker.waitForTimeout(200);
   await shot(picker, 'web-play-picker');
   await picker.click('.play-pick:has-text("Two for one")');
@@ -943,7 +946,84 @@ try {
   await playScreen(picker, 'answer');
   await picker.waitForSelector('body[data-music=thinking], body[data-music=hot]', { state: 'attached' }); // the music of a real game
   await picker.evaluate(async (id) => (await import('/js/quizapi.js')).api.remove(id), pickId);
+
+  // One of the browser's own quizzes with a cover and a question picture (kept in this browser's store): played
+  // from the list, it shows them (local mode: the files come out of IndexedDB as blob: addresses, no room, no
+  // server), and the challenge only carries the question without a picture.
+  const mine = await picker.evaluate(async () => {
+    const { api } = await import('/js/quizapi.js');
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="#0a5cc2"/><circle cx="80" cy="50" r="30" fill="#ffd23f"/></svg>';
+    const { name } = await api.upload(new File([svg], 'own.svg', { type: 'image/svg+xml' }));
+    const questions = [{ question: 'Which shape is this?', options: ['Circle', 'Square'], correct: 0, image: name }, { question: 'One and one?', options: ['2', '3'], correct: 0 }];
+    const made = await api.create({ v: 1, kind: 'quick', title: 'My pictures', cover: name, sections: [{ name: 'Only', seconds: 5, questions }] });
+    return { id: made.id, name };
+  });
+  const asked = [];
+  picker.on('request', (r) => asked.push(r.url()));
+  await picker.goto(`${base}/play`);
+  await picker.waitForSelector('body[data-play=pick] .play-picks');
+  assert.deepEqual(await pickRows(picker), [['My pictures', '2 questions'], ['Sample quick quiz', '15 questions · Sample']]);
+  await picker.click('.play-pick:has-text("My pictures")');
+  await playScreen(picker, 'start');
+  assert.equal(new URL(picker.url()).hash, `#local.${mine.id}`);
+  assert.equal(await picker.locator('.play-left-out').count(), 0);
+  assert.equal(await picker.textContent('.quiz-meta'), 'Quick quiz · 2 questions');
+  const shows = (pg, sel) => pg.waitForFunction((sel) => document.querySelector(sel)?.naturalWidth > 0 && document.querySelector(sel).src.startsWith('blob:'), sel);
+  await shows(picker, '.play-cover');
+  const coverUrl = await picker.getAttribute('.play-cover', 'src');
+  await shot(picker, 'web-play-local-start');
+  await picker.click('.play-go');
+  await playScreen(picker, 'answer');
+  await shows(picker, '#stage img.play-img');
+  await shot(picker, 'web-play-local-picture');
+  await picker.click('.choice[aria-label="Circle"]');
+  await playScreen(picker, 'result');
+  await shows(picker, '#stage img.play-img.settled');
+  await picker.click('.play-next');
+  await playScreen(picker, 'answer');
+  await picker.click('.choice[aria-label="3"]');
+  await playScreen(picker, 'result');
+  await picker.click('.play-next');
+  await playScreen(picker, 'over');
+  assert.equal(await picker.textContent('.play-you-got'), 'You got 1 of 2');
+  assert.equal(await picker.textContent('.play-dare-sub'), 'Your friend only gets the questions without pictures or sound: 1. On those you got 0 of 1');
+  await picker.waitForSelector('#play-share[data-state=ready]');
+  const localDare = await decodeShare(decodeURIComponent(await picker.getAttribute('#play-share a.share-whatsapp', 'href')).replace(/^.*#/, ''));
+  assert.deepEqual(localDare.challenge, { name: localDare.challenge.name, right: 0, of: 1, points: 0 });
+  assert.deepEqual(localDare.left, [{ s: 0, i: 0 }]);
+  assert.equal(await picker.locator('.play-add').count(), 0); // it is this browser's own quiz already
+  await shot(picker, 'web-play-local-end');
+  assert.deepEqual(asked.filter((u) => u.includes('/files/') || u.includes('/r/') || u.includes(mine.name)), [], 'the quiz and its picture never leave the browser');
+  // Back at the list, the picture's blob: address is let go of.
+  await picker.goto(`${base}/play`);
+  await picker.waitForSelector('body[data-play=pick] .play-picks');
+  const blobState = (url) =>
+    new Promise((done) => {
+      const im = new Image();
+      im.onload = () => done('still there');
+      im.onerror = () => done('gone');
+      im.src = url;
+    });
+  const errorsBefore = errors.length;
+  assert.equal(await picker.evaluate(blobState, coverUrl), 'gone');
+  assert.match(errors.splice(errorsBefore).join(), /^(picker: Failed to load resource: net::ERR_FILE_NOT_FOUND)?$/); // the browser notes the address that is gone
   await picker.close();
+  // "Try it yourself" in the editor's Share window opens the same local mode in a new tab.
+  const ed2 = await open('/editor', { width: 1366, height: 768 }, 'editor try', { context: 'home' });
+  await ed2.click('.ed-item:has-text("My pictures")');
+  await ed2.click('.ed-head .ed-share');
+  await ed2.waitForSelector('#share-dialog[open] .share-play');
+  assert.equal(await ed2.getAttribute('#share-form .share-play', 'href'), `/play#local.${mine.id}`);
+  assert.equal(await ed2.textContent('#share-form .share-play-local'), 'Here on this device it is played with its pictures and sound');
+  await shot(ed2, 'web-editor-share-try');
+  assert.equal(await ed2.getAttribute('#share-form .share-play', 'target'), '_blank');
+  const tryIt = await open(`/play#local.${mine.id}`, { width: 1366, height: 768 }, 'try it', { context: 'home' }); // (the link's own new tab)
+  await playScreen(tryIt, 'start');
+  assert.equal(await tryIt.textContent('#play-card .quiz-title'), 'My pictures');
+  await shows(tryIt, '.play-cover');
+  await tryIt.close();
+  await ed2.evaluate(async (id) => (await import('/js/quizapi.js')).api.remove(id), mine.id);
+  await ed2.close();
 
   // Export one quiz: the same .proquiz.json the laptop writes, the pictures and the clip inside, made in the browser.
   const [one] = await Promise.all([ed.waitForEvent('download'), ed.click('.ed-head button:has-text("Export")')]);

@@ -75,7 +75,7 @@ npm run skill        # the Claude skill: writes skill/proquiz/format.md + limits
 | Playing a Quick quiz alone (`/play`) | `lib/alone.js`, `public/play.html`, `public/js/play.js`, `public/js/quickparts.js` | `docs/dev/web.md` "Play alone" (decisions: `solo-plan.md`) |
 | Editor, quizzes on disk, uploads, archive, description and cover, export/import format | `store.js`, `lib/store-core.js`, `public/js/editor.js`, `public/js/quizapi.js`, `public/editor.html`, `lib/validate.js`, `lib/fileformat.js`, `docs/file-format.md` | `docs/dev/editor.md` |
 | Making, filling and translating quizzes with AI; the Claude skill | `lib/aiquiz.js`, `lib/quizguide.js`, `skill/proquiz/*`, `scripts/skill-build.mjs` | `docs/dev/ai.md` (decisions: `claude-plan.md`) |
-| Pictures, clips and the trim bar, unveil, clip playback, picture search, song search, credits | `public/js/clip.js`, `pictures.js`, `songs.js`, `lib/validate.js`, `public/js/display.js` | `docs/dev/media-and-pictures.md` |
+| Pictures, clips and the trim bar, unveil, clip playback, picture search, song search, credits | `public/js/clip.js`, `public/js/unveil.js`, `pictures.js`, `songs.js`, `lib/validate.js`, `public/js/display.js` | `docs/dev/media-and-pictures.md` |
 | Extra languages in a quiz | `lib/languages.js`, `public/flags/` | `docs/dev/languages.md` |
 | Protocol, roles, fair buzzing, tunnel, PIN, keep-awake | `lib/hub.js`, `server.js`, `public/js/net.js`, `lib/tunnel.js`, `public/js/wake.js` | `docs/dev/network-and-remote.md` |
 | New-version notice, Update now, packaging, releasing | `lib/update.js`, `lib/selfupdate.js`, `scripts/build.mjs` | `docs/dev/update-and-release.md` |

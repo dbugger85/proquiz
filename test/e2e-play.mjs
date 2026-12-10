@@ -39,7 +39,7 @@ const quiz = {
       translations: { no: { name: 'Oppvarming' } },
       questions: [
         { question: 'Which of these is a fruit?', options: ['Apple', 'Hammer', 'Cloud', 'Shoe'], correct: 0, translations: { no: { question: 'Hvilken av disse er en frukt?', options: ['Eple', 'Hammer', 'Sky', 'Sko'] } } },
-        { question: 'Which flag is this?', options: ['Norway', 'Sweden'], correct: 0, image: 'flag.svg' },
+        { question: 'Which flag is this?', options: ['Norway', 'Sweden'], correct: 0, image: 'sample-flag-japan.svg' },
         { question: 'What is 2 + 2?', options: ['3', '4', '5'], correct: 1 },
       ],
     },
@@ -55,6 +55,26 @@ const quiz = {
   ],
 };
 const single = { v: 1, kind: 'quick', title: 'Just one', sections: [{ name: 'Only', seconds: 5, questions: [{ question: 'Yes or no?', options: ['Yes', 'No'], correct: 0 }] }] };
+// One of the host's own quizzes with a cover, a picture, a slowly appearing picture and a trimmed sound clip (the
+// built-in sample's files, which the laptop serves at /files/): played whole in local mode (/play#local.<id>).
+const local = {
+  v: 1,
+  kind: 'quick',
+  title: 'With pictures',
+  cover: 'sample-mercury.svg',
+  sections: [
+    {
+      name: 'Only',
+      seconds: 8,
+      questions: [
+        { question: 'Which planet is this?', options: ['Mercury', 'Mars'], correct: 0, image: 'sample-mercury.svg' },
+        { question: 'Which flag is appearing?', options: ['Japan', 'Norway'], correct: 0, image: 'sample-flag-japan.svg', unveil: 6, unveilStyle: 'blur' },
+        { question: 'Which song is this?', options: ['Twinkle', 'Jingle'], correct: 0, audio: 'sample-twinkle.mp3', audioStart: 1, audioLength: 2 },
+        { question: 'What is 1 + 1?', options: ['2', '3'], correct: 0 },
+      ],
+    },
+  ],
+};
 const board = JSON.parse(readFileSync(new URL('../sets/sample.json', import.meta.url), 'utf8'));
 
 // `sheet: true` pretends the browser has a share sheet (what it was given is kept in window.__shared).
@@ -533,12 +553,14 @@ try {
 
   // ----- No link at all (/play, the front page's "Play alone"): a list of the quizzes here that can be played alone.
   // On the laptop that is the host's own Quick quizzes and the sample in the page's language. Not listed: a board
-  // quiz, an archived quiz, one with problems and one where every question needs a picture. -----
+  // quiz, an archived quiz and one with problems. A quiz where every question needs a picture is listed: a quiz
+  // from this list is played from here, with its pictures and clips. -----
   const make = async (set) => (await (await fetch(`${base}/api/sets`, { method: 'POST', body: JSON.stringify({ set }) })).json()).id;
   await make(quiz);
   await make({ ...single, title: 'Broken', sections: [{ name: 'Only', questions: [{ question: 'No right answer?', options: ['Yes', 'No'] }] }] });
   await make({ ...board, title: 'A board of my own' });
-  await make({ ...single, title: 'Only pictures', sections: [{ name: 'Only', questions: [{ question: 'Which flag?', options: ['Yes', 'No'], correct: 0, image: 'flag.svg' }] }] });
+  await make({ ...single, title: 'Only pictures', sections: [{ name: 'Only', questions: [{ question: 'Which flag?', options: ['Yes', 'No'], correct: 0, image: 'sample-mercury.svg' }] }] });
+  const localId = await make(local);
   const away = await make({ ...single, title: 'Put away' });
   await fetch(`${base}/api/sets/${away}/archived`, { method: 'PUT', body: JSON.stringify({ archived: true }) });
   await one.goto(`${base}/play`);
@@ -546,22 +568,27 @@ try {
   await one.waitForSelector('.play-picks');
   assert.equal(await one.textContent('.play-pick-head'), 'Play a quiz alone');
   const rows = (pg) => pg.$$eval('.play-pick', (els) => els.map((a) => [a.querySelector('.play-pick-title').textContent, a.querySelector('.play-pick-meta').textContent]));
-  assert.deepEqual(await rows(one), [['Play test', '5 questions'], ['Sample quick quiz', '13 questions · Sample']]);
+  assert.deepEqual(
+    (await rows(one)).sort((a, b) => (a[1].includes('Sample') ? 1 : b[1].includes('Sample') ? -1 : a[0].localeCompare(b[0]))),
+    [['Only pictures', '1 question'], ['Play test', '6 questions'], ['With pictures', '4 questions'], ['Sample quick quiz', '15 questions · Sample']],
+  );
+  assert.equal((await rows(one)).at(-1)[0], 'Sample quick quiz'); // your own first
   assert.equal(await one.locator('.play-go').count(), 0);
   await tapTargets(one, 'picker');
   await shot(one, 'play-picker');
   // Norwegian: the page's texts, and the Norwegian sample instead of the English one.
   await one.click('#lang-no');
   assert.equal(await one.textContent('.play-pick-head'), 'Spill en quiz alene');
-  assert.deepEqual((await rows(one)).map(([title]) => title), ['Play test', 'Lynquiz-eksempel']);
+  assert.deepEqual((await rows(one)).map(([title]) => title).sort(), ['Lynquiz-eksempel', 'Only pictures', 'Play test', 'With pictures']);
   await one.click('#lang-en');
-  // Tapping a quiz opens its ordinary start screen (with the note about the question that needs a picture) …
+  // Tapping a quiz opens its start screen in local mode: every question is played, so no left-out note …
   await one.click('.play-pick:has-text("Play test")');
   await screen(one, 'start');
   assert.equal(await one.textContent('.quiz-title'), 'Play test');
-  assert.equal(await one.textContent('.quiz-meta'), 'Quick quiz · 5 questions');
-  assert.equal(await one.textContent('.play-left-out'), 'Questions left out because they need a picture or sound: 1');
-  assert.match(one.url(), /\/play#d1\./);
+  assert.equal(await one.textContent('.quiz-meta'), 'Quick quiz · 6 questions');
+  assert.equal(await one.locator('.play-left-out').count(), 0);
+  assert.match(one.url(), /\/play#local\.[a-z0-9-]+$/);
+  assert.equal(await one.getAttribute('body', 'data-local'), 'yes');
   // … and Back in the browser is the list again; the sample plays too.
   await one.goBack();
   await screen(one, 'pick');
@@ -571,6 +598,166 @@ try {
   await one.click('.play-go');
   await screen(one, 'section');
   await tune(one, 'board');
+
+  // ----- Local mode: one of the host's own quizzes, played from here with its cover, pictures and sound clip -----
+  const clip = (pg) => pg.evaluate(async () => (await import('/js/clip.js')).clipTime());
+  const clipIs = (pg, what, timeout = 8000) =>
+    pg.waitForFunction(
+      async (what) => {
+        const c = await import('/js/clip.js');
+        return what === 'playing' ? c.clipPlaying() : what === 'ended' ? c.clipEnded() : !c.clipPlaying();
+      },
+      what,
+      { timeout },
+    );
+  const loaded = (pg, sel) => pg.waitForFunction((sel) => document.querySelector(sel)?.naturalWidth > 0, sel);
+  const outside = [];
+  one.on('request', (r) => !r.url().startsWith(base) && !/^(data|blob):/.test(r.url()) && outside.push(r.url()));
+  await one.goto(`${base}/play`);
+  await screen(one, 'pick');
+  await one.click('.play-pick:has-text("With pictures")');
+  await screen(one, 'start');
+  assert.equal(one.url(), `${base}/play#local.${localId}`);
+  assert.equal(await one.getAttribute('body', 'data-local'), 'yes');
+  assert.equal(await one.textContent('#play-card h1'), 'Play it yourself');
+  assert.equal(await one.textContent('.quiz-meta'), 'Quick quiz · 4 questions'); // all of them
+  assert.equal(await one.locator('.play-left-out').count(), 0);
+  await loaded(one, '.play-cover'); // the cover picture
+  assert.equal(await one.getAttribute('.play-cover', 'src'), '/files/sample-mercury.svg');
+  await tapTargets(one, 'local start');
+  await shot(one, 'play-local-start');
+
+  // A picture: with the question from "get ready", through the answers, and still there at the result.
+  await one.click('.play-go');
+  await screen(one, 'ready');
+  await loaded(one, '#stage img.play-img');
+  assert.equal(await one.getAttribute('#stage img.play-img', 'src'), '/files/sample-mercury.svg');
+  assert.equal(await one.textContent('.phone-question'), 'Which planet is this?');
+  await screen(one, 'answer');
+  await loaded(one, '#stage img.play-img');
+  assert.equal(await music(one), 'thinking');
+  await tapTargets(one, 'local picture');
+  await shot(one, 'play-local-picture');
+  await one.click('.choice[aria-label="Mercury"]');
+  await screen(one, 'result');
+  await loaded(one, '#stage img.play-img.settled');
+  await shot(one, 'play-local-result');
+  await one.click('.play-next');
+
+  // A slowly appearing picture: a canvas that stays hidden through "get ready", sharpens while the answers are
+  // open, and is the clear picture at the result.
+  await screen(one, 'ready');
+  await one.waitForSelector('#stage canvas.play-img.unveil.blur[data-step]');
+  assert.equal(await one.getAttribute('#stage canvas.unveil', 'data-pct'), '0');
+  assert.equal(await one.locator('#stage img.play-img').count(), 0);
+  await screen(one, 'answer');
+  await one.waitForFunction(() => Number(document.querySelector('#stage canvas.unveil')?.dataset.pct) >= 30);
+  assert.ok(Number(await one.getAttribute('#stage canvas.unveil', 'data-pct')) < 100);
+  assert.ok(Number(await one.getAttribute('#stage canvas.unveil', 'data-blur')) > 0);
+  await shot(one, 'play-local-unveil');
+  await one.click('.choice[aria-label="Norway"]');
+  await screen(one, 'result');
+  assert.equal(await one.locator('#stage canvas').count(), 0);
+  await loaded(one, '#stage img.play-img.settled');
+  assert.equal(await one.getAttribute('#stage img.play-img', 'src'), '/files/sample-flag-japan.svg');
+  await shot(one, 'play-local-unveil-result');
+  await one.click('.play-next');
+
+  // A sound clip: it plays from "get ready" (its trimmed part: from 1 s, for 2 s), the music is quiet meanwhile,
+  // "Play the sound again" starts it over, and the speaker button stops it.
+  await screen(one, 'ready');
+  await clipIs(one, 'playing');
+  assert.ok((await clip(one)).time >= 0.9, 'the clip starts at its start');
+  assert.equal(await music(one), 'silent');
+  assert.equal(await one.textContent('.play-clip-again'), 'Play the sound again');
+  await one.waitForSelector('.play-clip .clip-viz.on');
+  await screen(one, 'answer');
+  assert.equal(await music(one), 'silent');
+  await clipIs(one, 'ended');
+  let at = await clip(one);
+  assert.ok(at.paused && at.time > 2.8 && at.time < 3.4, `the trimmed part stops by itself: ${at.time}`);
+  await one.waitForSelector('.play-clip .clip-viz:not(.on)');
+  await one.click('.play-clip-again');
+  await clipIs(one, 'playing');
+  at = await clip(one);
+  assert.ok(at.time < 2.5, `again from its start: ${at.time}`);
+  await tapTargets(one, 'local clip');
+  await shot(one, 'play-local-clip');
+  await one.click('#sound-btn'); // sound off: the clip stops, and its button offers to turn the sound on
+  await clipIs(one, 'quiet');
+  assert.equal(await one.textContent('.play-clip-again'), 'Turn the sound on to listen');
+  await one.click('.play-clip-again');
+  assert.equal(await one.getAttribute('#sound-btn', 'aria-pressed'), 'true');
+  assert.equal(await one.textContent('.play-clip-again'), 'Play the sound again');
+  await one.click('.choice[aria-label="Twinkle"]');
+  await screen(one, 'result');
+  await clipIs(one, 'quiet');
+  assert.equal((await clip(one)).paused, true);
+  await one.click('.play-next');
+  await screen(one, 'answer', 9000);
+  assert.equal(await one.locator('#stage .play-img, #stage .play-clip').count(), 0); // a plain question
+  assert.equal(await music(one), 'thinking'); // and the music is back
+  await one.click('.choice[aria-label="2"]');
+  await screen(one, 'result');
+  await one.click('.play-next');
+
+  // The end: the whole score, and a challenge that carries only the question without a picture or sound.
+  await screen(one, 'over');
+  assert.equal(await one.textContent('.play-you-got'), 'You got 3 of 4');
+  assert.equal(await one.textContent('.play-dare-sub'), 'Your friend only gets the questions without pictures or sound: 1. On those you got 1 of 1');
+  await shareReady(one);
+  assert.match(await waWords(one), /^I got 1 of 1 on With pictures\. Can you beat me\? /);
+  const sent = await decodeShare((await waText(one)).replace(/^.*#/, ''));
+  assert.deepEqual(sent.left, [{ s: 0, i: 0 }, { s: 0, i: 1 }, { s: 0, i: 2 }]);
+  assert.deepEqual({ right: sent.challenge.right, of: sent.challenge.of }, { right: 1, of: 1 });
+  assert.ok(sent.challenge.points > 0 && sent.challenge.points < (await points(one, '.play-end-points')), 'only that question’s points');
+  assert.doesNotMatch(JSON.stringify(sent.pkg), /sample-|\.svg|\.mp3/); // no pictures travel
+  await tapTargets(one, 'local end');
+  await shot(one, 'play-local-end');
+  await one.click('#lang-no');
+  assert.equal(await one.textContent('.play-dare-sub'), 'Vennen din får bare spørsmålene uten bilder eller lyd: 1. På dem fikk du 1 av 1');
+  await one.click('#lang-en');
+  // The friend opens that link: text-only as before, one question, and the challenge fits it.
+  const friendUrl = (await waText(one)).replace(/^.*(\/play#)/, `${base}$1`);
+  const pal = await open(friendUrl.replace(base, ''), { width: 390, height: 844 }, 'play-local-friend');
+  await screen(pal, 'start');
+  assert.equal(await pal.getAttribute('body', 'data-local'), 'no');
+  assert.equal(await pal.textContent('.play-dare'), 'Kari got 1 of 1. Can you beat that?');
+  assert.equal(await pal.textContent('.quiz-meta'), 'Quick quiz · 1 question');
+  assert.equal(await pal.textContent('.play-left-out'), 'Questions left out because they need a picture or sound: 3');
+  assert.equal(await pal.locator('.play-cover, .play-img').count(), 0);
+  await pal.context().close();
+
+  // A quiz where every question needs a picture can be played here, but there is nothing to send as a challenge.
+  await one.goto(`${base}/play`);
+  await screen(one, 'pick');
+  await one.click('.play-pick:has-text("Only pictures")');
+  await screen(one, 'start');
+  await one.click('.play-go');
+  await screen(one, 'answer', 9000);
+  await one.click('.choice[aria-label="Yes"]');
+  await screen(one, 'result');
+  await one.click('.play-next');
+  await screen(one, 'over');
+  assert.equal(await one.textContent('.play-no-dare'), 'Every question here needs a picture or sound, so this quiz can’t be sent as a challenge');
+  assert.equal(await one.locator('#play-share, .play-name, .play-dare-head').count(), 0);
+  await shot(one, 'play-local-no-dare');
+  assert.deepEqual(outside, [], 'nothing is loaded from the internet');
+
+  // A quiz that is not here (or a board quiz) in local mode: a short message and the way back to the list.
+  const before = errors.length;
+  await one.goto(`${base}/play#local.not-a-quiz-here`);
+  await screen(one, 'bad');
+  assert.match(errors.splice(before).join(), /^play-one: Failed to load resource: .* 404/); // the browser notes the laptop's "no such quiz"
+  assert.equal(await one.textContent('#play-card h2'), 'Can’t find that quiz');
+  assert.equal(await one.textContent('.quiz-bad'), 'This quiz is not saved on this device');
+  await tapTargets(one, 'local missing');
+  await one.click('.play-to-picks');
+  await screen(one, 'pick');
+  await one.goto(`${base}/play#local.sample`);
+  await screen(one, 'cant');
+  assert.equal(await one.textContent('.play-cant'), 'Only a Quick quiz can be played alone. A board quiz needs a host who judges the answers');
+  assert.equal(await one.locator('.play-open').count(), 0);
 
   // ----- A board quiz can't be played alone: a short explanation and a way to the quiz itself -----
   const boardLink = await encodeShare(board);

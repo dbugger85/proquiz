@@ -191,8 +191,9 @@ A **Quick quiz** you got as a link can be played by yourself: tap **Play it your
 - Your friend opens the link, sees your score, plays the same quiz and is told who won. Most right answers wins; with the same number, the points decide (faster answers give more). Then they can send their score back.
 - Nothing is stored anywhere: the quiz, the name and the score travel inside the link. So a score can be faked, and anyone can play twice. It is for fun between friends.
 - A link has no pictures or sound clips, so questions that need one are left out, and the start screen says how many.
-- In the editor, the **Share** window of a Quick quiz has **Try it yourself**, which plays the quiz alone in a new tab. Board quizzes can't be played alone (someone has to judge the answers).
-- On the website's front page, **Play alone** lists the Quick quizzes kept in your browser (and the sample) so you can play one without a link.
+- **Your own quizzes are played with everything.** On the website's front page, **Play alone** lists the Quick quizzes kept in your browser (and the sample). A quiz you pick there is played from your own device, so you get its cover, its pictures (also the slowly appearing ones) and its sound clips, and no question is left out. A sound clip has a **Play the sound again** button. Nothing is sent anywhere.
+- In the editor, the **Share** window of a Quick quiz has **Try it yourself**, which plays your quiz the same way in a new tab. Board quizzes can't be played alone (someone has to judge the answers).
+- A challenge is still a link without pictures. If your quiz has picture or sound questions, your friend only gets the other questions, and the challenge carries your score on those. The end screen tells you so.
 - You get the same background music as in a real game. The speaker button at the top turns the music and the sound effects off and on.
 - If the quiz has a **link at the end**, it shows as a button on the end screen.
 

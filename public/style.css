@@ -8436,6 +8436,64 @@ button.accent:focus-visible span {
 .play-team .verdict-badge .mark {
   font-size: 3.8rem;
 }
+/* One of your own quizzes played with its files (local mode): the cover on the start card, the question's picture
+   (a canvas while it appears slowly), the "listen" row of a sound clip, and the credits at the result. */
+.play-card .play-cover {
+  align-self: center;
+  width: min(100%, 15rem);
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: var(--r-m);
+  border: 1px solid var(--edge);
+  background: var(--glass);
+}
+.play-team .play-img {
+  flex: none;
+  align-self: center;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(30vh, 15rem);
+  margin: 0;
+  object-fit: contain;
+  border-radius: 14px;
+  filter: none;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 0.28);
+}
+.play-team .play-img.settled {
+  max-height: min(22vh, 11rem);
+}
+.play-clip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem 1rem;
+}
+.play-clip .clip-viz {
+  height: 2.6rem;
+  margin: 0;
+  gap: 0.3rem;
+}
+.play-clip .clip-viz span {
+  width: 0.5rem;
+  background: currentColor;
+}
+.play-team .play-credit {
+  margin: -0.6rem 0 0;
+  max-width: 100%;
+  font-size: 0.75rem;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+.play-team .play-dare-sub,
+.play-team .play-no-dare {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  max-width: 34ch;
+  text-wrap: balance;
+}
 /* The challenge (solo-plan.md Step 4): the sender's score on the start card, both scores at the end, the name
    field and the share row on the coloured panel. */
 .play-card .play-dare {

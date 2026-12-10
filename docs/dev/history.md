@@ -149,3 +149,11 @@ Three additions for 2.7.0, built the same evening as 2.6.0 was released.
 - **Play alone on the website's front page:** a third button in the hosting card opens `/play` without a link, which now lists the quizzes in this browser that can be played alone (and the sample) instead of saying the link is bad. This replaces solo-plan.md's "no front-page button yet".
 - **Left out on purpose:** the link's text is not translated into a quiz's extra languages (it would need a new kind of translation slot in the editor's table, the AI translation and the skill); every phone shows the same text. The host lobby does not mention the link.
 - **For the owner to try on real devices:** scan the QR code from the sofa on the real TV; tap the button on an iPhone and an Android phone (it opens in a new tab); and listen to the music on `/play` on an iPhone (after Start, after switching apps and coming back, and with the speaker button off).
+
+## Your own quizzes played alone with their pictures and sound (owner: "it should", 2026-12-10) — built 2026-12-10, not released
+
+- **Local mode on `/play`** (`/play#local.<quiz id>`): a quiz saved on the device is played whole, with its cover on the start screen, question pictures, slowly appearing pictures (pixels or blur, the TV's own drawing) and sound clips (trimmed as in a real game, with **Play the sound again**; the background music is quiet for a clip question). The files come from the browser's store on the website (object URLs, let go of afterwards) and from the laptop's own server on the laptop; nothing is sent anywhere. The front page's **Play alone** list and the editor's **Try it yourself** use it, the built-in sample too. A quiz from a link stays text-only, exactly as before.
+- **A fair challenge:** the challenge link is still text-only, so the friend gets only the questions without pictures or sound. `lib/alone.js` now keeps every question's result (`marks`), and the challenge carries the score on only those questions (`resultOn()`); the end screen says so in one line, and says why there is no challenge when every question needs a picture.
+- **Moved, not changed:** the unveil drawing went from display.js to `public/js/unveil.js` so the TV and `/play` share it.
+- **For the owner to try on real devices:** a quiz of your own with a sound clip on an iPhone.
+

@@ -13,7 +13,19 @@ let current = null; // { key, audio, clip, ended, playing }
 let lastSeq = null;
 let endTimer = null;
 
-const urlFor = fileUrl;
+// Where a clip's file is read from: /files/… (or the room's files). The play-alone page, playing one of the
+// browser's own quizzes on the website, reads them from the browser store instead: setClipSource(name → address).
+// forgetClips() drops the loaded players (their addresses may stop working, and the next quiz has its own).
+let urlFor = fileUrl;
+export function setClipSource(urlOf = fileUrl) {
+  forgetClips();
+  urlFor = urlOf;
+}
+export function forgetClips() {
+  stopClip();
+  for (const a of players.values()) a.removeAttribute('src');
+  players.clear();
+}
 const endOf = (clip) => (clip.length > 0 ? clip.start + clip.length : Infinity);
 
 function player(file) {

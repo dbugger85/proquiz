@@ -103,6 +103,7 @@ A Quick quiz can be played alone, and the score sent to a friend as a challenge.
 - `name` is the sender's name: one line, at most 20 characters, and it may be empty. `right` and `of` are how many questions were answered right and how many were played (`of` is 1 to 300, `right` is 0 to `of`). `points` is 0 to 1,000,000. All three numbers are whole.
 - A `challenge` that does not follow this is ignored, and the quiz still opens. A name is tidied (control characters removed, cut to 20 characters) rather than refused.
 - The questions in `left` are not played, so `of` counts only the others. A challenge whose `of` does not match the quiz is not shown.
+- A challenge sent from your own quiz played with its pictures and sound (`/play#local.<id>`, which is an address on your own device and not a link to send) is the same text-only link: `right`, `of` and `points` then count only the questions that are not in `left`, the ones the friend gets.
 - The link version stays 1. A ProQuiz from before challenges ignores the field and reads the link as an ordinary quiz link, and pasting a `/play` link into the editor's Import window adds the quiz.
 - A link with a challenge may be 300 characters longer than a quiz link (12,300), so a quiz that just fits as a link can still be sent as a challenge.
 - A link carries one score, the sender's. Whoever opens it plays the same quiz and sees who won: more right answers wins, and with the same number the points decide; the same of both is a draw. Their own score can then be sent back the same way.

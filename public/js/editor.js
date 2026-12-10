@@ -482,12 +482,18 @@ async function shareQuiz() {
           shareRow({ text: t('shareMessage', { title }), url: shareUrl(HOSTED ? location.origin : WEBSITE, link.fragment), title }),
           HOSTED ? null : h('p', { class: 'muted share-small' }, t('shareOpensOn', { site: WEBSITE.replace(/^https?:\/\//, '') })),
           h('p', { class: 'muted share-small' }, t('shareAnyone')),
-          // A Quick quiz can be played alone from its link (the /play page): try it here, in a new tab.
-          ...(canPlayAlone(set, link.left)
-            ? [h('p', { class: 'muted share-play-hint' }, t('aloneTryHint')), h('div', { class: 'share-row share-play-row' }, h('a', { class: 'btn share-play', href: `/play#${link.fragment}`, target: '_blank', rel: 'noopener' }, t('aloneTry')))]
-            : []),
+          // Whoever gets the link can play a Quick quiz alone from it (the /play page), when a question is left in it.
+          canPlayAlone(set, link.left) ? h('p', { class: 'muted share-play-hint' }, t('aloneTryHint')) : null,
         ]
       : [h('p', { class: 'share-note share-too-big' }, t('share-too-big'))]),
+    // Try it here, in a new tab: the saved quiz itself, played from this device with its pictures and clips
+    // (/play#local.<id>, web.md "Play alone"), so also a quiz whose every question has a picture.
+    ...(canPlayAlone(set)
+      ? [
+          hasFiles ? h('p', { class: 'muted share-small share-play-local' }, t('aloneTryLocal')) : null,
+          h('div', { class: 'share-row share-play-row' }, h('a', { class: 'btn share-play', href: `/play#local.${id}`, target: '_blank', rel: 'noopener' }, t('aloneTry'))),
+        ]
+      : []),
     h('h3', {}, t('shareFileHead')),
     h('p', { class: 'muted' }, t('shareFileIntro')),
     fileRow,

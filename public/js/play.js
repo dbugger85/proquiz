@@ -3,18 +3,26 @@
 // is the ordinary Quick rules with one player, so there is no room, no host and no TV. The screens are a player's
 // phone from a real game (the same classes, and the same answer buttons from quickparts.js).
 //
+//
+// /play#local.<quiz id> is one of your own quizzes, played on the device it is saved on ("local mode"): the quiz
+// and its pictures and clips are read from this browser's store on the website, and from the laptop's own server
+// there (only the host's own browser may). It is played whole, with the cover, the pictures (also the slowly
+// appearing ones) and the sound clips. Nothing is sent anywhere, and a link from somebody else stays text-only.
+//
 // Everything in a link is somebody else's text: it is only ever put on the page as text (h() and textContent).
 import { decodeShare, encodeShare, shareUrl, playUrl, ShareError, WEBSITE, MAX_CHALLENGE_NAME } from '/lib/sharelink.js';
-import { startAlone, stepAlone, aloneView, resultOf, playable, canPlayAlone, challengeFits, compare } from '/lib/alone.js';
-import { shownQuizzes } from '/lib/store-core.js';
-import { validateSet, modeOf } from '/lib/validate.js';
+import { startAlone, stepAlone, aloneView, aloneMedia, resultOf, resultOn, playable, canPlayAlone, challengeFits, compare } from '/lib/alone.js';
+import { shownQuizzes, ID } from '/lib/store-core.js';
+import { validateSet, modeOf, usedFiles, IMAGE_NAME } from '/lib/validate.js';
 import { COLORS } from '/lib/game.js';
 import { mainLang, languagesOf, languageName, flagUrl, browserLang, textOf } from '/lib/languages.js';
-import { t, pts, countText, setLang, getLang, guessLang, translatePage } from './i18n.js';
+import { t, pts, countText, setLang, getLang, guessLang, translatePage, licenseName } from './i18n.js';
 import { $, h, fill, inkFor, countdown, runCountdowns, endLinkButton } from './ui.js';
 import { choiceButtons, mineRight, rightWas } from './quickparts.js';
 import { sounds, unlockAudio } from './sounds.js';
 import { syncMusic, stopMusic } from './music.js';
+import { syncClip, stopClip, preloadClips, setClipSource, forgetClips, clipPlaying } from './clip.js';
+import { unveilCanvas, runUnveil } from './unveil.js';
 import { keepAwake } from './wake.js';
 import { HOSTED } from './env.js';
 import { shareRow } from './share.js';
@@ -29,9 +37,14 @@ const COLOR = COLORS[4]; // the "phone" is one colour, like a player's in a game
 // that can't be played alone) or { step: 'ok', set, left, of, challenge, fragment }. `set` and `left` are kept
 // exactly as the link had them (a challenge link is made from the same two, see encodeShare()); `of` is the number
 // of questions that are played; `challenge` is the sender's score when the link has one that fits this quiz.
+// In local mode (#local.<id>) an 'ok', 'cant' or 'bad' link also has `local`: for 'ok' it is { id, names, url,
+// release, shareLeft }: the quiz's files (`names`), where the page reads one (`url(name)`), `release()` to let go
+// of them, and `shareLeft`: the questions a text-only link of this quiz leaves out (null when the quiz is too
+// big for a link). `left` is then empty: every question is played.
 let link = { step: 'loading' };
-// The picker's quizzes (/play without a link): null while they are being found, then [{ id, builtIn, title, of,
-// fragment }] for every Quick quiz here that can be played alone and fits in a link.
+let loadSeq = 0;
+// The picker's quizzes (/play without a link): null while they are being found, then [{ id, builtIn, title, of }]
+// for every Quick quiz here that can be played alone.
 let picks = null;
 let pickSeq = 0;
 let canMake = HOSTED; // is there an editor to send somebody to from here? (on the laptop only for the host's own browser)
@@ -47,6 +60,9 @@ let myName = ''; // the name field on the end screen (kept here, because every r
 let dare = null;
 let dareSeq = 0;
 let dareTimer = null;
+let plays = 0; // games started on this page, so a clip starts over when the same question comes again
+let clipKey = null; // the clip question showing, and how many times "play it again" was pressed on it
+let replays = 0;
 
 const read = (key) => {
   try {
@@ -86,10 +102,92 @@ const play = (name) => soundOn && sounds[name]();
 // It starts with the game (so after the Start tap, which is what lets a browser play sound), follows the phase
 // (the ticking tune speeds up in the last seconds, the party tune after the fanfare at the end), and is quiet when
 // the sound button is off, on the start screen and while the tab is hidden. `body[data-music]` says which tune.
+// A question's own sound clip (local mode) needs quiet, as in a real game: no music from "get ready" to the result.
 function music() {
+  clip();
   const g = game?.game;
   if (!g || !soundOn || document.hidden) return stopMusic();
-  syncMusic({ phase: g.phase, deadline: g.deadline, clip: null, settings: { music: true, musicVolume: g.settings.musicVolume } }, Date.now());
+  syncMusic({ phase: g.phase, deadline: g.deadline, clip: media()?.clip ?? null, settings: { music: true, musicVolume: g.settings.musicVolume } }, Date.now());
+}
+
+// ----- the question's picture and sound clip (local mode only: a quiz from a link has none) -----
+
+const media = () => (game && link.local ? aloneMedia(game) : null);
+
+// The clip follows the game like on the TV (clip.js): it starts with the question, a trimmed clip stops by itself,
+// and it stops at the result. It is quiet with the sound button off and while the tab is hidden. A new question
+// always comes from a tap (Start or Next), which is what lets a phone play it.
+function clip() {
+  const m = media();
+  if (!m?.clip || !m.media) {
+    clipKey = null;
+    return stopClip();
+  }
+  const key = `${plays}-${m.key}`;
+  if (key !== clipKey) {
+    clipKey = key;
+    replays = 0;
+  }
+  syncClip({ clip: m.clip, media: { playing: m.media.playing && soundOn && !document.hidden, seq: m.media.seq + replays } }, key);
+  for (const viz of document.querySelectorAll('#stage .clip-viz')) viz.classList.toggle('on', clipPlaying());
+}
+
+// The pictures, loaded when the quiz is opened so none pops in late (and kept for drawing the slow ones).
+const images = new Map(); // file → Image
+function imageFor(file) {
+  if (!images.has(file)) {
+    const im = new Image();
+    if (link.local?.url) im.src = link.local.url(file);
+    images.set(file, im);
+  }
+  return images.get(file);
+}
+runUnveil(() => Date.now(), imageFor);
+
+// Lets go of the files of the quiz that was open (the pictures, the clips, and on the website their object URLs).
+function releaseFiles() {
+  forgetClips();
+  images.clear();
+  link.local?.release?.();
+}
+
+// The question's picture: a slowly appearing one is a canvas until the result (blocks or a blur, see unveil.js),
+// else the picture itself.
+function picture(m, settled = false) {
+  if (!m?.image) return null;
+  if (m.unveil && !settled) {
+    const canvas = unveilCanvas({ image: m.image, unveil: m.unveil }, `play-${plays}-${m.key}`);
+    canvas.classList.add('play-img');
+    return canvas;
+  }
+  return h('img', { class: `play-img${settled ? ' settled' : ''}`, src: link.local.url(m.image), alt: '' });
+}
+
+// "Listen": moving bars while the clip plays, and a button to hear it again (with the sound off: to turn it on).
+function clipRow(m) {
+  if (!m?.clip) return null;
+  const again = () => {
+    if (!soundOn) return $('#sound-btn').click();
+    replays++;
+    clip();
+  };
+  return h(
+    'div',
+    { class: 'play-clip' },
+    h('div', { class: `clip-viz${clipPlaying() ? ' on' : ''}`, 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map(() => h('span'))),
+    h('button', { class: 'btn btn-ink btn-small play-clip-again', type: 'button', onclick: again }, t(soundOn ? 'aloneClipAgain' : 'aloneClipSoundOn')),
+  );
+}
+
+// Who made a picture or a song clip found with the editor's search: shown with the result, as on the TV.
+function credits(m) {
+  const source = (c) => t(c.source === 'wikimedia' ? 'picSourceWikimedia' : 'picSourceOpenverse');
+  const pic = m?.credit;
+  const song = m?.clipCredit;
+  return [
+    pic ? h('p', { class: 'small play-credit', dir: 'auto' }, pic.author ? t('picCreditLine', { author: pic.author, license: licenseName(pic.license), source: source(pic) }) : t('picCreditNoAuthor', { license: licenseName(pic.license), source: source(pic) })) : null,
+    song ? h('p', { class: 'small play-credit', dir: 'auto' }, t('songCreditLine', { author: song.author || t('songUnknownArtist'), source: t('songSourceDeezer') })) : null,
+  ];
 }
 setInterval(music, 250); // "time is nearly up" comes without a new screen, and the sound may only just have been let through
 
@@ -157,6 +255,7 @@ function startGame() {
   clearTimeout(dareTimer); // a link still being made for the last game
   dareTimer = null;
   dareSeq++;
+  plays++;
   draft = { picks: [], sent: false };
   game = startAlone(link.set, { left: link.left, lang: textLang, seed: Math.floor(Math.random() * 2 ** 31), now: Date.now() });
   render();
@@ -288,8 +387,15 @@ function drawShare(mine) {
   );
 }
 
+// The score a challenge carries. A quiz played with its pictures and clips (local mode) is sent as a text-only
+// link, so the friend plays only the questions that survive in it: the score on those (resultOn()).
+const dareScore = (mine) => (link.local?.shareLeft?.length ? resultOn(game, link.local.shareLeft) : mine);
+
 // The end screen between the score and Play again: "Challenge a friend", the name field and the share row.
-function endChallenge(mine) {
+function endChallenge(full) {
+  const mine = dareScore(full);
+  // Every question needs a picture or sound: there is nothing to send.
+  if (mine.of === 0) return [h('p', { class: 'small play-no-dare' }, t('aloneNoDare'))];
   const input = h('input', { type: 'text', maxlength: String(MAX_CHALLENGE_NAME), autocomplete: 'nickname', autocapitalize: 'words', enterkeyhint: 'done', spellcheck: 'false' });
   input.value = myName;
   input.addEventListener('input', () => {
@@ -304,7 +410,13 @@ function endChallenge(mine) {
   });
   input.addEventListener('keydown', (e) => e.key === 'Enter' && input.blur());
   const box = h('div', { id: 'play-share', class: 'play-share', 'data-state': 'busy' });
-  const parts = [h('h2', { class: 'play-dare-head' }, t('aloneDareHead')), h('label', { class: 'play-name' }, h('span', {}, t('aloneName')), input), box];
+  const parts = [
+    h('h2', { class: 'play-dare-head' }, t('aloneDareHead')),
+    // The friend plays fewer questions than I did: say so, and what I got on those.
+    mine.of !== full.of ? h('p', { class: 'small play-dare-sub' }, t('aloneDareSub', { n: mine.of, right: mine.right })) : null,
+    h('label', { class: 'play-name' }, h('span', {}, t('aloneName')), input),
+    box,
+  ];
   // After the nodes are on the page (render() puts them there right after this returns).
   queueMicrotask(() => {
     if (dare && dare.game === game && dare.name === myName) drawShare(mine);
@@ -316,25 +428,23 @@ function endChallenge(mine) {
 // ----- the picker: /play without a link (the front page's "Play alone") -----
 // The Quick quizzes kept here that can be played alone: the browser's own on the website, the host's on the laptop
 // (only the host's own browser may list them; any other gets an empty list), and the sample in the page's language.
-// Archived quizzes, board quizzes, quizzes with problems and quizzes too big for a link are left out. Each row is
-// an ordinary /play#… link made with encodeShare(), so tapping one shows the usual start screen (with the note
-// about questions that need a picture or sound).
+// Archived quizzes, board quizzes and quizzes with problems are left out. Each row is a #local.<id> link, so the
+// quiz is played from here with its pictures and clips (local mode, loadLocal()).
 async function findPicks() {
   const seq = ++pickSeq;
   const found = [];
   try {
-    const { api } = await import('./quizapi.js');
-    const list = await api.list();
+    const { api, store } = await import('./quizapi.js');
+    const list = await (store ? store.list() : api.list()); // the store itself on the website: no pictures are loaded for a list of names
     canMake = true;
     for (const q of list) {
       if (q.kind !== 'quick' || q.archived || q.problems) continue;
       try {
-        const { set } = await api.get(q.id);
-        const made = await encodeShare(set);
-        if (!canPlayAlone(set, made.left)) continue;
-        found.push({ id: q.id, builtIn: Boolean(q.builtIn), title: String(set.title ?? '').trim(), of: playable(set, made.left).of, fragment: made.fragment });
+        const { set } = await readQuiz(api, store, q.id);
+        if (!canPlayAlone(set)) continue;
+        found.push({ id: q.id, builtIn: Boolean(q.builtIn), title: String(set.title ?? '').trim(), of: playable(set).of });
       } catch {
-        // too big for a link, or it could not be read: not listed
+        // it could not be read: not listed
       }
     }
   } catch {
@@ -370,7 +480,7 @@ function pickCard(card) {
           {},
           h(
             'a',
-            { class: 'play-pick', href: `#${q.fragment}` },
+            { class: 'play-pick', href: `#local.${q.id}` },
             h('b', { class: 'play-pick-title', dir: 'auto' }, q.title || t('edNewQuizTitle')),
             h('small', { class: 'play-pick-meta' }, [countText('edQuestions', q.of), q.builtIn ? t('alonePickSample') : null].filter(Boolean).join(' · ')),
           ),
@@ -380,12 +490,23 @@ function pickCard(card) {
   );
 }
 
+// One quiz from this device: the browser's store on the website (without loading its files), the laptop's /api/.
+async function readQuiz(api, store, id) {
+  const found = await (store ? store.get(id) : api.get(id));
+  if (!found) throw new Error('not-found');
+  return found;
+}
+
+// "Play a quiz alone": back to the list of the quizzes kept here (local mode's way out of a dead end).
+const toPicker = () => h('div', { class: 'home-actions' }, h('a', { class: 'btn btn-primary play-to-picks', href: '/play' }, t('alonePickTitle')));
+
 function startCard() {
   const card = $('#play-card');
   card.classList.toggle('play-start', link.step === 'ok');
   card.classList.toggle('play-picker', link.step === 'pick');
   if (link.step === 'pick') return pickCard(card);
   if (link.step === 'loading') return fill(card);
+  if (link.step === 'bad' && link.local) return fill(card, h('h2', { tabindex: '-1' }, t('aloneNotHereTitle')), h('p', { class: 'quiz-bad' }, t('aloneNotHere')), toPicker());
   if (link.step === 'bad') return fill(card, h('h2', { tabindex: '-1' }, t('dlgLinkTitle')), h('p', { class: 'quiz-bad' }, t(link.code)), home());
   if (link.step === 'cant') {
     const why = { board: 'aloneBoard', fixing: 'aloneNeedsFixing', nothing: 'aloneNothing' }[link.why];
@@ -393,13 +514,15 @@ function startCard() {
       card,
       h('h2', { tabindex: '-1' }, t('aloneCantTitle')),
       h('p', { class: 'play-cant' }, t(why)),
-      h('div', { class: 'home-actions' }, h('a', { class: 'btn btn-primary play-open', href: quizPage() }, t('aloneOpenQuiz'))),
+      link.local ? toPicker() : h('div', { class: 'home-actions' }, h('a', { class: 'btn btn-primary play-open', href: quizPage() }, t('aloneOpenQuiz'))),
     );
   }
   fill(
     card,
     h('h1', {}, t(link.challenge ? 'aloneDareKicker' : 'aloneKicker')),
     ...startLead(),
+    // The quiz's cover picture (local mode: a link has no pictures).
+    link.local && link.set.cover ? h('img', { class: 'play-cover', src: link.local.url(link.set.cover), alt: '' }) : null,
     h('h2', { class: 'quiz-title', dir: 'auto', tabindex: '-1' }, quizTitle()),
     h('p', { class: 'quiz-meta' }, `${t('quickTag')} · ${countText('edQuestions', link.of)}`),
     link.left.length ? h('div', { class: 'share-note' }, h('p', { class: 'play-left-out' }, t('aloneLeftOut', { n: link.left.length }))) : null,
@@ -429,16 +552,25 @@ function stage(view) {
       nextButton(t('aloneNext')),
     ];
   }
+  const m = media();
   if (s === 'ready') {
     return [
+      picture(m),
       h('p', { class: 'phone-question', dir: 'auto', role: 'heading', 'aria-level': '1', tabindex: '-1' }, q.question),
+      clipRow(m),
       h('div', { class: 'ready-dots', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')),
       h('p', { class: 'small' }, t('quickGetReady')),
       countdown(view),
     ];
   }
   if (s === 'answer') {
-    return [h('p', { class: 'phone-question', dir: 'auto', role: 'heading', 'aria-level': '1', tabindex: '-1' }, q.question), ...choiceButtons({ q, draft, onAnswer: answer }), countdown(view)];
+    return [
+      picture(m),
+      h('p', { class: 'phone-question', dir: 'auto', role: 'heading', 'aria-level': '1', tabindex: '-1' }, q.question),
+      clipRow(m),
+      ...choiceButtons({ q, draft, onAnswer: answer }),
+      countdown(view),
+    ];
   }
   if (s === 'result') {
     const right = mineRight(q);
@@ -449,6 +581,8 @@ function stage(view) {
       right && q.points ? h('p', { class: 'result' }, t('quickPlus', { n: pts(q.gained) })) : null,
       !q.points ? h('p', { class: 'small' }, t('quickNoPointsQ')) : null,
       !right ? rightWas(q) : null,
+      picture(m, true), // the picture, clear now
+      ...credits(m),
       runningScore(view),
       toBeat(),
       nextButton(t(last ? 'aloneSeeResult' : 'aloneNextQuestion')),
@@ -462,7 +596,7 @@ function stage(view) {
       endLinkButton(view.endLink, 'btn btn-ink end-link play-end-link'), // the quiz's "link at the end"
       nextButton(t('alonePlayAgain'), startGame),
       // The website keeps quizzes in the browser; the laptop version adds a quiz from a link in its editor (Import).
-      HOSTED ? h('a', { class: 'btn btn-quiet play-add', href: quizPage() }, t('quizAdd')) : null,
+      HOSTED && !link.local ? h('a', { class: 'btn btn-quiet play-add', href: quizPage() }, t('quizAdd')) : null, // (your own quiz is here already)
     ];
   }
   return [];
@@ -486,6 +620,7 @@ function render() {
     screen = `${view.status} ${view.played}`;
   }
   document.body.dataset.play = playing ? aloneView(game).status : link.step === 'ok' ? 'start' : link.step;
+  document.body.dataset.local = link.local ? 'yes' : 'no';
   music();
   if (screen === shown) return;
   shown = screen;
@@ -530,9 +665,54 @@ document.addEventListener('keydown', (e) => {
 
 // ----- reading the link -----
 
+// Reading in the browser's language when the quiz has it, else in the quiz's main language.
+function chooseTextLang(set) {
+  const mine = browserLang(navigator.language);
+  textLang = languagesOf(set).includes(mine) ? mine : mainLang(set);
+}
+
+// Local mode: one of the quizzes kept on this device, with its files. On the website they come out of the
+// browser's store as object URLs (let go of again in releaseFiles()); on the laptop from its own server (/api/ for
+// the quiz, which only the host's own browser may read, and /files/ for the pictures and clips). The quiz is
+// checked as before a real game. A text-only link is made once, only to learn which questions a challenge keeps.
+async function loadLocal(id, seq) {
+  let next = { step: 'bad', local: { id } };
+  try {
+    const { api, store } = await import('./quizapi.js');
+    const { set } = await readQuiz(api, store, id);
+    if (modeOf(set) !== 'quick') next = { step: 'cant', why: 'board', local: { id } };
+    else if (!canPlayAlone(set)) next = { step: 'cant', why: 'fixing', local: { id } };
+    else {
+      const names = usedFiles(set);
+      if (store) await store.warm(names);
+      let shareLeft = null;
+      try {
+        shareLeft = (await encodeShare(set)).left;
+      } catch {
+        shareLeft = null; // too big for a link: no challenge can be sent (the end screen says so)
+      }
+      const local = { id, names, url: (name) => api.fileUrl(name), release: () => store?.release(names), shareLeft };
+      next = { step: 'ok', set, left: [], of: playable(set).of, challenge: null, fragment: `local.${id}`, local };
+    }
+  } catch {
+    // not here (or not this browser's to read): the message says so
+  }
+  if (seq !== loadSeq) return next.local?.release?.();
+  link = next;
+  if (link.step === 'ok') {
+    chooseTextLang(link.set);
+    setClipSource(link.local.url);
+    for (const name of link.local.names) if (IMAGE_NAME.test(name)) imageFor(name);
+    preloadClips(link.set.sections.flatMap((sec) => sec.questions.filter((q) => q.audio).map((q) => q.audio)));
+  }
+  render();
+}
+
 async function load() {
+  const seq = ++loadSeq;
   clearTimeout(timer);
   game = null;
+  releaseFiles(); // of the quiz that was open
   const fragment = location.hash.replace(/^#/, '').trim();
   if (!fragment) {
     // No link at all: choose one of the quizzes kept here.
@@ -541,19 +721,25 @@ async function load() {
     return findPicks();
   }
   link = { step: 'loading' };
+  const local = /^local\.(.+)$/.exec(fragment);
+  if (local) {
+    if (ID.test(local[1])) return loadLocal(local[1], seq);
+    link = { step: 'bad', local: { id: null } };
+    return render();
+  }
   try {
     const { pkg, left, challenge } = await decodeShare(fragment);
+    if (seq !== loadSeq) return;
     const set = pkg.set;
     const of = modeOf(set) === 'quick' ? playable(set, left).of : 0;
     const why = modeOf(set) !== 'quick' ? 'board' : validateSet(set).length ? 'fixing' : of === 0 ? 'nothing' : null;
     if (why) link = { step: 'cant', why, fragment };
     else {
       link = { step: 'ok', set, left, of, challenge: challengeFits(challenge, of) ? challenge : null, fragment };
-      // Read it in the browser's language when the quiz has it, else in the quiz's main language.
-      const mine = browserLang(navigator.language);
-      textLang = languagesOf(set).includes(mine) ? mine : mainLang(set);
+      chooseTextLang(set);
     }
   } catch (err) {
+    if (seq !== loadSeq) return;
     link = { step: 'bad', code: err instanceof ShareError ? err.code : 'share-bad' };
   }
   render();
@@ -565,6 +751,7 @@ $('#sound-btn').addEventListener('click', () => {
   soundOn = !soundOn;
   remember(SOUND_KEY, soundOn ? '1' : '0');
   if (soundOn) unlockAudio();
+  if (game) render(); // the clip's button says something else with the sound off
   showSound();
   music();
 });
@@ -582,6 +769,8 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && game) onClock();
 });
 addEventListener('hashchange', load);
+addEventListener('pagehide', releaseFiles);
+addEventListener('pageshow', (e) => e.persisted && load()); // back from the browser's page cache: read the files again
 
 const saved = read(LANG_KEY);
 useLang(saved === 'no' || saved === 'en' ? saved : guessLang());

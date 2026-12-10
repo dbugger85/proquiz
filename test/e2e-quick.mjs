@@ -952,7 +952,7 @@ try {
   await ed.click('.ed-head .ed-share');
   await ed.waitForSelector('#share-dialog[open] .share-row');
   assert.equal(await ed.textContent('#share-form .share-play'), 'Try it yourself');
-  assert.match(await ed.getAttribute('#share-form .share-play', 'href'), /^\/play#d1\.[\w-]+$/);
+  assert.match(await ed.getAttribute('#share-form .share-play', 'href'), /^\/play#local\.[a-z0-9-]+$/); // the saved quiz itself, played from this laptop
   assert.ok(await ed.$eval('#share-form .share-play', (el) => el.getBoundingClientRect().height >= 48));
   await shot(ed, 'quick-editor-share');
   const [tryIt] = await Promise.all([ed.context().waitForEvent('page'), ed.click('#share-form .share-play')]);
@@ -960,6 +960,7 @@ try {
   await tryIt.waitForSelector('body[data-play=start]', { state: 'attached' });
   assert.equal(await tryIt.textContent('#play-card .quiz-title'), await ed.inputValue('.ed-name input'));
   assert.equal(await tryIt.textContent('.play-go'), 'Start');
+  assert.equal(await tryIt.getAttribute('body', 'data-local'), 'yes');
   await tryIt.close();
   await ed.bringToFront();
   await ed.click('#share-form .ed-dialog-actions button');

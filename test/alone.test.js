@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ME, playable, canPlayAlone, startAlone, stepAlone, aloneView, resultOf, compare, challengeFits } from '../lib/alone.js';
+import { ME, playable, canPlayAlone, startAlone, stepAlone, aloneView, resultOf, resultOn, aloneMedia, compare, challengeFits } from '../lib/alone.js';
 import { pointsFor } from '../lib/game.js';
 import { textOnly } from '../lib/sharelink.js';
 import { validateSet } from '../lib/validate.js';
@@ -343,4 +343,143 @@ test('stepAlone never changes the state passed in, and ignores what it does not 
   assert.notEqual(after, s);
   assert.equal(JSON.stringify(s), before);
   for (const action of [{ type: 'skip', now: 1 }, { type: 'undo' }, { type: 'restart' }, {}, null, { type: 'answer', option: 9, now: 5000 }, { type: 'answer', options: [0], now: 5000 }]) assert.equal(stepAlone(s, action), s, JSON.stringify(action));
+});
+
+// ----- one of your own quizzes, played with its pictures and clips (the page's local mode) -----
+
+// Two sections; a picture question, a slowly appearing picture and a clip among the plain ones.
+const media = () => ({
+  v: 1,
+  kind: 'quick',
+  title: 'Media',
+  cover: 'cover.png',
+  sections: [
+    {
+      name: 'One',
+      questions: [
+        { question: 'plain 1', options: ['a', 'b'], correct: 0, seconds: 10 },
+        { question: 'picture', options: ['a', 'b'], correct: 0, seconds: 10, image: 'pic.png' },
+        { question: 'unveil', options: ['a', 'b'], correct: 0, seconds: 10, image: 'slow.png', unveil: 30, unveilStyle: 'blur' },
+      ],
+    },
+    {
+      name: 'Two',
+      questions: [
+        { question: 'clip', options: ['a', 'b'], correct: 0, seconds: 10, audio: 'song.mp3', audioStart: 2, audioLength: 5 },
+        { question: 'plain 2', options: ['a', 'b'], correct: 0, seconds: 10 },
+      ],
+    },
+  ],
+});
+// Plays the question showing ("get ready" at `at`): answers right or wrong one second after the answers open.
+function playOne(state, at, right) {
+  state = open(state, at);
+  const a = rightAnswer(state);
+  return stepAlone(state, { type: 'answer', ...(right ? a : { option: a.option === 0 ? 1 : 0 }), now: at + 5000 });
+}
+// A whole game of media(): `rights` says which of the five questions are answered right.
+function playMedia(rights) {
+  let state = startAlone(media(), { now: 0 });
+  let at = 0;
+  state = stepAlone(state, { type: 'next', now: at }); // the first section's card
+  for (let n = 0; n < 5; n++) {
+    assert.equal(state.game.phase, 'ready');
+    state = playOne(state, at, rights[n]);
+    at += 10_000;
+    state = stepAlone(state, { type: 'next', now: at });
+    if (state.game.phase === 'section') state = stepAlone(state, { type: 'next', now: at });
+  }
+  assert.equal(state.game.phase, 'over');
+  return state;
+}
+
+test('every question that got its result is kept with where it sits, whether it was right, and its points', () => {
+  const state = playMedia([true, false, true, true, false]);
+  assert.deepEqual(
+    state.marks.map(({ s, i, right }) => ({ s, i, right })),
+    [
+      { s: 0, i: 0, right: true },
+      { s: 0, i: 1, right: false },
+      { s: 0, i: 2, right: true },
+      { s: 1, i: 0, right: true },
+      { s: 1, i: 1, right: false },
+    ],
+  );
+  const one = pointsFor(1000, 10, 1000);
+  assert.deepEqual(state.marks.map((m) => m.points), [one, 0, one, one, 0]);
+  assert.equal(state.marks.reduce((n, m) => n + m.points, 0), resultOf(state).points);
+  assert.deepEqual(resultOf(state), { right: 3, of: 5, points: 3 * one });
+  // Nothing left out: the same as the whole score.
+  assert.deepEqual(resultOn(state), resultOf(state));
+  assert.deepEqual(resultOn(state, []), resultOf(state));
+});
+
+test('a challenge from a game with pictures carries the score on only the questions that survive in the link', () => {
+  const state = playMedia([true, true, true, true, false]);
+  const { left } = textOnly(media());
+  assert.deepEqual(left, [{ s: 0, i: 1 }, { s: 0, i: 2 }, { s: 1, i: 0 }]);
+  const sub = resultOn(state, left);
+  assert.deepEqual(sub, { right: 1, of: 2, points: pointsFor(1000, 10, 1000) });
+  // The friend opens the text-only link: the same two questions, so the challenge fits and the scores compare.
+  const friendOf = playable(textOnly(media()).set, left).of;
+  assert.equal(friendOf, 2);
+  assert.equal(challengeFits({ name: '', ...sub }, friendOf), true);
+  assert.equal(challengeFits({ name: '', ...resultOf(state) }, friendOf), false);
+  let friend = startAlone(textOnly(media()).set, { left, now: 0 });
+  friend = stepAlone(friend, { type: 'next', now: 0 });
+  friend = playOne(friend, 0, true);
+  friend = steps(friend, { type: 'next', now: 10_000 }, { type: 'next', now: 10_000 });
+  friend = playOne(friend, 10_000, true);
+  friend = stepAlone(friend, { type: 'next', now: 20_000 });
+  assert.equal(friend.game.phase, 'over');
+  assert.deepEqual(friend.marks.map(({ s, i }) => ({ s, i })), [{ s: 0, i: 0 }, { s: 1, i: 1 }]); // where they sit in the quiz the link has
+  assert.equal(compare(resultOf(friend), sub), 'won');
+  // Part-way through, only the questions played so far count, and `of` is still the whole subset.
+  let half = startAlone(media(), { now: 0 });
+  half = playOne(stepAlone(half, { type: 'next', now: 0 }), 0, true);
+  assert.deepEqual(resultOn(half, left), { right: 1, of: 2, points: pointsFor(1000, 10, 1000) });
+  // Every question needs a file: nothing survives.
+  assert.equal(resultOn(state, state.at.flat()).of, 0);
+});
+
+test('playable() says where each question sits in the quiz it came from', () => {
+  const { at, of } = playable(media(), [{ s: 0, i: 0 }, { s: 1, i: 0 }, { s: 1, i: 1 }]);
+  assert.equal(of, 2);
+  assert.deepEqual(at, [[{ s: 0, i: 1 }, { s: 0, i: 2 }]]);
+  assert.deepEqual(playable(media()).at.map((sec) => sec.length), [3, 2]);
+});
+
+test('the picture, the slowly appearing picture and the clip follow the question as on the TV', () => {
+  let state = startAlone(media(), { now: 0 });
+  assert.deepEqual(aloneMedia(state), { key: null, image: null, unveil: null, clip: null, media: null, credit: null, clipCredit: null }); // a section card
+  state = stepAlone(state, { type: 'next', now: 0 });
+  assert.equal(aloneMedia(state).image, null); // a plain question
+  assert.equal(aloneMedia(state).key, '0-0');
+  state = stepAlone(playOne(state, 0, true), { type: 'next', now: 10_000 });
+  // A picture: there from "get ready", no unveil.
+  assert.equal(aloneMedia(state).image, 'pic.png');
+  assert.equal(aloneMedia(state).unveil, null);
+  state = stepAlone(playOne(state, 10_000, true), { type: 'next', now: 20_000 });
+  // A slowly appearing picture: waits through "get ready", runs with the answers open (cut to the question's 10 s),
+  // complete at the result.
+  let m = aloneMedia(state);
+  assert.equal(m.image, 'slow.png');
+  assert.deepEqual(m.unveil, { ms: 10_000, done: 0, since: null, style: 'blur' });
+  state = open(state, 20_000);
+  assert.equal(aloneMedia(state).unveil.since, 24_000);
+  state = stepAlone(state, { type: 'answer', ...rightAnswer(state), now: 26_000 });
+  m = aloneMedia(state);
+  assert.equal(m.unveil.done, m.unveil.ms);
+  assert.equal(m.image, 'slow.png');
+  state = steps(state, { type: 'next', now: 30_000 }, { type: 'next', now: 30_000 });
+  // A clip: plays from "get ready" and through the answers, stops at the result.
+  m = aloneMedia(state);
+  assert.deepEqual(m.clip, { file: 'song.mp3', start: 2, length: 5 });
+  assert.equal(m.media.playing, true);
+  state = open(state, 30_000);
+  assert.equal(aloneMedia(state).media.playing, true);
+  state = stepAlone(state, { type: 'answer', ...rightAnswer(state), now: 36_000 });
+  assert.equal(aloneMedia(state).media.playing, false);
+  // The player's own view still has no file names.
+  assert.doesNotMatch(JSON.stringify(aloneView(state)), /song\.mp3|pic\.png|slow\.png|cover\.png/);
 });

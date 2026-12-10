@@ -236,6 +236,15 @@ export function createBrowserStore({ version = null, format = {} } = {}) {
     await Promise.all(names.filter((n) => !urls.has(n)).map((n) => fileBlob(n).catch(() => null)));
   }
 
+  // Lets go of these files' object URLs (a page that is done showing them: play.js after a quiz played alone).
+  function release(names) {
+    for (const name of names) {
+      const made = urls.get(name);
+      if (made) URL.revokeObjectURL(made);
+      urls.delete(name);
+    }
+  }
+
   // Where a page can show this file: an object URL for a file in this browser (after warm(), get() or addFile()),
   // else the built-in quizzes' files on the server.
   const url = (name) => urls.get(name) ?? `/sets/files/${encodeURIComponent(name)}`;
@@ -380,7 +389,7 @@ export function createBrowserStore({ version = null, format = {} } = {}) {
     return { brand: next, old: was.logo };
   }
 
-  return { get, list, save, create, remove, addFile, fileBlob, warm, url, exportPackage, exportAll, importPackage, archivedIds, setArchived, persist, estimate, sizeOf, lastExport, markExported, backupStatus, autosave, setAutosave, clearAutosave, brand, setBrand, setLogo, removeLogo, MB };
+  return { get, list, save, create, remove, addFile, fileBlob, warm, release, url, exportPackage, exportAll, importPackage, archivedIds, setArchived, persist, estimate, sizeOf, lastExport, markExported, backupStatus, autosave, setAutosave, clearAutosave, brand, setBrand, setLogo, removeLogo, MB };
 }
 
 // ----- shrinking big pictures (decision 4, website only) -----
