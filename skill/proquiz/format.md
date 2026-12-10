@@ -77,6 +77,10 @@ Rules for the questions and options of a Quick quiz:
 - Only use facts you are sure are true. If you are unsure, choose another question.
 - Text only: no pictures, sounds or links.
 
+## A link at the end
+
+Only when the user asks for one (a sign-up page, a website, a thank you): `"endLink": { "url": "https://example.com/sign-up", "text": "Sign up for the next quiz" }` on the quiz itself, in either kind of quiz. When the game is over, the TV shows it as a QR code and every phone gets a button. "url" must start with https:// or http:// and have no spaces (at most 300 characters); "text" is optional (at most 80 characters). Never make up an address: use the one the user gave.
+
 ## Difficulty
 
 - **kids:** For children aged 5 to 9. Simple words and short sentences, about things children know from school, cartoons, animals, food and everyday life. Answers of 1 to 3 easy words.

@@ -243,7 +243,7 @@ test('skill: the checks agree with validateSet() on broken copies of every sampl
   }
   assert.ok(bad > mutants.length / 3, `${bad} of ${mutants.length} copies have a problem`);
   // Every text rule of validateSet() was hit at least once. A new problem code needs a new way to break a quiz here.
-  const all = ['no-title', 'bad-description', 'no-categories', 'too-many-categories', 'no-category-name', 'no-questions', 'too-many-questions', 'bad-value', 'no-question', 'no-answer', 'bad-special', 'no-final-category', 'no-final-question', 'no-final-answer', 'no-sections', 'too-many-sections', 'no-section-name', 'bad-seconds', 'too-many-section-questions', 'bad-options', 'bad-type', 'order-options', 'bad-correct', 'all-correct', 'bad-points'];
+  const all = ['no-title', 'bad-description', 'bad-end-link', 'no-categories', 'too-many-categories', 'no-category-name', 'no-questions', 'too-many-questions', 'bad-value', 'no-question', 'no-answer', 'bad-special', 'no-final-category', 'no-final-question', 'no-final-answer', 'no-sections', 'too-many-sections', 'no-section-name', 'bad-seconds', 'too-many-section-questions', 'bad-options', 'bad-type', 'order-options', 'bad-correct', 'all-correct', 'bad-points'];
   assert.deepEqual([...codes].sort(), [...all].sort());
   assert.ok(MAX_CATEGORIES < 31);
 });

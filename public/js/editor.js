@@ -1,10 +1,10 @@
 // The question editor (laptop only). Quizzes save themselves a moment after each change.
-import { validateSet, usedFiles, cleanCredits, modeOf, MAX_DESCRIPTION, MIN_AUDIO_LENGTH, MAX_CATEGORIES, MAX_QUESTIONS, MAX_SECTIONS, MAX_SECTION_QUESTIONS, MAX_OPTION, MIN_SECONDS, MAX_SECONDS, DEFAULT_SECONDS, rightSet, typeOf, QUESTION_TYPES, UNVEIL_STYLES } from '/lib/validate.js';
+import { validateSet, usedFiles, cleanCredits, modeOf, MAX_DESCRIPTION, MIN_AUDIO_LENGTH, MAX_CATEGORIES, MAX_QUESTIONS, MAX_SECTIONS, MAX_SECTION_QUESTIONS, MAX_OPTION, MIN_SECONDS, MAX_SECONDS, DEFAULT_SECONDS, rightSet, typeOf, QUESTION_TYPES, UNVEIL_STYLES, MAX_LINK_URL, MAX_LINK_TEXT, cleanEndLink } from '/lib/validate.js';
 import { buildRequest, parseReply, splitTopics, AiQuizError, DIFFICULTIES, FILL_DIFFICULTIES, MIN_SIZE, QUICK_SECTIONS, QUICK_PER_SECTION, gapsOf, guessLanguage, buildFillRequest, parseFill, suggestedTarget, buildTranslateRequest, parseTranslation } from '/lib/aiquiz.js';
 import { SHAPES, OPTION_COLORS } from '/lib/quick.js';
 import { LANGUAGES, languageName, flagUrl, mainLang, languagesOf, translationSlots, slotTranslation, setSlotTranslation, missingTranslations, removeLanguage } from '/lib/languages.js';
 import { t, countText, pts, setLang, getLang, translatePage, licenseName, lengthText, mss } from './i18n.js';
-import { $, h, fill, setGlass, savedGlass, shapeSvg, optionStyle, setBrand, ask, tell } from './ui.js';
+import { $, h, fill, setGlass, savedGlass, shapeSvg, optionStyle, setBrand, ask, tell, shortLink } from './ui.js';
 import { KINDS } from '/lib/crazy.js';
 import { ICONS } from './specials.js';
 import { api } from './quizapi.js';
@@ -642,6 +642,7 @@ function aboutStatus() {
   return [
     set.description?.trim() ? t('edDescription') : t('edNoDescription'),
     set.cover ? t('edCover') : t('edNoCover'),
+    set.endLink ? t('edEndLink') : '',
     [languageName(guessedMain()), ...langs.map(languageName)].join(' + '),
     HOSTED && !builtIn ? mediaSizeLine() : '',
   ]
@@ -761,10 +762,57 @@ function aboutBlock() {
             ),
         status ? h('p', { class: `ed-media-status${status === uploadFailedText() ? ' bad' : ''}` }, status) : null,
       ),
+      linkBox,
     );
   };
+  const linkBox = endLinkBlock(); // made once: a redraw of the cover must not wipe what is being typed
   draw();
   return box;
+}
+
+// The quiz's "link at the end" (`set.endLink`, lib/validate.js): an address and what to call it. It is shown when
+// the game is over (a QR code on the TV, a button on the phones and in Play alone). Only a proper web address is
+// kept in the quiz: "example.com" gets https:// in front, and anything else is left out with a red line saying why.
+function endLinkBlock() {
+  const url = h('input', { type: 'text', name: 'endLinkUrl', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: MAX_LINK_URL, placeholder: 'https://', disabled: builtIn });
+  const text = h('input', { type: 'text', name: 'endLinkText', maxlength: MAX_LINK_TEXT, placeholder: t('edEndLinkTextPlaceholder'), disabled: builtIn });
+  url.value = set.endLink?.url ?? '';
+  text.value = set.endLink?.text ?? '';
+  const note = h('p', { class: 'ed-end-link-note', 'aria-live': 'polite' });
+  // What was typed as an address: the scheme in small letters, and https:// when there is none.
+  const typedUrl = () => {
+    const typed = url.value.trim();
+    if (!typed) return '';
+    return /^https?:\/\//i.test(typed) ? typed.replace(/^https?/i, (m) => m.toLowerCase()) : `https://${typed}`;
+  };
+  const show = () => {
+    const bad = url.value.trim() !== '' && !set.endLink;
+    note.classList.toggle('bad', bad);
+    note.textContent = bad ? t('edEndLinkBad') : set.endLink ? t('edEndLinkShown', { link: shortLink(set.endLink.url) }) : '';
+    note.hidden = !note.textContent;
+    url.classList.toggle('bad', bad);
+  };
+  const sync = () => {
+    const link = cleanEndLink({ url: typedUrl(), text: text.value });
+    if (link) set.endLink = link;
+    else delete set.endLink;
+    changed();
+    redrawAboutStatus();
+    show();
+  };
+  url.addEventListener('input', sync);
+  text.addEventListener('input', sync);
+  // Leaving the field: show the address as it is saved (with https:// in front).
+  url.addEventListener('blur', () => set.endLink && (url.value = set.endLink.url));
+  show();
+  return h(
+    'div',
+    { class: 'ed-end-link' },
+    h('label', { class: 'field' }, h('span', {}, t('edEndLink')), url),
+    h('label', { class: 'field' }, h('span', {}, t('edEndLinkText')), text),
+    h('small', { class: 'ed-end-link-hint' }, t('edEndLinkHint')),
+    note,
+  );
 }
 
 // ----- extra languages (lib/languages.js): the main language, the added ones, and their translations -----

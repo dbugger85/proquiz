@@ -24,6 +24,21 @@
 
 A plain quiz (just the `set` object, without `proquiz` and `files`) can be imported too; it then has no pictures.
 
+### A link at the end
+
+A quiz (board or Quick) can carry one link that is shown when the game is over: a QR code on the TV, a button on every phone and on the end screen of Play alone.
+
+```json
+{ "v": 1, "title": "My quiz", "endLink": { "url": "https://example.com/sign-up", "text": "Sign up for the next quiz" }, "categories": [ … ] }
+```
+
+| Field | What it is |
+|---|---|
+| `endLink.url` | The address. It must start with `http://` or `https://`, then a plain host name (letters, digits, dots and hyphens; no `user@`), an optional port and an optional path without spaces or control characters. At most 300 characters (`MAX_LINK_URL`). The exact pattern is `LINK_URL` in `lib/validate.js`. |
+| `endLink.text` | Optional: what the link is called, at most 80 characters (`MAX_LINK_TEXT`). Left out, the screens say "Find out more" in the game's language. |
+
+It is an optional field, so the version stays 1, and a quiz without it is written exactly as before. `validateSet()` reports anything else as `bad-end-link`; `clean()` (every save and import) trims the address, puts the text on one line, and **drops the whole link when the address is not a web address**, so a saved quiz never holds a broken one. A quiz link keeps it (it is text). The text has no translations: every phone shows the same words.
+
 ### Extra languages
 
 A quiz can carry translations into other languages (`lib/languages.js`). They are optional fields, so the version stays 1, and a quiz without them is written exactly as before.
@@ -77,7 +92,7 @@ A quiz can also travel as a link (`lib/sharelink.js`): `https://<site>/quiz#d1.<
 
 - `d` means the data is packed (deflate-raw), `j` means plain; `1` is the link version. The data is base64url.
 - Inside is the JSON text of `{ "proquiz": 1, "set": {…}, "left": […] }`: a one-quiz file as above, without `files`. It is read through the same import as a file, so a link from a newer ProQuiz is refused the same way.
-- Pictures and sound clips do not fit in a link. The quiz in a link is a text-only copy: no `image`, `answerImage`, `audio`, `audioStart`, `audioLength`, `unveil`, `unveilStyle`, `cover` or `credits`. Translations stay.
+- Pictures and sound clips do not fit in a link. The quiz in a link is a text-only copy: no `image`, `answerImage`, `audio`, `audioStart`, `audioLength`, `unveil`, `unveilStyle`, `cover` or `credits`. Translations and the link at the end (`endLink`) stay.
 - `left` (optional) lists the questions that had a picture or clip to go with the question: `{ "r": 1, "c": 0, "i": 2 }` (round, category, question) or `{ "r": "final" }` for a board quiz, `{ "s": 0, "i": 3 }` (section, question) for a Quick quiz.
 - A link is made only up to 12,000 characters; longer quizzes are shared as a file. Reading accepts up to 64,000 characters and at most 600 KB of unpacked text.
 

@@ -849,6 +849,10 @@ try {
   await shot(tv, 'tv-9-over');
   await shot(host, 'host-6-over');
   await shot(red, 'phone-9-over');
+  // The sample has no "link at the end", so nothing about one shows (the game with a link is further down).
+  assert.equal(await tv.locator('.tv-end-link').count(), 0);
+  assert.equal(await red.locator('.end-link').count(), 0);
+  assert.equal(await host.locator('.host-end-link').count(), 0);
 
   // ----- The question editor -----
   const ed = await host.context().newPage();
@@ -1124,6 +1128,45 @@ try {
   assert.equal(await ed.textContent('.ed-item:has-text("Barnas quiz") .ed-item-desc'), 'En quiz for de minste.');
   await scrollArea(ed, 0);
   await shot(ed, 'editor-9-about');
+
+  // "Link at the end" (About the quiz): an address and what to call it. "example.com/…" gets https:// in front,
+  // only a proper web address is saved, and anything else gets a red line.
+  const savedLink = async () => (await (await fetch(`${base}/api/sets/${aiSaved.id}`)).json()).set.endLink;
+  const edSaved = () => ed.waitForFunction(() => document.querySelector('#ed-status').textContent === 'Saved');
+  assert.equal(await ed.inputValue('.ed-end-link input[name=endLinkUrl]'), '');
+  assert.equal(await ed.isHidden('.ed-end-link-note'), true);
+  assert.match(await ed.textContent('.ed-end-link-hint'), /When the game is over, the TV shows a QR code/);
+  await ed.fill('.ed-end-link input[name=endLinkUrl]', 'example.com/neste-quiz');
+  await ed.waitForFunction(() => document.querySelector('.ed-end-link-note').textContent === 'Shown at the end as: example.com/neste-quiz');
+  await edSaved();
+  assert.deepEqual(await savedLink(), { url: 'https://example.com/neste-quiz' });
+  await ed.locator('.ed-end-link input[name=endLinkText]').focus(); // leaving the address shows it as it is saved
+  assert.equal(await ed.inputValue('.ed-end-link input[name=endLinkUrl]'), 'https://example.com/neste-quiz');
+  await ed.fill('.ed-end-link input[name=endLinkText]', 'Meld deg på neste quiz');
+  await ed.waitForFunction(() => document.querySelector('#ed-status').textContent !== 'Saved').catch(() => {});
+  await edSaved();
+  await ed.waitForTimeout(700); // the autosave (600 ms after the last key)
+  await edSaved();
+  assert.deepEqual(await savedLink(), { url: 'https://example.com/neste-quiz', text: 'Meld deg på neste quiz' });
+  assert.match(await ed.textContent('.ed-about-fold > summary'), /Link at the end/);
+  for (const name of ['endLinkUrl', 'endLinkText']) assert.ok((await ed.locator(`.ed-end-link input[name=${name}]`).boundingBox()).height >= 48, `${name} is 48px high`);
+  await ed.locator('.ed-end-link').scrollIntoViewIfNeeded();
+  await shot(ed, 'editor-end-link');
+  // Not a web address: a red line, and the quiz is saved without a link (never with a broken one).
+  await ed.fill('.ed-end-link input[name=endLinkUrl]', 'javascript:alert(1)');
+  await ed.waitForSelector('.ed-end-link-note.bad');
+  assert.match(await ed.textContent('.ed-end-link-note'), /does not look like a web address/);
+  await ed.waitForTimeout(700);
+  await edSaved();
+  assert.equal(await savedLink(), undefined);
+  assert.doesNotMatch(await ed.textContent('.ed-about-fold > summary'), /Link at the end/);
+  await shot(ed, 'editor-end-link-bad');
+  await ed.fill('.ed-end-link input[name=endLinkUrl]', 'https://example.com/neste-quiz');
+  await ed.waitForSelector('.ed-end-link-note:not(.bad)');
+  await ed.waitForTimeout(700);
+  await edSaved();
+  assert.deepEqual(await savedLink(), { url: 'https://example.com/neste-quiz', text: 'Meld deg på neste quiz' });
+  await scrollArea(ed, 0);
   // Remove asks nothing (a cover is easy to choose again) and clears the picture; choose it again for the lobby.
   await ed.click('.ed-cover button:has-text("Remove")');
   await ed.waitForSelector('.ed-cover img', { state: 'detached' });
@@ -1402,6 +1445,50 @@ try {
   await shot(host, 'host-13-help');
   await host.keyboard.press('Escape');
   await host.waitForSelector('#help[hidden]', { state: 'attached' });
+
+  // ----- A quiz with a "link at the end": a QR code on the TV, a button on the phones, a line for the host -----
+  {
+    const endLink = { url: 'https://example.com/neste-quiz', text: 'Sign up for the next quiz' };
+    const linked = { v: 1, title: 'With a link', categories: [{ name: 'A', questions: [{ value: 100, question: 'q', answer: 'a' }] }], endLink };
+    const was = srv.hub.getState(); // the lobby, the three teams joined, the sample chosen
+    assert.equal(was.phase, 'lobby');
+    assert.equal(was.teams.length, 3);
+    srv.hub.dispatch({ type: 'loadSet', set: linked, setId: null });
+    srv.hub.dispatch({ type: 'start' });
+    await tv.waitForSelector('.tv-board');
+    // Nothing about the link before the end: not on the screens, and not in what the TV and the phones are sent.
+    assert.equal(await tv.locator('.tv-end-link').count(), 0);
+    assert.equal(await red.locator('.end-link').count(), 0);
+    srv.hub.dispatch({ type: 'end' });
+    await tv.waitForSelector('.tv-over.with-link .tv-end-link');
+    assert.equal(await tv.textContent('.tv-end-link-text'), endLink.text);
+    assert.equal(await tv.textContent('.tv-end-link-url'), 'example.com/neste-quiz');
+    assert.equal(await tv.getAttribute('.tv-end-link .qr svg', 'aria-label'), endLink.url); // the QR code holds the whole address
+    // The card sits in the margin: it touches neither the winner's line nor the list, and it is inside the screen.
+    const boxes = await tv.evaluate(() => Object.fromEntries(['.tv-end-link', '.tv-over h1', '.tv-over ol'].map((sel) => [sel, document.querySelector(sel).getBoundingClientRect().toJSON()])));
+    const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+    assert.ok(apart(boxes['.tv-end-link'], boxes['.tv-over ol']), 'the link card is beside the list');
+    assert.ok(apart(boxes['.tv-end-link'], boxes['.tv-over h1']), 'the link card is clear of the winner');
+    assert.ok(boxes['.tv-end-link'].right <= 1920 && boxes['.tv-end-link'].bottom <= 1080 && boxes['.tv-end-link'].top >= 0, 'the link card is on the screen');
+    for (const phone of [red, blue]) {
+      await phone.waitForSelector('a.end-link');
+      assert.equal(await phone.textContent('a.end-link .end-link-text'), endLink.text);
+      assert.equal(await phone.getAttribute('a.end-link', 'href'), endLink.url);
+      assert.equal(await phone.getAttribute('a.end-link', 'target'), '_blank');
+      assert.match(await phone.getAttribute('a.end-link', 'rel'), /noopener/);
+      assert.ok((await phone.locator('a.end-link').boundingBox()).height >= 48);
+    }
+    assert.match(await host.textContent('.host-end-link'), /The TV and the phones now show the link: example\.com\/neste-quiz/);
+    await tv.waitForTimeout(1500); // the scores count up
+    await glassPair(tv, 'tv-end-link');
+    await shot(red, 'phone-end-link');
+    await shot(host, 'host-end-link');
+    // Back to the lobby with the quiz that was chosen, as before.
+    srv.hub.dispatch({ type: 'restart' });
+    srv.hub.dispatch({ type: 'loadSet', set: was.set, setId: was.setId });
+    await host.waitForSelector('body[data-phase=lobby]');
+    await tv.waitForFunction(() => document.body.textContent.includes('Scan to join'));
+  }
 
   // ----- The same game in Norwegian -----
   await pickPill(host, 'lang', 'no');

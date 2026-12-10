@@ -31,6 +31,7 @@ const quiz = {
   lang: 'en',
   languages: ['no'],
   translations: { no: { title: 'Spilletest' } },
+  endLink: { url: 'https://example.com/neste-quiz', text: 'Sign up for the next quiz' }, // the "link at the end"
   sections: [
     {
       name: 'Warm-up',
@@ -95,6 +96,10 @@ async function playSingle(page, answer) {
   await page.click(`.choice[aria-label="${answer}"]`);
   await screen(page, 'result');
 }
+// The background music's tune right now (music.js writes it on <body>), or null when there is none.
+const music = (page) => page.getAttribute('body', 'data-music');
+const tune = (page, name, timeout = 6000) => page.waitForSelector(`body[data-music=${name}]`, { state: 'attached', timeout });
+const quiet = (page) => page.waitForSelector('body:not([data-music])', { state: 'attached' });
 const points = async (page, sel = '#play-points') => Number((await page.textContent(sel)).replace(/\s/g, '').match(/-?\d+/)[0]);
 // Every button and button-like link that shows is at least 48px high (and 48px wide).
 async function tapTargets(page, name) {
@@ -126,6 +131,8 @@ try {
   assert.equal(await page.getAttribute('#wordmark', 'href'), null); // the laptop has no front page to go to
   await tapTargets(page, 'start');
   await shot(page, 'play-start');
+  assert.equal(await music(page), null, 'no music before the Start tap');
+  assert.equal(await page.locator('.end-link').count(), 0);
 
   // Norwegian: the page's own texts change, the quiz stays as it is until its language is picked.
   await page.click('#lang-no');
@@ -162,6 +169,25 @@ try {
   assert.equal(await points(page), 0);
   await tapTargets(page, 'section');
   await shot(page, 'play-section');
+  // The background music of a real Quick quiz starts with the game: the board tune on a section's card.
+  await tune(page, 'board');
+  // The speaker button turns it off together with the sound effects, and on again.
+  await page.click('#sound-btn');
+  await quiet(page);
+  await page.click('#sound-btn');
+  await tune(page, 'board');
+  // A hidden tab is quiet, and the music is back when the page shows again.
+  const hide = (hidden) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  await hide(true);
+  await quiet(page);
+  await page.waitForTimeout(400); // and it stays quiet (the music is looked at a few times a second)
+  assert.equal(await music(page), null);
+  await hide(false);
+  await tune(page, 'board');
   await page.click('.play-next');
 
   // ----- Question 1: get ready, then the answers; a right answer -----
@@ -170,6 +196,7 @@ try {
   assert.equal(await page.textContent('.phone-question'), 'Which of these is a fruit?');
   assert.equal(await page.locator('.choices').count(), 0);
   assert.equal(await page.locator('.countdown').count(), 1);
+  assert.equal(await music(page), 'thinking'); // the ticking tune while a question shows
   await shot(page, 'play-ready');
   await screen(page, 'answer');
   assert.deepEqual(await labels(page), ['Apple', 'Hammer', 'Cloud', 'Shoe']); // every tile is named by its text
@@ -183,6 +210,8 @@ try {
   assert.equal(await page.getAttribute('body', 'data-play'), 'result');
   assert.equal(await page.textContent('#play-where'), 'Question 1 of 5');
   assert.equal(await page.locator('.verdict-badge.right').count(), 1);
+  assert.equal(await music(page), 'calm'); // the soft tune after the answer
+  assert.equal(await page.locator('.end-link').count(), 0);
   const first = await points(page);
   assert.ok(first > 500 && first <= 1000, `speed points for a right answer: ${first}`);
   assert.equal((await stageText(page)).replace(/ /g, ' '), `✓ Right! +${first} points 1 of 1 right · ${first} points Next question`);
@@ -216,6 +245,7 @@ try {
   assert.equal(await page.textContent('#play-where'), 'Question 3 of 5');
   await screen(page, 'answer');
   assert.deepEqual(await labels(page), ['Blue', 'Green']);
+  await tune(page, 'hot'); // the last three seconds: the ticking tune speeds up
   await screen(page, 'result', 9000);
   assert.equal((await stageText(page)).replace(/ /g, ' '), `✗ Too slow! The right answer: Blue 1 of 3 right · ${first} points Next question`);
   await page.waitForTimeout(400);
@@ -266,9 +296,18 @@ try {
   assert.equal(await page.locator('.play-outcome, .play-versus').count(), 0);
   assert.equal(await page.textContent('.play-dare-head'), 'Challenge a friend');
   await page.waitForSelector('#play-share[data-state=ready]');
+  // The quiz's "link at the end": a button with its text, a real link that opens in a new tab.
+  assert.equal(await page.textContent('a.play-end-link .end-link-text'), 'Sign up for the next quiz');
+  assert.equal(await page.getAttribute('a.play-end-link', 'href'), 'https://example.com/neste-quiz');
+  assert.equal(await page.getAttribute('a.play-end-link', 'target'), '_blank');
+  assert.match(await page.getAttribute('a.play-end-link', 'rel'), /noopener/);
+  assert.equal(await music(page), 'over'); // the party tune of a real game's end (it comes in after the fanfare)
   await tapTargets(page, 'end');
   await page.waitForTimeout(300);
   await shot(page, 'play-end');
+  await page.locator('a.play-end-link').scrollIntoViewIfNeeded();
+  await shot(page, 'play-end-link');
+  await page.evaluate(() => scrollTo(0, 0));
   // Norwegian at the end too.
   await page.click('#lang-no');
   assert.equal(await page.textContent('.play-you-got'), 'Du fikk 3 av 5');
@@ -324,6 +363,7 @@ try {
   await one.tap('.play-next');
   await screen(one, 'over');
   assert.equal(await one.textContent('.play-you-got'), 'You got 1 of 1');
+  assert.equal(await one.locator('.end-link').count(), 0); // this quiz has no link at the end
 
   // ----- Challenge a friend: the name field and the share row on the end screen -----
   // (this page has no share sheet: WhatsApp and Copy link)
@@ -489,8 +529,48 @@ try {
   assert.equal(await one.textContent('#play-card h2'), 'Can’t open that link');
   assert.equal(await one.textContent('.quiz-bad'), 'This quiz link does not work. Ask for it again, or for the quiz as a file');
   await shot(one, 'play-bad-link');
+  assert.equal(await music(one), null);
+
+  // ----- No link at all (/play, the front page's "Play alone"): a list of the quizzes here that can be played alone.
+  // On the laptop that is the host's own Quick quizzes and the sample in the page's language. Not listed: a board
+  // quiz, an archived quiz, one with problems and one where every question needs a picture. -----
+  const make = async (set) => (await (await fetch(`${base}/api/sets`, { method: 'POST', body: JSON.stringify({ set }) })).json()).id;
+  await make(quiz);
+  await make({ ...single, title: 'Broken', sections: [{ name: 'Only', questions: [{ question: 'No right answer?', options: ['Yes', 'No'] }] }] });
+  await make({ ...board, title: 'A board of my own' });
+  await make({ ...single, title: 'Only pictures', sections: [{ name: 'Only', questions: [{ question: 'Which flag?', options: ['Yes', 'No'], correct: 0, image: 'flag.svg' }] }] });
+  const away = await make({ ...single, title: 'Put away' });
+  await fetch(`${base}/api/sets/${away}/archived`, { method: 'PUT', body: JSON.stringify({ archived: true }) });
   await one.goto(`${base}/play`);
-  await screen(one, 'bad');
+  await screen(one, 'pick');
+  await one.waitForSelector('.play-picks');
+  assert.equal(await one.textContent('.play-pick-head'), 'Play a quiz alone');
+  const rows = (pg) => pg.$$eval('.play-pick', (els) => els.map((a) => [a.querySelector('.play-pick-title').textContent, a.querySelector('.play-pick-meta').textContent]));
+  assert.deepEqual(await rows(one), [['Play test', '5 questions'], ['Sample quick quiz', '13 questions · Sample']]);
+  assert.equal(await one.locator('.play-go').count(), 0);
+  await tapTargets(one, 'picker');
+  await shot(one, 'play-picker');
+  // Norwegian: the page's texts, and the Norwegian sample instead of the English one.
+  await one.click('#lang-no');
+  assert.equal(await one.textContent('.play-pick-head'), 'Spill en quiz alene');
+  assert.deepEqual((await rows(one)).map(([title]) => title), ['Play test', 'Lynquiz-eksempel']);
+  await one.click('#lang-en');
+  // Tapping a quiz opens its ordinary start screen (with the note about the question that needs a picture) …
+  await one.click('.play-pick:has-text("Play test")');
+  await screen(one, 'start');
+  assert.equal(await one.textContent('.quiz-title'), 'Play test');
+  assert.equal(await one.textContent('.quiz-meta'), 'Quick quiz · 5 questions');
+  assert.equal(await one.textContent('.play-left-out'), 'Questions left out because they need a picture or sound: 1');
+  assert.match(one.url(), /\/play#d1\./);
+  // … and Back in the browser is the list again; the sample plays too.
+  await one.goBack();
+  await screen(one, 'pick');
+  await one.click('.play-pick:has-text("Sample quick quiz")');
+  await screen(one, 'start');
+  assert.equal(await one.textContent('.quiz-title'), 'Sample quick quiz');
+  await one.click('.play-go');
+  await screen(one, 'section');
+  await tune(one, 'board');
 
   // ----- A board quiz can't be played alone: a short explanation and a way to the quiz itself -----
   const boardLink = await encodeShare(board);

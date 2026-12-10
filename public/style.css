@@ -8565,3 +8565,174 @@ button.accent:focus-visible span {
     animation: none;
   }
 }
+
+/* ---------- a quiz's "link at the end" (endLink: the editor's fields, the TV's QR card, the phones' button) ---------- */
+
+/* Editor, in "About the quiz": the address and its text side by side, under the description and the cover */
+.ed-end-link {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 0.5rem 1.5rem;
+  align-items: start;
+}
+.ed-end-link-hint,
+.ed-end-link-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+}
+.ed-end-link-note {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.ed-end-link-note.bad {
+  color: var(--bad);
+}
+.ed-end-link input.bad {
+  border-color: var(--bad);
+}
+@media (max-width: 800px) {
+  .ed-end-link {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Phones and Play alone, when the game is over: a real link that looks like the big button. A long text wraps. */
+.end-link {
+  min-height: 60px;
+  max-width: 100%;
+  padding: 0.7em 1.4em;
+  line-height: 1.2;
+  text-align: center;
+}
+.end-link .end-link-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.end-link .end-link-arrow {
+  flex: none;
+  font-size: 1.1em;
+}
+
+/* Host: a small line under the final scores, so the host knows the link is on show */
+.host-end-link {
+  margin: 1rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+/* TV, when the game is over: a card in the right-hand margin with what the link is called, a QR code and the short
+   address. The winner list and the podium are made a little narrower so the card never sits on top of them. */
+.tv-end-link {
+  position: absolute;
+  right: 1.6vw;
+  bottom: 4vh;
+  width: 15vw;
+  margin: 0;
+  padding: 1.6vh 1vw 1.4vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.4vh;
+  text-align: center;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-l);
+  background: var(--glass);
+  z-index: 2;
+}
+.tv-end-link .qr {
+  width: 100%;
+  border-radius: var(--r-s);
+  box-shadow: none;
+}
+.tv-end-link .qr svg {
+  border-radius: var(--r-s);
+}
+.tv-end-link p {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.tv-end-link-text {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 2.6vh;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.tv-end-link-url {
+  font-weight: 700;
+  font-size: 1.9vh;
+  line-height: 1.2;
+  color: var(--muted);
+}
+@media (min-aspect-ratio: 1/1) {
+  .tv-over.with-link ol {
+    width: min(62vw, 1100px);
+  }
+  .tv-over.with-link h1,
+  .quick-podium.with-link h1 {
+    max-width: 64vw;
+  }
+  .quick-podium.with-link .podium {
+    grid-template-columns: repeat(3, 21vw);
+    grid-template-columns: repeat(3, min(21vw, 46vh));
+  }
+  .quick-podium.with-link .podium-rest {
+    max-width: 62vw;
+  }
+}
+.quick-podium.fresh .tv-end-link {
+  animation: drop-in 500ms ease-out 3.6s backwards;
+}
+body.glass .tv-end-link {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.03) 50%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 8px 24px rgb(0 0 0 / 0.25);
+  backdrop-filter: blur(18px);
+}
+/* A tall, narrow TV page (a phone held upright, or a small window): the card joins the column instead */
+@media (max-aspect-ratio: 1/1) {
+  .tv-end-link {
+    position: static;
+    order: 9;
+    width: min(46vw, 30vh);
+  }
+}
+
+/* ---------- Play alone without a link (/play): the list of quizzes to choose from ---------- */
+.home-host #play-btn {
+  grid-column: 1 / -1;
+}
+.play-picks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.play-pick {
+  display: grid;
+  gap: 0.15rem;
+  min-height: 64px;
+  align-content: center;
+  padding: 0.7rem 1.1rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-s);
+  background: var(--glass);
+  color: inherit;
+  text-decoration: none;
+  transition: background 120ms;
+}
+.play-pick:hover,
+.play-pick:focus-visible {
+  background: var(--glass-hi);
+}
+.play-pick-title {
+  font-family: var(--display);
+  font-size: 1.1rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.play-pick-meta {
+  color: var(--muted);
+}

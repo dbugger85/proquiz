@@ -2,7 +2,7 @@
 import { ranking, COLORS, unveilProgress, SHAPES, OPTION_COLORS } from '/lib/game.js';
 import { connect } from './net.js';
 import { t, countText, pts, setLang, translatePage, fastestTitle, secondsText, licenseName } from './i18n.js';
-import { $, h, fill, qrSvg, shortUrl, urlNodes, countdown, runCountdowns, teamStyle, setGlass, shapeSvg, optionStyle, timerTotal, setBrand, brandLogo, longWord } from './ui.js';
+import { $, h, fill, qrSvg, shortUrl, urlNodes, countdown, runCountdowns, teamStyle, setGlass, shapeSvg, optionStyle, timerTotal, setBrand, brandLogo, longWord, endLinkCard } from './ui.js';
 import { unlockAudio, audioReady, playEvent, playSound, startTicks, sounds, setSoundVolume } from './sounds.js';
 import { animateRanks, cancelRanks, countTo, shownCount, setTickSound, reducedMotion } from './rankanim.js';
 import { syncClip, preloadClips, stopClip } from './clip.js';
@@ -731,9 +731,11 @@ function quickPodium(fresh) {
       h('div', { class: 'step-block' }, h('span', { class: 'step-place' }, t(`quickPlace${e.rank > 3 ? 3 : e.rank}`)), h('b', { 'data-count': key }, pts(shownCount(key, e.score)))),
     );
   };
+  const link = endLinkCard(view.endLink); // the quiz's "link at the end": a QR code in the right-hand margin
   return h(
     'div',
-    { class: `quick-podium${fresh ? ' fresh' : ''}` },
+    { class: `quick-podium${fresh ? ' fresh' : ''}${link ? ' with-link' : ''}` },
+    link,
     brandBlock(),
     h('h1', {}, all.length ? (tie ? t('tie') : t('winner', { name: all[0].name })) : t('gameOver')),
     h('div', { class: 'podium' }, step(podium[1], 2), step(podium[0], 1), step(podium[2], 3)),
@@ -749,7 +751,7 @@ function renderQuick() {
   const p = view.phase;
   const key = `quick-${p}-${view.pos?.s}-${view.pos?.i}`;
   const fresh = lastScreen !== key;
-  const sig = JSON.stringify([brand, view.settings.lang, view.q, view.ranks, view.standings, view.deadline, view.clip, view.media?.playing, view.set.sections]);
+  const sig = JSON.stringify([brand, view.settings.lang, view.q, view.ranks, view.standings, view.deadline, view.clip, view.media?.playing, view.set.sections, view.endLink]);
   const openSig = p === 'open' ? JSON.stringify([view.settings.lang, { ...view.q, answered: 0 }, view.deadline, view.clip, view.media?.playing]) : '';
   if (!fresh && $('#game .tv-game')) {
     // Same screen and nothing on it changed: keep it (and its animations) as it is.
@@ -872,9 +874,11 @@ function renderOver(fresh) {
   const tie = ranked.length > 1 && ranked[0].score === ranked[1].score;
   const key = (tm) => `over-${tm.id}`;
   if (fresh) ranked.forEach((tm, i) => countTo(key(tm), 0, tm.score, { ms: 900, delay: 400 + (ranked.length - 1 - i) * 160, tick: false })); // the fanfare plays meanwhile
+  const link = endLinkCard(view.endLink); // the quiz's "link at the end": a QR code in the right-hand margin
   return h(
     'div',
-    { class: 'tv-over' },
+    { class: `tv-over${link ? ' with-link' : ''}` },
+    link,
     brandBlock(),
     h('h1', {}, ranked.length ? (tie ? t('tie') : t('winner', { name: ranked[0].name })) : t('gameOver')),
     h('ol', {}, ranked.map((tm) => h('li', { class: 'plate', style: teamStyle(tm) }, h('span', { class: 'over-name' }, face(tm), h('span', {}, tm.name)), h('span', { 'data-count': key(tm) }, pts(shownCount(key(tm), tm.score)))))),

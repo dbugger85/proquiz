@@ -6,7 +6,7 @@ import { ranking, COLORS, KINDS, unveilProgress, MUSIC_MOODS, maxBet, SHAPES, OP
 import { languagesOf, languageName, flagUrl, textOf, optionsOf } from '/lib/languages.js';
 import { connect } from './net.js';
 import { t, countText, pts, setLang, translatePage, fastestTitle, secondsText, licenseName, mss, lengthText } from './i18n.js';
-import { $, h, fill, qrSvg, shortUrl, urlNodes, countdown, runCountdowns, teamStyle, setGlass, shapeSvg, optionStyle, setBrand, brandLogo, ACCENTS, ask, askNumber, askColor, modalOpen } from './ui.js';
+import { $, h, endLinkUrl, shortLink, fill, qrSvg, shortUrl, urlNodes, countdown, runCountdowns, teamStyle, setGlass, shapeSvg, optionStyle, setBrand, brandLogo, ACCENTS, ask, askNumber, askColor, modalOpen } from './ui.js';
 import { unlockAudio, audioReady, playEvent, playSound, startTicks, setSoundVolume } from './sounds.js';
 import { syncClip, stopClip } from './clip.js';
 import { syncMusic, stopMusic } from './music.js';
@@ -1573,6 +1573,8 @@ function renderOver() {
     { class: 'host-over' },
     h('h2', {}, ranked.length ? (tie ? t('tie') : t('winner', { name: ranked[0].name })) : t('gameOver')),
     h('ol', { class: 'rank-list' }, ranked.map((tm) => h('li', { class: 'plate', style: teamStyle(tm) }, h('span', {}, face(tm), tm.name), h('span', {}, pts(tm.score))))),
+    // The quiz's "link at the end" is on the TV and the phones now: a small line, so the host knows.
+    endLinkUrl(view.endLink) ? h('p', { class: 'board-hint host-end-link' }, t('hostEndLink', { link: shortLink(endLinkUrl(view.endLink)) })) : null,
   );
 }
 

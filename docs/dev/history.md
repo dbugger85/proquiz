@@ -139,3 +139,13 @@ The owner wanted a Quick quiz that can be played alone from a quiz link, and the
 - Deviations from the plan are listed in solo-plan.md ("Notes from the build"). The owner's real-phone checks are in PLAN.md.
 
 **2026-12-10, release notes.** v2.5.0 and v2.6.0 released and the website deployed the same day. The first try at the 2.6.0 GitHub release failed because `dist/web` (left by `web:deploy`) was in `dist/*`; the release command in CLAUDE.md, PLAN.md and update-and-release.md now names the five zips and `SHA256SUMS.txt` instead.
+
+## A link at the end, music when playing alone, Play alone on the front page (owner-approved 2026-12-10) — built 2026-12-10, not released
+
+Three additions for 2.7.0, built the same evening as 2.6.0 was released.
+
+- **A link at the end of a quiz** (`endLink: { url, text? }`, both kinds of quiz): two fields in the editor's About fold, "Link at the end" and "Text for the link". When the game is over the TV shows the text, a QR code and the short address in a card in the right-hand margin (the winner list and the podium make room), every phone gets a button that opens the link, the host sees a line saying it is on show, and Play alone shows the same button. Only http(s) addresses are accepted (`bad-end-link`; `clean()` drops anything else), it travels in exports and quiz links, and the Claude skill knows it (`format.md`, and the Python script checks the same pattern). The phones and the TV are sent the link only at the end. Details: editor.md "Link at the end".
+- **Music when playing alone:** `/play` plays the background music of a real Quick quiz, on the speaker button that already turned the sound effects on and off; quiet before Start and while the tab is hidden. This replaces solo-plan.md's "sound effects without music".
+- **Play alone on the website's front page:** a third button in the hosting card opens `/play` without a link, which now lists the quizzes in this browser that can be played alone (and the sample) instead of saying the link is bad. This replaces solo-plan.md's "no front-page button yet".
+- **Left out on purpose:** the link's text is not translated into a quiz's extra languages (it would need a new kind of translation slot in the editor's table, the AI translation and the skill); every phone shows the same text. The host lobby does not mention the link.
+- **For the owner to try on real devices:** scan the QR code from the sofa on the real TV; tap the button on an iPhone and an Android phone (it opens in a new tab); and listen to the music on `/play` on an iPhone (after Start, after switching apps and coming back, and with the speaker button off).

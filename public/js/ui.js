@@ -58,6 +58,49 @@ export const shortUrl = (url) => url.replace(/^https?:\/\//, '').replace(/\/$/, 
 // "quiet-river-sample-words" and ".trycloudflare.com" instead of in the middle of a word).
 export const urlNodes = (url) => shortUrl(url).split(/(?=\.)/).flatMap((part, i) => (i ? [document.createElement('wbr'), part] : [part]));
 
+// ----- a quiz's "link at the end" (`endLink: { url, text? }`, lib/validate.js) -----
+// The address and the text are somebody else's words: the address goes into an href only after this check (http or
+// https, nothing else), and the text is only ever set as text.
+export function endLinkUrl(link) {
+  try {
+    const u = new URL(String(link?.url ?? ''));
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+// What the link is called: its own text, or "Find out more".
+export const endLinkText = (link) => (typeof link?.text === 'string' && link.text.trim() ? link.text.trim() : t('endLinkDefault'));
+// The address short enough to read off a screen: the host and the path ("example.com/sign-up"), without "www.", the
+// question part and a trailing slash, and cut with … when it is still long.
+export function shortLink(url, max = 44) {
+  let text = String(url ?? '');
+  try {
+    const u = new URL(text);
+    text = `${u.host.replace(/^www\./i, '')}${u.pathname.replace(/\/+$/, '')}`;
+    try {
+      text = decodeURI(text);
+    } catch {}
+  } catch {}
+  const letters = Array.from(text);
+  return letters.length > max ? `${letters.slice(0, max - 1).join('')}…` : text;
+}
+// The button the phones (and /play) show when the game is over: a real link that opens in a new tab, 48px high.
+// Null when there is no link or its address is not a web address.
+export function endLinkButton(link, cls = 'btn btn-ink end-link') {
+  const href = endLinkUrl(link);
+  if (!href) return null;
+  const a = h('a', { class: cls, target: '_blank', rel: 'noopener noreferrer' }, h('span', { class: 'end-link-text', dir: 'auto' }, endLinkText(link)), h('span', { class: 'end-link-arrow', 'aria-hidden': 'true' }, '↗'));
+  a.href = href;
+  return a;
+}
+// The TV's card: what the link is called, a QR code of the address (made here, nothing is loaded) and the short address.
+export function endLinkCard(link) {
+  const href = endLinkUrl(link);
+  if (!href) return null;
+  return h('aside', { class: 'tv-end-link' }, h('p', { class: 'tv-end-link-text', dir: 'auto' }, endLinkText(link)), h('div', { class: 'qr' }, qrSvg(href)), h('p', { class: 'tv-end-link-url' }, shortLink(href)));
+}
+
 // How long the running timer lasts in total (ms), for drawing the countdown bar.
 export function timerTotal(view) {
   const s = view.settings;

@@ -196,6 +196,8 @@ def validate(quiz):
     description = get(quiz, "description")
     if description is not None and not (isinstance(description, str) and js_len(description) <= LIMITS["maxDescription"]):
         add("bad-description")
+    if not end_link_ok(get(quiz, "endLink")):
+        add("bad-end-link")
     if is_quick(quiz):
         check_quick(get(quiz, "sections"), add)
         return problems
@@ -213,6 +215,26 @@ def validate(quiz):
         if not is_text(get(final, "answer")):
             add("no-final-answer")
     return problems
+
+
+# The address of the "link at the end": LINK_URL in lib/validate.js, character for character.
+LINK_URL = re.compile(
+    "[Hh][Tt][Tt][Pp][Ss]?://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?"
+    "(?:[/?#][^\\u0000-\\u0020\\u007f-\\u00a0\\u2028\\u2029<>\"\\\\^`{|}]*)?"
+)
+
+
+def end_link_ok(x):
+    """endLinkOk() in lib/validate.js: nothing, or { url, text? } with a web address and a short text."""
+    if x is None:
+        return True
+    if not isinstance(x, dict):
+        return False
+    url = x.get("url")
+    if not (isinstance(url, str) and js_len(url) <= LIMITS["maxLinkUrl"] and LINK_URL.fullmatch(url)):
+        return False
+    text = x.get("text")
+    return text is None or (isinstance(text, str) and js_len(text) <= LIMITS["maxLinkText"])
 
 
 def check_board(categories, add):
@@ -540,6 +562,7 @@ def sentence(p, quick=False):
         "not-a-set": "This is not a quiz. Write one JSON object with a title and categories (or sections)",
         "no-title": 'The quiz needs a "title"',
         "bad-description": '"description" must be a text of at most %d characters' % L["maxDescription"],
+        "bad-end-link": '"endLink" must be { "url": a web address that starts with https:// or http:// (at most %d characters, no spaces), "text": optional, at most %d characters }, or left out' % (L["maxLinkUrl"], L["maxLinkText"]),
         "no-categories": 'A board quiz needs "categories" with at least one category. (For a Quick quiz, write "kind": "quick" and "sections")',
         "too-many-categories": "a board has at most %d categories" % L["maxCategories"],
         "no-category-name": 'the category needs a "name"',

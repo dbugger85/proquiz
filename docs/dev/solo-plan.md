@@ -351,3 +351,10 @@ The steps run one after the other, one build agent each. Each ends with its test
 - **Play it yourself on the "added" card** sits on its own row under the two other buttons.
 - **Extra screenshots:** `play-end-draw.png`, `quick-editor-share.png`, `web-play-end.png`, `web-play-challenge.png`, `web-quiz-link-play-added.png`.
 - **`docs/file-format.md`** got one more line (who wins); the format itself did not change after Step 1.
+
+### After the plan: 2.7 (2026-12-10, owner-approved changes to two of the plan's answers)
+
+- **Music:** the plan said sound effects only. `/play` now plays the background music of a real Quick quiz (`music()` in play.js → `syncMusic()`), on the same speaker button as the effects, quiet before Start and while the tab is hidden. Details: look-and-branding.md "Music when playing alone".
+- **A front-page button:** the plan said none yet. The website's front page now has **Play alone**, which opens `/play` without a link: a list of the quizzes in this browser that can be played alone, and the sample (web.md "Play alone", the picker).
+- **The link at the end:** a quiz's `endLink` shows as a button on the end screen (editor.md "Link at the end").
+- For `public/js/play.js`: `link.step` has one more value, `'pick'`; `picks` is the picker's list (null while it is being found); `load()` now sets `link = { step: 'loading' }` before it decodes a link.

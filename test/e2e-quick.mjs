@@ -675,6 +675,80 @@ try {
   }
   await shot(tv, 'quick-tv-podium-names');
   await shot(small, 'quick-tv-podium-names-720');
+  // So far no quiz had a "link at the end": nothing about one on any screen.
+  assert.equal(await tv.locator('.tv-end-link').count(), 0);
+  assert.equal(await alex.locator('.end-link').count(), 0);
+
+  // ----- A Quick quiz with a "link at the end": the same long names, and the podium makes room for a QR card in the
+  // right-hand margin (1080p and 720p, glass on and off); every phone gets a button, and the host a line. -----
+  {
+    const endLink = { url: 'https://example.com/neste-quiz?fra=proquiz', text: 'Meld deg på neste quiz her' };
+    srv.hub.dispatch({ type: 'restart' });
+    await phase(host, 'lobby');
+    srv.hub.dispatch({ type: 'loadSet', set: { ...structuredClone(sample), endLink }, setId: null });
+    srv.hub.dispatch({ type: 'start', seed: 12 });
+    srv.hub.dispatch({ type: 'next' }); // ready
+    srv.hub.dispatch({ type: 'next' }); // open
+    await phase(host, 'open');
+    assert.equal(await tv.locator('.tv-end-link').count(), 0, 'no link on the TV before the end');
+    assert.equal(await alex.locator('.end-link').count(), 0, 'no link on a phone before the end');
+    for (const [k, tm] of state().teams.entries()) {
+      await new Promise((r) => setTimeout(r, 60));
+      srv.hub.dispatch({ type: 'answer', teamId: tm.id, option: k === 2 ? (state().q.correct[0] + 1) % 4 : state().q.correct[0] });
+    }
+    for (let n = 0; n < 60 && state().phase !== 'over'; n++) srv.hub.dispatch({ type: ['ready', 'open'].includes(state().phase) ? 'skip' : 'next' });
+    await phase(host, 'over');
+    const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+    const checkCard = async (page, label) => {
+      await page.waitForSelector('.quick-podium.with-link .tv-end-link');
+      await notCut(page, '.step-name, .podium-rest li', `the podium with a link at ${label}`);
+      const b = await page.evaluate(() => ({
+        card: document.querySelector('.tv-end-link').getBoundingClientRect().toJSON(),
+        others: [...document.querySelectorAll('.quick-podium h1, .podium .step:not(.empty), .podium-rest li, .tv-brand')].map((el) => [el.className || el.tagName, el.getBoundingClientRect().toJSON()]),
+        qr: document.querySelector('.tv-end-link .qr').getBoundingClientRect().width,
+        w: innerWidth,
+        h: innerHeight,
+        floorOk: [...document.querySelectorAll('.step:not(.empty) .step-block b')].every((el) => el.getBoundingClientRect().bottom <= document.querySelector('.podium').getBoundingClientRect().bottom + 1),
+      }));
+      for (const [name, box] of b.others) assert.ok(apart(b.card, box), `${label}: the link card is clear of ${name}`);
+      assert.ok(b.card.left >= 0 && b.card.top >= 0 && b.card.right <= b.w && b.card.bottom <= b.h, `${label}: the link card is on the screen`);
+      assert.ok(b.qr >= b.w * 0.11, `${label}: the QR code is big enough to scan (${b.qr.toFixed(0)}px)`);
+      assert.ok(b.floorOk, `${label}: every step's points are above the podium's floor`);
+    };
+    for (const [page, label] of [[tv, '1080p'], [small, '720p']]) {
+      await page.waitForSelector('.podium');
+      await page.waitForTimeout(4500); // the steps rise, then the card drops in
+      await checkCard(page, label);
+    }
+    assert.equal(await tv.textContent('.tv-end-link-text'), endLink.text);
+    assert.equal(await tv.textContent('.tv-end-link-url'), 'example.com/neste-quiz'); // the short address: no https://, no question part
+    assert.equal(await tv.getAttribute('.tv-end-link .qr svg', 'aria-label'), endLink.url);
+    await shot(tv, 'quick-tv-podium-link');
+    await shot(small, 'quick-tv-podium-link-720');
+    srv.hub.dispatch({ type: 'settings', settings: { glass: false } });
+    for (const [page, label] of [[tv, '1080p'], [small, '720p']]) {
+      await page.waitForSelector('body:not(.glass)');
+      await page.waitForTimeout(300);
+      await checkCard(page, `${label} with the plain look`);
+    }
+    await shot(tv, 'quick-glass-off-tv-podium-link');
+    srv.hub.dispatch({ type: 'settings', settings: { glass: true } });
+    await tv.waitForSelector('body.glass');
+    // The phones: a real link with the text, opening in a new tab; 48px or more.
+    await alex.waitForSelector('a.end-link');
+    assert.equal(await alex.textContent('a.end-link .end-link-text'), endLink.text);
+    assert.equal(await alex.getAttribute('a.end-link', 'href'), endLink.url);
+    assert.equal(await alex.getAttribute('a.end-link', 'target'), '_blank');
+    assert.match(await alex.getAttribute('a.end-link', 'rel'), /noopener/);
+    assert.ok((await alex.locator('a.end-link').boundingBox()).height >= 48);
+    await shot(alex, 'quick-phone-over-link');
+    assert.match(await host.textContent('.host-end-link'), /The TV and the phones now show the link: example\.com\/neste-quiz/);
+    await shot(host, 'quick-host-over-link');
+    // Back to the lobby with the sample itself, as the parts below expect.
+    srv.hub.dispatch({ type: 'restart' });
+    srv.hub.dispatch({ type: 'loadSet', set: sample, setId: 'quick-sample' });
+    await phase(host, 'lobby');
+  }
   await small.context().close();
 
   // ----- The editor: a new Quick quiz -----

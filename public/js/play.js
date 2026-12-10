@@ -5,28 +5,36 @@
 //
 // Everything in a link is somebody else's text: it is only ever put on the page as text (h() and textContent).
 import { decodeShare, encodeShare, shareUrl, playUrl, ShareError, WEBSITE, MAX_CHALLENGE_NAME } from '/lib/sharelink.js';
-import { startAlone, stepAlone, aloneView, resultOf, playable, challengeFits, compare } from '/lib/alone.js';
+import { startAlone, stepAlone, aloneView, resultOf, playable, canPlayAlone, challengeFits, compare } from '/lib/alone.js';
+import { shownQuizzes } from '/lib/store-core.js';
 import { validateSet, modeOf } from '/lib/validate.js';
 import { COLORS } from '/lib/game.js';
 import { mainLang, languagesOf, languageName, flagUrl, browserLang, textOf } from '/lib/languages.js';
-import { t, pts, countText, setLang, guessLang, translatePage } from './i18n.js';
-import { $, h, fill, inkFor, countdown, runCountdowns } from './ui.js';
+import { t, pts, countText, setLang, getLang, guessLang, translatePage } from './i18n.js';
+import { $, h, fill, inkFor, countdown, runCountdowns, endLinkButton } from './ui.js';
 import { choiceButtons, mineRight, rightWas } from './quickparts.js';
 import { sounds, unlockAudio } from './sounds.js';
+import { syncMusic, stopMusic } from './music.js';
 import { keepAwake } from './wake.js';
 import { HOSTED } from './env.js';
 import { shareRow } from './share.js';
 
 const LANG_KEY = 'proquiz.lang'; // shared with the front page, the host page and the editor
-const SOUND_KEY = 'proquiz.aloneSound'; // '0' when the sound effects are turned off here
+const SOUND_KEY = 'proquiz.aloneSound'; // '0' when the sound (the effects and the music) is turned off here
 const NAME_KEY = 'proquiz.aloneName'; // the name typed on the end screen, for the next challenge
 const COLOR = COLORS[4]; // the "phone" is one colour, like a player's in a game
 
-// What came out of the address: { step: 'loading' }, { step: 'bad', code }, { step: 'cant', why, fragment } (a quiz
+// What came out of the address: { step: 'pick' } (no link at all: the list of quizzes to choose from, see `picks`),
+// { step: 'loading' }, { step: 'bad', code }, { step: 'cant', why, fragment } (a quiz
 // that can't be played alone) or { step: 'ok', set, left, of, challenge, fragment }. `set` and `left` are kept
 // exactly as the link had them (a challenge link is made from the same two, see encodeShare()); `of` is the number
 // of questions that are played; `challenge` is the sender's score when the link has one that fits this quiz.
 let link = { step: 'loading' };
+// The picker's quizzes (/play without a link): null while they are being found, then [{ id, builtIn, title, of,
+// fragment }] for every Quick quiz here that can be played alone and fits in a link.
+let picks = null;
+let pickSeq = 0;
+let canMake = HOSTED; // is there an editor to send somebody to from here? (on the laptop only for the host's own browser)
 let textLang = null; // the language the questions are read in (a quiz with translations), chosen on the start screen
 let game = null; // the game (lib/alone.js) from the Start tap on; null on the start screen
 let draft = { picks: [], sent: false }; // the ticks of the question showing (choiceButtons())
@@ -73,6 +81,17 @@ function showSound() {
 }
 
 const play = (name) => soundOn && sounds[name]();
+
+// ----- the background music: the same tunes as a real Quick quiz (music.js), following this game -----
+// It starts with the game (so after the Start tap, which is what lets a browser play sound), follows the phase
+// (the ticking tune speeds up in the last seconds, the party tune after the fanfare at the end), and is quiet when
+// the sound button is off, on the start screen and while the tab is hidden. `body[data-music]` says which tune.
+function music() {
+  const g = game?.game;
+  if (!g || !soundOn || document.hidden) return stopMusic();
+  syncMusic({ phase: g.phase, deadline: g.deadline, clip: null, settings: { music: true, musicVolume: g.settings.musicVolume } }, Date.now());
+}
+setInterval(music, 250); // "time is nearly up" comes without a new screen, and the sound may only just have been let through
 
 // ----- the clock: one timer for the game's deadline -----
 
@@ -294,9 +313,78 @@ function endChallenge(mine) {
   return parts;
 }
 
+// ----- the picker: /play without a link (the front page's "Play alone") -----
+// The Quick quizzes kept here that can be played alone: the browser's own on the website, the host's on the laptop
+// (only the host's own browser may list them; any other gets an empty list), and the sample in the page's language.
+// Archived quizzes, board quizzes, quizzes with problems and quizzes too big for a link are left out. Each row is
+// an ordinary /play#… link made with encodeShare(), so tapping one shows the usual start screen (with the note
+// about questions that need a picture or sound).
+async function findPicks() {
+  const seq = ++pickSeq;
+  const found = [];
+  try {
+    const { api } = await import('./quizapi.js');
+    const list = await api.list();
+    canMake = true;
+    for (const q of list) {
+      if (q.kind !== 'quick' || q.archived || q.problems) continue;
+      try {
+        const { set } = await api.get(q.id);
+        const made = await encodeShare(set);
+        if (!canPlayAlone(set, made.left)) continue;
+        found.push({ id: q.id, builtIn: Boolean(q.builtIn), title: String(set.title ?? '').trim(), of: playable(set, made.left).of, fragment: made.fragment });
+      } catch {
+        // too big for a link, or it could not be read: not listed
+      }
+    }
+  } catch {
+    // no list to be had (a phone on the laptop's Wi-Fi is not allowed to read the host's quizzes)
+  }
+  if (seq !== pickSeq) return;
+  picks = [...found.filter((q) => !q.builtIn), ...found.filter((q) => q.builtIn)]; // your own first, then the sample
+  if (link.step === 'pick') render();
+}
+
+function pickCard(card) {
+  const head = [h('h2', { class: 'play-pick-head', role: 'heading', 'aria-level': '1', tabindex: '-1' }, t('alonePickTitle'))];
+  if (!picks) return fill(card, ...head, h('p', { class: 'play-pick-wait' }, t('alonePickLoading')));
+  const rows = shownQuizzes(picks, getLang()); // only the sample in the page's language
+  if (!rows.length) {
+    return fill(
+      card,
+      ...head,
+      h('p', { class: 'play-pick-empty' }, t('alonePickEmpty')),
+      canMake ? h('div', { class: 'home-actions' }, h('a', { class: 'btn btn-primary play-pick-make', href: '/editor' }, t('homeMake'))) : null,
+    );
+  }
+  fill(
+    card,
+    ...head,
+    h('p', { class: 'play-pick-lead' }, t('alonePickLead')),
+    h(
+      'ul',
+      { class: 'play-picks' },
+      rows.map((q) =>
+        h(
+          'li',
+          {},
+          h(
+            'a',
+            { class: 'play-pick', href: `#${q.fragment}` },
+            h('b', { class: 'play-pick-title', dir: 'auto' }, q.title || t('edNewQuizTitle')),
+            h('small', { class: 'play-pick-meta' }, [countText('edQuestions', q.of), q.builtIn ? t('alonePickSample') : null].filter(Boolean).join(' · ')),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 function startCard() {
   const card = $('#play-card');
   card.classList.toggle('play-start', link.step === 'ok');
+  card.classList.toggle('play-picker', link.step === 'pick');
+  if (link.step === 'pick') return pickCard(card);
   if (link.step === 'loading') return fill(card);
   if (link.step === 'bad') return fill(card, h('h2', { tabindex: '-1' }, t('dlgLinkTitle')), h('p', { class: 'quiz-bad' }, t(link.code)), home());
   if (link.step === 'cant') {
@@ -371,6 +459,7 @@ function stage(view) {
     return [
       ...endHead(mine),
       ...endChallenge(mine),
+      endLinkButton(view.endLink, 'btn btn-ink end-link play-end-link'), // the quiz's "link at the end"
       nextButton(t('alonePlayAgain'), startGame),
       // The website keeps quizzes in the browser; the laptop version adds a quiz from a link in its editor (Import).
       HOSTED ? h('a', { class: 'btn btn-quiet play-add', href: quizPage() }, t('quizAdd')) : null,
@@ -385,7 +474,7 @@ function render() {
   const playing = Boolean(game);
   $('#play-card').hidden = playing;
   $('#play-game').hidden = !playing;
-  let screen = link.step;
+  let screen = link.step === 'pick' ? `pick ${picks ? 'ready' : 'wait'}` : link.step;
   if (!playing) startCard();
   else {
     const view = aloneView(game);
@@ -397,6 +486,7 @@ function render() {
     screen = `${view.status} ${view.played}`;
   }
   document.body.dataset.play = playing ? aloneView(game).status : link.step === 'ok' ? 'start' : link.step;
+  music();
   if (screen === shown) return;
   shown = screen;
   // A new screen: the keyboard (and a screen reader) lands on the Next button after an answer, else on the heading.
@@ -444,6 +534,13 @@ async function load() {
   clearTimeout(timer);
   game = null;
   const fragment = location.hash.replace(/^#/, '').trim();
+  if (!fragment) {
+    // No link at all: choose one of the quizzes kept here.
+    link = { step: 'pick' };
+    render();
+    return findPicks();
+  }
+  link = { step: 'loading' };
   try {
     const { pkg, left, challenge } = await decodeShare(fragment);
     const set = pkg.set;
@@ -469,7 +566,10 @@ $('#sound-btn').addEventListener('click', () => {
   remember(SOUND_KEY, soundOn ? '1' : '0');
   if (soundOn) unlockAudio();
   showSound();
+  music();
 });
+// A phone may put the sound to sleep when the page was away (iPhone Safari does): any tap during a game wakes it.
+document.addEventListener('pointerdown', () => soundOn && game && unlockAudio(), true);
 $('#lang-en').addEventListener('click', () => useLang('en'));
 $('#lang-no').addEventListener('click', () => useLang('no'));
 if (!HOSTED) $('#wordmark').removeAttribute('href'); // the laptop's front page is a game's join form
@@ -477,7 +577,10 @@ $('#play-game').style.setProperty('--team', COLOR);
 $('#play-game').style.setProperty('--team-ink', inkFor(COLOR));
 
 runCountdowns(() => Date.now());
-document.addEventListener('visibilitychange', () => !document.hidden && game && onClock());
+document.addEventListener('visibilitychange', () => {
+  music(); // quiet while the tab is hidden, back when it shows again
+  if (!document.hidden && game) onClock();
+});
 addEventListener('hashchange', load);
 
 const saved = read(LANG_KEY);

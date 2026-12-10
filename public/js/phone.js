@@ -2,7 +2,7 @@
 import { COLORS, newColor, SHAPES, OPTION_COLORS, REACTIONS } from '/lib/game.js';
 import { connect } from './net.js';
 import { t, countText, pts, setLang, guessLang, translatePage, secondsText } from './i18n.js';
-import { $, h, fill, inkFor, countdown, runCountdowns, setGlass, shapeSvg, optionStyle, setBrand } from './ui.js';
+import { $, h, fill, inkFor, countdown, runCountdowns, setGlass, shapeSvg, optionStyle, setBrand, endLinkButton } from './ui.js';
 import { keepAwake } from './wake.js';
 import { wsPath } from './env.js';
 import { countTo, shownCount } from './rankanim.js';
@@ -384,7 +384,7 @@ function stage() {
   if (s === 'over') {
     const ranked = [...view.teams].sort((a, b) => b.score - a.score);
     const place = ranked.findIndex((tm) => tm.score === me.score) + 1;
-    return [h('div', { class: 'big' }, t('gameOver')), h('p', { class: 'result' }, t('place', { n: place, total: ranked.length }))];
+    return [h('div', { class: 'big' }, t('gameOver')), h('p', { class: 'result' }, t('place', { n: place, total: ranked.length })), endLinkButton(view.endLink)];
   }
   if (s === 'wager') return wagerStage();
   if (s === 'finalAnswer') return answerStage();
@@ -569,7 +569,7 @@ function quickStage() {
   }
   if (s === 'over') {
     const medal = ['🥇', '🥈', '🥉'][view.rank - 1];
-    return [medal ? h('div', { class: 'medal' }, medal) : null, h('div', { class: 'big' }, t('gameOver')), h('p', { class: 'result' }, t('place', { n: view.rank, total: view.total }))];
+    return [medal ? h('div', { class: 'medal' }, medal) : null, h('div', { class: 'big' }, t('gameOver')), h('p', { class: 'result' }, t('place', { n: view.rank, total: view.total })), endLinkButton(view.endLink)];
   }
   return [h('p', { class: 'small' }, t('waitNext'))];
 }
@@ -741,12 +741,12 @@ function answerStage() {
 // don't change it, so typing is never wiped out.
 let stageKey = '';
 function stageKeyFor() {
-  if (quick()) return JSON.stringify([uiLang(), view.textLang, view.status, view.pos, view.q, view.rank, view.rankBefore, view.total, view.you, view.deadline, view.sections, view.behind, view.ahead, view.settings.quickReactions, view.status === 'section' ? view.teams.some((tm) => tm.score > 0) : null]);
+  if (quick()) return JSON.stringify([uiLang(), view.textLang, view.status, view.pos, view.q, view.rank, view.rankBefore, view.total, view.you, view.deadline, view.sections, view.behind, view.ahead, view.settings.quickReactions, view.endLink, view.status === 'section' ? view.teams.some((tm) => tm.score > 0) : null]);
   const f = view.final;
   if (!view.canPick) pickCat = null;
   return JSON.stringify([
     uiLang(), view.textLang, view.text, view.status, view.phase, view.buzzedTeam, view.event?.seq, view.you.score, view.deadline, f?.wager, f?.answer, f?.judged, f?.maxWager, f?.question, f?.rightAnswer, f?.category,
-    view.picker, view.settings.phonePick, view.board, pickCat, view.betting, view.frozen,
+    view.picker, view.settings.phonePick, view.board, pickCat, view.betting, view.frozen, view.endLink,
     view.status === 'freezeChoose' ? view.teams.map((tm) => [tm.id, tm.name, tm.color]) : null,
   ]);
 }

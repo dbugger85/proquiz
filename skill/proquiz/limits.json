@@ -21,6 +21,8 @@
   "maxQuestion": 300,
   "maxAnswer": 120,
   "maxDescription": 300,
+  "maxLinkUrl": 300,
+  "maxLinkText": 80,
   "maxCategories": 6,
   "maxQuestions": 6,
   "specials": [

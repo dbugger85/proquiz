@@ -110,6 +110,7 @@ Download the zip for your computer from the [latest release](https://github.com/
 ### Every quiz
 
 - **Description and cover picture:** at the top of a quiz you can write a line or two about it (up to 300 letters) and choose a cover picture (**Choose a file** or **Find a free picture**). Both show in the editor's list and in the lobby under the quiz list, and they go with the quiz when you export it.
+- **Link at the end:** under **About the quiz** you can give the quiz a web address and a short text, for example a sign-up page for the next quiz night. When the game is over, the TV shows it as a QR code, every phone gets a button that opens it, and it is there when the quiz is played alone too. Only addresses that start with `http://` or `https://` are accepted (`example.com` gets `https://` by itself).
 - **Archive:** click **Archive** next to a quiz you're done with (the samples too). It leaves the lobby's list but is kept, folded away under **Archived** at the bottom of the editor's list; **Bring back** puts it back. This is personal to your computer and isn't part of the quiz file.
 
 ### Several languages in one quiz
@@ -191,6 +192,9 @@ A **Quick quiz** you got as a link can be played by yourself: tap **Play it your
 - Nothing is stored anywhere: the quiz, the name and the score travel inside the link. So a score can be faked, and anyone can play twice. It is for fun between friends.
 - A link has no pictures or sound clips, so questions that need one are left out, and the start screen says how many.
 - In the editor, the **Share** window of a Quick quiz has **Try it yourself**, which plays the quiz alone in a new tab. Board quizzes can't be played alone (someone has to judge the answers).
+- On the website's front page, **Play alone** lists the Quick quizzes kept in your browser (and the sample) so you can play one without a link.
+- You get the same background music as in a real game. The speaker button at the top turns the music and the sound effects off and on.
+- If the quiz has a **link at the end**, it shows as a button on the end screen.
 
 ## On the night
 

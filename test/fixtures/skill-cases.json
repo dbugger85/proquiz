@@ -119,6 +119,10 @@
       "answer": "The Nile"
      }
     }
+   },
+   "endLink": {
+    "url": "https://example.com/fredagsquiz",
+    "text": "Meld deg på neste quiz"
    }
   }
  },
@@ -1824,6 +1828,525 @@
       }
      ]
     }
+   ]
+  }
+ },
+ {
+  "name": "link at the end: HTTP in capitals, a port, a path and a question part are fine; so is no text",
+  "good": true,
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "endLink": {
+    "url": "HTTPS://Example.com:8080/a-b/c?x=1&y=æ#top"
+   }
+  }
+ },
+ {
+  "name": "link at the end: null is \"no link\"",
+  "good": true,
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "endLink": null
+  }
+ },
+ {
+  "name": "trap: a link that is not a web address (javascript:)",
+  "problems": [
+   {
+    "code": "bad-end-link"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "endLink": {
+    "url": "javascript:alert(1)",
+    "text": "Click"
+   }
+  }
+ },
+ {
+  "name": "trap: a link with a name and password in front of the host",
+  "problems": [
+   {
+    "code": "bad-end-link"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "endLink": {
+    "url": "https://user:pass@example.com/"
+   }
+  }
+ },
+ {
+  "name": "trap: a link with a space in it",
+  "problems": [
+   {
+    "code": "bad-end-link"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "endLink": {
+    "url": "https://example.com/a b"
+   }
+  }
+ },
+ {
+  "name": "trap: a link with a line break after it",
+  "problems": [
+   {
+    "code": "bad-end-link"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "endLink": {
+    "url": "https://example.com/\n"
+   }
+  }
+ },
+ {
+  "name": "trap: a link of 301 characters",
+  "problems": [
+   {
+    "code": "bad-end-link"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "endLink": {
+    "url": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  }
+ },
+ {
+  "name": "trap: a link text of 41 emoji is 82 long",
+  "problems": [
+   {
+    "code": "bad-end-link"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "endLink": {
+    "url": "https://example.com",
+    "text": "🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉"
+   }
+  }
+ },
+ {
+  "name": "trap: a link text that is a number",
+  "problems": [
+   {
+    "code": "bad-end-link"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "endLink": {
+    "url": "https://example.com",
+    "text": 5
+   }
+  }
+ },
+ {
+  "name": "trap: a text where the link should be",
+  "problems": [
+   {
+    "code": "bad-end-link"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "endLink": "https://example.com"
+  }
+ },
+ {
+  "name": "trap: a list where the link should be",
+  "problems": [
+   {
+    "code": "bad-end-link"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "endLink": [
+    "https://example.com"
    ]
   }
  }

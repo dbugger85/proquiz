@@ -215,11 +215,31 @@ try {
   assert.deepEqual(await home.$$eval('.home-host .home-actions a', (els) => els.map((el) => [el.id, el.textContent, el.getAttribute('href')])), [
     ['host-btn', 'Host a game', '/host'],
     ['make-btn', 'Make a quiz', '/editor'],
+    ['play-btn', 'Play alone', '/play'],
   ]);
   assert.match(await home.textContent('.home-host p'), /laptop, tablet or phone/);
   await home.locator('.home-foot').scrollIntoViewIfNeeded();
   await shot(home, 'web-home-host');
+  await shot(home, 'web-home-play');
   await home.evaluate(() => scrollTo(0, 0));
+  // Play alone: /play without a link lists the quizzes in this browser that can be played alone. Nothing of this
+  // browser's own yet, so only the sample Quick quiz in the page's language; tapping it gives the usual start screen.
+  await home.click('#lang-no');
+  assert.equal(await home.textContent('#play-btn'), 'Spill alene');
+  await home.click('#lang-en');
+  await home.click('#play-btn');
+  await home.waitForSelector('body[data-play=pick] .play-picks');
+  assert.equal(new URL(home.url()).pathname + new URL(home.url()).hash, '/play');
+  assert.equal(await home.textContent('.play-pick-head'), 'Play a quiz alone');
+  const pickRows = (pg) => pg.$$eval('.play-pick', (els) => els.map((a) => [a.querySelector('.play-pick-title').textContent, a.querySelector('.play-pick-meta').textContent]));
+  assert.deepEqual(await pickRows(home), [['Sample quick quiz', '13 questions · Sample']]); // two of its 15 need a picture or a clip
+  assert.deepEqual(await home.$$eval('.play-pick, button, a.btn', (els) => els.filter((el) => el.offsetParent && el.getBoundingClientRect().height < 48).map((el) => el.textContent)), []);
+  await home.click('.play-pick');
+  await home.waitForSelector('body[data-play=start]');
+  assert.equal(await home.textContent('#play-card .quiz-title'), 'Sample quick quiz');
+  assert.equal(await home.textContent('.play-left-out'), 'Questions left out because they need a picture or sound: 2');
+  await home.goto(`${base}/`);
+  await home.waitForSelector('#code');
 
   // ----- The host makes a room -----
   await home.click('#host-btn');
@@ -292,6 +312,7 @@ try {
   assert.equal(await host.isVisible('#open-display'), false);
   assert.equal(await host.isVisible('#join-share .share-copy'), true);
   assert.equal(await host.isVisible('#tv-share .share-copy'), true);
+  await host.waitForFunction(() => !/Open TV screen/.test(document.querySelector('#tv-url').textContent)).catch(() => {}); // the hint is redrawn a moment after the window changes size
   assert.doesNotMatch(await host.textContent('#tv-url'), /Open TV screen/, 'the hint does not point at a button that is not there');
   assert.deepEqual(await host.$$eval('#welcome a, #welcome button, .host-bar .btn, .join-card .btn', (els) => els.filter((el) => el.getClientRects().length && el.getBoundingClientRect().height < 48).map((el) => el.id || el.textContent)), []);
   assert.ok(await host.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'nothing wider than the window');
@@ -900,6 +921,29 @@ try {
   assert.equal(await dared.textContent('.play-dare'), 'Kari got 2 of 2. Can you beat that?');
   await dared.close();
   await solo.close();
+  // Play alone from the front page, in the host's browser: its own Quick quiz comes first, then the sample; its
+  // board quizzes are not listed. (The quiz is made straight in the browser's store, and taken away again.)
+  const picker = await open('/play', { width: 390, height: 844 }, 'picker', { context: 'home' });
+  await picker.waitForSelector('body[data-play=pick] .play-picks');
+  assert.deepEqual(await pickRows(picker), [['Sample quick quiz', '13 questions · Sample']]);
+  const pickId = await picker.evaluate(async (set) => {
+    const made = await (await import('/js/quizapi.js')).api.create(set);
+    return made.id ?? made;
+  }, aloneQuiz);
+  await picker.reload();
+  await picker.waitForSelector('body[data-play=pick] .play-picks');
+  assert.deepEqual(await pickRows(picker), [['Two for one', '2 questions'], ['Sample quick quiz', '13 questions · Sample']]);
+  await picker.waitForTimeout(200);
+  await shot(picker, 'web-play-picker');
+  await picker.click('.play-pick:has-text("Two for one")');
+  await playScreen(picker, 'start');
+  assert.equal(await picker.textContent('#play-card .quiz-title'), 'Two for one');
+  assert.equal(await picker.locator('.play-left-out').count(), 0);
+  await picker.click('.play-go');
+  await playScreen(picker, 'answer');
+  await picker.waitForSelector('body[data-music=thinking], body[data-music=hot]', { state: 'attached' }); // the music of a real game
+  await picker.evaluate(async (id) => (await import('/js/quizapi.js')).api.remove(id), pickId);
+  await picker.close();
 
   // Export one quiz: the same .proquiz.json the laptop writes, the pictures and the clip inside, made in the browser.
   const [one] = await Promise.all([ed.waitForEvent('download'), ed.click('.ed-head button:has-text("Export")')]);
