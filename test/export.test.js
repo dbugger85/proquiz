@@ -11,7 +11,7 @@ import { FORMAT_VERSION, UPGRADES, upgradeExport, formatVersionOf, FormatError }
 import { validateSet, usedFiles } from '../lib/validate.js';
 import { startServer, louderSettings } from '../server.js';
 import { DEFAULT_SETTINGS } from '../lib/game.js';
-import { BUILT_IN, SAMPLES, TWIN, shownQuizzes } from '../lib/store-core.js';
+import { BUILT_IN, SAMPLES, TWIN, shownQuizzes, clean } from '../lib/store-core.js';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'proquiz-export-'));
 const bytes = (seed, n = 300) => Buffer.from(Array.from({ length: n }, (_, i) => (i * 31 + seed * 7) % 256));
@@ -369,4 +369,65 @@ test('one sample per kind of quiz is shown: the pair of the page language, plus 
     assert.equal(TWIN[TWIN[id]], id);
     assert.notEqual(SAMPLES.en.includes(id), SAMPLES.en.includes(TWIN[id]), 'a twin is in the other language');
   }
+});
+
+test('a Quick quiz with spelling questions survives export and import, and the format version stays the same', async () => {
+  const from = createStore(dir(), { version: '2.8.0' });
+  const { set, names } = await fullQuick(from);
+  set.sections[0].questions.push(
+    { question: 'A spice', type: 'anagram', answer: 'Cardamom', scramble: 'MOMADRAC', accept: ['Cardamon'] },
+    { question: 'A berry', type: 'gaps', answer: 'Blueberry', seconds: 40, points: 2000 },
+    { question: 'Which song?', type: 'spell', answer: 'Yesterday', accept: ['Yesterday (Beatles)'], audio: names[3], audioStart: 2 },
+  );
+  Object.assign(set, { lang: 'en', languages: ['no'] });
+  set.sections[0].questions[3].translations = { no: { question: 'Et krydder', answer: 'Kardemomme' } };
+  assert.deepEqual(validateSet(set), []);
+  const id = await from.create(set);
+  const saved = (await from.get(id)).set;
+  assert.deepEqual(saved.sections[0].questions.slice(3), set.sections[0].questions.slice(3), 'saved as written');
+  assert.ok(saved.sections[0].questions.slice(3).every((q) => !('options' in q) && !('correct' in q)));
+  const pkg = await from.exportPackage(id);
+  assert.equal(pkg.proquiz, FORMAT_VERSION, 'new optional fields and type values keep the version');
+  assert.equal(FORMAT_VERSION, 1);
+  const to = createStore(dir());
+  const { ids } = await to.importPackage(JSON.parse(JSON.stringify(pkg)));
+  assert.deepEqual((await to.get(ids[0])).set, saved);
+});
+
+test('quizzes without spelling questions are saved exactly as before: none of the new fields, byte for byte', async () => {
+  const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
+  const quizzes = [...BUILT_IN.map((id) => read(`../sets/${id}.json`)), ...['barnequiz-2', 'lynquiz-barn'].map((n) => read(`../examples/${n}.proquiz.json`).set)];
+  for (const set of quizzes) {
+    const once = JSON.stringify(clean(set));
+    assert.equal(JSON.stringify(clean(JSON.parse(once))), once, `${set.title}: saving again changes nothing`);
+    if (set.kind === 'quick') assert.doesNotMatch(once, /"answer"|"accept"|"scramble"|"anagram"|"gaps"|"spell"/, set.title);
+    else assert.doesNotMatch(once, /"accept"|"scramble"/, set.title);
+  }
+  // The exact text of a saved Quick quiz with every older kind of question, written down here so a change shows.
+  const old = {
+    v: 1,
+    kind: 'quick',
+    title: 'Old',
+    sections: [
+      {
+        name: 'S',
+        seconds: 15,
+        questions: [
+          { question: 'pick', options: ['a', 'b', 'c'], correct: 1 },
+          { question: 'several', options: ['a', 'b', 'c'], correct: [0, 2], points: 2000 },
+          { question: 'tick', type: 'multi', options: ['a', 'b'], correct: [0], seconds: 30 },
+          { question: 'order', type: 'order', options: ['1', '2', '3'], points: 0 },
+        ],
+      },
+    ],
+  };
+  const text =
+    '{"v":1,"kind":"quick","title":"Old","sections":[{"name":"S","seconds":15,"questions":[{"question":"pick","options":["a","b","c"],"correct":1},' +
+    '{"question":"several","options":["a","b","c"],"correct":[0,2],"points":2000},{"question":"tick","type":"multi","options":["a","b"],"correct":[0],"seconds":30},' +
+    '{"question":"order","type":"order","options":["1","2","3"],"points":0}]}]}';
+  assert.equal(JSON.stringify(old), text);
+  assert.equal(JSON.stringify(clean(old)), text);
+  const store = createStore(dir());
+  const id = await store.create(old);
+  assert.equal(JSON.stringify(JSON.parse(readFileSync(join(store.filesDir, '..', 'sets', `${id}.json`), 'utf8'))), text);
 });

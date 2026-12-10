@@ -346,3 +346,40 @@ test('a challenge link may be 300 characters longer, so a quiz that just fits as
   await code(encodeShare(big), 'share-too-big');
   await code(encodeShare(big, { challenge: longest }), 'share-too-big');
 });
+
+test('spelling questions travel in a link with their answer, other spellings, mixed-up letters and translations; one with a clip is left out', async () => {
+  const set = {
+    v: 1,
+    kind: 'quick',
+    title: 'Stavelek',
+    lang: 'no',
+    languages: ['en'],
+    sections: [
+      {
+        name: 'Ord',
+        questions: [
+          { question: 'Et krydder', type: 'anagram', answer: 'Kardemomme', scramble: 'MOKARDEMEM', translations: { en: { question: 'A spice', answer: 'Cardamom' } } },
+          { question: 'Et bær', type: 'gaps', answer: 'Blåbær', accept: ['blaabaer'], image: 'x.png', unveil: 5 },
+          { question: 'Hvilken sang?', type: 'spell', answer: 'Yesterday', audio: 'y.mp3', audioStart: 2 },
+          { question: 'En by', type: 'spell', answer: 'New York', accept: ['NYC'], seconds: 15, points: 2000 },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(validateSet(set), []);
+  const { set: text, left } = textOnly(set);
+  assert.deepEqual(left, [{ s: 0, i: 1 }, { s: 0, i: 2 }]);
+  assert.deepEqual(usedFiles(text), []);
+  assert.deepEqual(text.sections[0].questions, [
+    { question: 'Et krydder', type: 'anagram', answer: 'Kardemomme', scramble: 'MOKARDEMEM', translations: { en: { question: 'A spice', answer: 'Cardamom' } } },
+    { question: 'Et bær', type: 'gaps', answer: 'Blåbær', accept: ['blaabaer'] },
+    { question: 'Hvilken sang?', type: 'spell', answer: 'Yesterday' },
+    { question: 'En by', type: 'spell', answer: 'New York', accept: ['NYC'], seconds: 15, points: 2000 },
+  ]);
+  const { fragment } = await encodeShare(set);
+  const back = await decodeShare(fragment);
+  assert.deepEqual(back.left, left);
+  const [{ set: opened }] = packageSets(back.pkg).sets;
+  assert.deepEqual(clean(opened), text);
+  assert.deepEqual(validateSet(clean(opened)), []);
+});

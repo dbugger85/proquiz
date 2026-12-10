@@ -483,6 +483,96 @@ test('a Quick quiz end to end: answers with press times, scores, the top 5 on th
   await own.close();
 });
 
+test('a spelling question through the server: phones send the word as text, and it never reaches the TV or a phone before the result', async () => {
+  const own = await startServer({ port: 3482, quiet: true, dataDir: mkdtempSync(join(tmpdir(), 'proquiz-spell-')) });
+  const base = `http://127.0.0.1:${own.info.port}`;
+  const ownUrl = `ws://127.0.0.1:${own.info.port}/ws`;
+  const set = {
+    v: 1,
+    kind: 'quick',
+    title: 'Stavelek',
+    sections: [{ name: 'Ord', questions: [{ question: 'A spice', type: 'anagram', answer: 'Cardamom', accept: ['Cardamon'] }, { question: 'A city', type: 'spell', answer: 'New York' }] }],
+  };
+  const made = await (await fetch(`${base}/api/sets`, { method: 'POST', body: JSON.stringify({ set }) })).json();
+  assert.deepEqual((await (await fetch(`${base}/api/sets/${made.id}`)).json()).set, set, 'saved as written');
+  // Every message of every client is kept, so the whole conversation can be searched afterwards.
+  async function open(role) {
+    const ws = new WebSocket(ownUrl);
+    const msgs = [];
+    ws.onmessage = (e) => msgs.push(JSON.parse(e.data));
+    await new Promise((r) => (ws.onopen = r));
+    const c = {
+      msgs,
+      send: (m) => ws.send(JSON.stringify(m)),
+      async wait(fn, ms = 3000) {
+        for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 10))) {
+          const found = msgs.findLast(fn);
+          if (found) return found;
+        }
+        throw new Error('timed out waiting');
+      },
+      close: () => ws.close(),
+    };
+    c.send({ type: 'hello', role });
+    await c.wait((m) => m.type === 'welcome');
+    return c;
+  }
+  const host = await open('host');
+  const tv = await open('display');
+  host.send({ type: 'cmd', action: { type: 'settings', settings: { quickReadSeconds: 0 } } });
+  host.send({ type: 'chooseSet', id: made.id });
+  await host.wait((m) => m.type === 'state' && m.view.mode === 'quick' && m.view.set.title === 'Stavelek');
+  const players = [];
+  for (const [name, color] of [['Ann', COLORS[0]], ['Bo', COLORS[1]], ['Cy', COLORS[2]]]) {
+    const p = await open('phone');
+    p.send({ type: 'join', name, color });
+    p.teamId = (await p.wait((m) => m.type === 'joined')).teamId;
+    players.push(p);
+  }
+  const [ann, bo, cy] = players;
+  host.send({ type: 'cmd', action: { type: 'start' } });
+  await tv.wait((m) => m.type === 'state' && m.view.phase === 'section');
+  host.send({ type: 'cmd', action: { type: 'next' } });
+  await tv.wait((m) => m.type === 'state' && m.view.phase === 'ready');
+  host.send({ type: 'cmd', action: { type: 'next' } });
+  const opened = await Promise.all(players.map((p) => p.wait((m) => m.type === 'state' && m.view.status === 'answer')));
+  const tvOpen = await tv.wait((m) => m.type === 'state' && m.view.phase === 'open');
+  assert.deepEqual(tvOpen.view.q.slots, Array(8).fill(null));
+  assert.deepEqual([...tvOpen.view.q.letters].sort(), [...'CARDAMOM'].sort());
+  assert.deepEqual(opened[0].view.q.letters, tvOpen.view.q.letters, 'the phones get the same letters');
+  assert.equal((await host.wait((m) => m.type === 'state' && m.view.phase === 'open')).view.q.answer, 'Cardamom', 'the host has the word');
+
+  ann.send({ type: 'answer', text: 'cardamom', at: performance.now() });
+  ann.send({ type: 'answer', text: 'something else', at: performance.now() }); // one try
+  bo.send({ type: 'answer', text: { not: 'text' } }); // refused, so Bo may still answer
+  bo.send({ type: 'answer', text: 'CARDAMON' });
+  await host.wait((m) => m.type === 'state' && Object.keys(m.view.q?.answers ?? {}).length === 2);
+  // Up to here nothing sent to the TV or to a phone has the word, in any spelling that counts (Ann and Bo have
+  // their own typing back, so the phone to look at is Cy's, who hasn't answered yet).
+  const has = (c, word) => word.test(JSON.stringify(c.msgs));
+  for (const c of [tv, cy]) assert.equal(has(c, /cardamom|cardamon|new ?york/i), false);
+  assert.equal(ann.msgs.some((m) => m.view?.q && 'answer' in m.view.q), false);
+  cy.send({ type: 'answer', text: `  kanel ${'x'.repeat(200)}` });
+  const result = await host.wait((m) => m.type === 'state' && m.view.phase === 'result');
+  const score = (id) => result.view.teams.find((t) => t.id === id).score;
+  assert.ok(score(ann.teamId) > 900 && score(bo.teamId) > 900, 'the word and the other spelling both count');
+  assert.equal(score(cy.teamId), 0);
+  assert.equal(result.view.q.answers[ann.teamId].text, 'cardamom');
+  assert.equal(result.view.q.nRight, 2);
+  assert.equal(result.view.q.wrong.length, 1);
+  assert.equal(result.view.q.wrong[0].text.length, 60, 'a long text is cut');
+  const tvResult = await tv.wait((m) => m.type === 'state' && m.view.phase === 'result');
+  assert.deepEqual([tvResult.view.q.answer, tvResult.view.q.nRight, tvResult.view.q.counts, tvResult.view.q.correct], ['Cardamom', 2, [], []]);
+  const cyResult = await cy.wait((m) => m.type === 'state' && m.view.status === 'result');
+  assert.deepEqual([cyResult.view.q.right, cyResult.view.q.answer, cyResult.view.q.gained], [false, 'Cardamom', 0]);
+  const boResult = await bo.wait((m) => m.type === 'state' && m.view.status === 'result');
+  assert.deepEqual([boResult.view.q.right, boResult.view.q.mine], [true, { text: 'CARDAMON' }]);
+  // The next word is still unknown to them.
+  for (const c of [tv, ...players]) assert.equal(has(c, /new ?york/i), false);
+  for (const c of [host, tv, ...players]) c.close();
+  await own.close();
+});
+
 test('a Quick quiz with 100 phones, and reactions: allowed only at the result or top 5, once a second, with the setting on', async () => {
   const own = await startServer({ port: 3481, quiet: true, dataDir: mkdtempSync(join(tmpdir(), 'proquiz-crowd-')) });
   const ownUrl = `ws://127.0.0.1:${own.info.port}/ws`;

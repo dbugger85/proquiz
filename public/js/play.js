@@ -18,7 +18,7 @@ import { COLORS } from '/lib/game.js';
 import { mainLang, languagesOf, languageName, flagUrl, browserLang, textOf } from '/lib/languages.js';
 import { t, pts, countText, setLang, getLang, guessLang, translatePage, licenseName } from './i18n.js';
 import { $, h, fill, inkFor, countdown, runCountdowns, endLinkButton } from './ui.js';
-import { choiceButtons, mineRight, rightWas } from './quickparts.js';
+import { answerParts, mineRight, rightWas, ownText, spellKey } from './quickparts.js';
 import { sounds, unlockAudio } from './sounds.js';
 import { syncMusic, stopMusic } from './music.js';
 import { syncClip, stopClip, preloadClips, setClipSource, forgetClips, clipPlaying } from './clip.js';
@@ -50,7 +50,8 @@ let pickSeq = 0;
 let canMake = HOSTED; // is there an editor to send somebody to from here? (on the laptop only for the host's own browser)
 let textLang = null; // the language the questions are read in (a quiz with translations), chosen on the start screen
 let game = null; // the game (lib/alone.js) from the Start tap on; null on the start screen
-let draft = { picks: [], sent: false }; // the ticks of the question showing (choiceButtons())
+const newDraft = () => ({ picks: [], text: '', sent: false });
+let draft = newDraft(); // the ticks of the question showing, or its letters or typed text (answerParts())
 let timer = null; // the one timer for game.deadline
 let shown = ''; // the screen last drawn, so focus only moves when the screen changes
 let soundOn = true;
@@ -210,7 +211,7 @@ function step(action) {
   if (next === game) return false;
   game = next;
   const view = aloneView(game);
-  if (view.status !== 'answer') draft = { picks: [], sent: false };
+  if (view.status !== 'answer') draft = newDraft();
   if (view.status !== before) react(view);
   render();
   arm();
@@ -256,7 +257,7 @@ function startGame() {
   dareTimer = null;
   dareSeq++;
   plays++;
-  draft = { picks: [], sent: false };
+  draft = newDraft();
   game = startAlone(link.set, { left: link.left, lang: textLang, seed: Math.floor(Math.random() * 2 ** 31), now: Date.now() });
   render();
   arm();
@@ -568,7 +569,7 @@ function stage(view) {
       picture(m),
       h('p', { class: 'phone-question', dir: 'auto', role: 'heading', 'aria-level': '1', tabindex: '-1' }, q.question),
       clipRow(m),
-      ...choiceButtons({ q, draft, onAnswer: answer }),
+      ...answerParts({ q, draft, onAnswer: answer }),
       countdown(view),
     ];
   }
@@ -580,6 +581,7 @@ function stage(view) {
       h('div', { class: 'big', role: 'heading', 'aria-level': '1' }, right ? t('quickRight') : q.mine === null ? t('quickTooSlow') : t('quickWrong')),
       right && q.points ? h('p', { class: 'result' }, t('quickPlus', { n: pts(q.gained) })) : null,
       !q.points ? h('p', { class: 'small' }, t('quickNoPointsQ')) : null,
+      ownText(q),
       !right ? rightWas(q) : null,
       picture(m, true), // the picture, clear now
       ...credits(m),
@@ -630,12 +632,13 @@ function render() {
   to?.focus({ preventScroll: true });
 }
 
-// ----- keys: 1–4 pick or tick an answer, Enter is Submit, Start or Next -----
+// ----- keys: 1–4 pick or tick an answer, Enter is Submit, Start or Next; a spelling question's letters are typed -----
 
 // The answer tiles and Submit act on the press (pointerdown, as on the phone), which the keyboard doesn't make.
 const press = (el) => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
 
 document.addEventListener('keydown', (e) => {
+  if (game && spellKey(e)) return; // the letter tiles: a letter, Backspace, or Enter once the word is whole
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   const grid = game ? $('#stage .choices') : null;
   if (grid && /^[1-4]$/.test(e.key)) {

@@ -5,9 +5,10 @@ import { readFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { apply, newGame, COLORS, MAX_TEAMS, MAX_PLAYERS, REACTIONS, reactionFor, hostView, displayView, phoneView, clipFor, pointsFor, resumeFix, DEFAULT_SETTINGS, unveilProgress } from '../lib/game.js';
-import { shuffledOrder, answerOf, isRightAnswer, isLastQuestion } from '../lib/quick.js';
+import { shuffledOrder, answerOf, isRightAnswer, isLastQuestion, secondsOf, rightKeys, answerIn, puzzleFor } from '../lib/quick.js';
+import { lettersOf, keyOf } from '../lib/spelling.js';
 import { inkFor } from '../public/js/ui.js';
-import { validateSet, modeOf, rightSet, typeOf, QUESTION_TYPES } from '../lib/validate.js';
+import { validateSet, modeOf, rightSet, typeOf, QUESTION_TYPES, SPELL_TYPES, isSpelling, SPELL_SECONDS, MAX_TYPED } from '../lib/validate.js';
 import { createStore, filesOf } from '../store.js';
 
 const load = (name) => JSON.parse(readFileSync(new URL(`../sets/${name}.json`, import.meta.url)));
@@ -154,7 +155,7 @@ test('several right answers: the store keeps a list (a number when only one), an
 });
 
 test('question kinds: typeOf(), "tick all" may have every option right, "put in order" needs 3 and no marks', () => {
-  assert.deepEqual(QUESTION_TYPES, ['choice', 'multi', 'order']);
+  assert.deepEqual(QUESTION_TYPES, ['choice', 'multi', 'order', 'anagram', 'gaps', 'spell']);
   assert.equal(typeOf({}), 'choice');
   assert.equal(typeOf({ type: '' }), 'choice');
   assert.equal(typeOf({ type: null }), 'choice');
@@ -1263,4 +1264,358 @@ test('languages: cleanQuick() keeps the translated options in step with dropped 
   assert.deepEqual(saved.sections[0].questions[0].translations.no.options, ['a-no', 'c-no', 'd-no']);
   assert.deepEqual(saved.lang, 'en');
   assert.deepEqual(saved.languages, ['no']);
+});
+
+// ----- spelling questions (anagram, missing letters, type the answer) -----
+
+// Norwegian with English translations. Section one (10 s): an anagram, missing letters, type the answer; section
+// two (45 s): an anagram with the maker's own mixed-up letters and its own seconds, and an ordinary question.
+const SECRETS = ['Kardemomme', 'Cardamom', 'Blåbær', 'Blueberry', 'blaabaer', 'New York', 'NYC', 'Big Apple', 'Rabarbra'];
+const spellSet = () => ({
+  v: 1,
+  kind: 'quick',
+  title: 'Stavelek',
+  lang: 'no',
+  languages: ['en'],
+  sections: [
+    {
+      name: 'Ord',
+      seconds: 10,
+      questions: [
+        { question: 'Et krydder', type: 'anagram', answer: 'Kardemomme', translations: { en: { question: 'A spice', answer: 'Cardamom' } } },
+        { question: 'Et bær', type: 'gaps', answer: 'Blåbær', accept: ['blaabaer'], translations: { en: { question: 'A berry', answer: 'Blueberry' } } },
+        { question: 'En by', type: 'spell', answer: 'New York', accept: ['NYC', 'Big Apple'], points: 2000 },
+      ],
+    },
+    {
+      name: 'Mer',
+      seconds: 45,
+      questions: [
+        { question: 'En plante', type: 'anagram', answer: 'Rabarbra', scramble: 'BRARABAR', seconds: 12 },
+        { question: 'Vanlig', options: ['a', 'b'], correct: 0 },
+      ],
+    },
+  ],
+});
+// Nora reads Norwegian (the main language), Eve English; Red has no language. The first question is open at 1000.
+const spellGame = (settings = {}, seed = 9) =>
+  run(
+    newGame(spellSet(), { quickReadSeconds: 0, ...settings }),
+    { type: 'join', teamId: 'n', name: 'Nora', color: COLORS[0] },
+    { type: 'join', teamId: 'e', name: 'Eve', color: COLORS[1], lang: 'en' },
+    { type: 'join', teamId: 'r', name: 'Red', color: COLORS[2] },
+    { type: 'start', seed },
+    { type: 'next', now: 0 },
+    { type: 'next', now: 1000 },
+  );
+const typed = (teamId, text, now, extra = {}) => ({ type: 'answer', teamId, text, now, ...extra });
+// Does this view give a secret word away? Looked for in the whole view as text, with and without what stands between its letters.
+function leaks(view) {
+  const text = JSON.stringify(view).toUpperCase();
+  return SECRETS.filter((word) => text.includes(word.toUpperCase()) || text.includes(keyOf(word)));
+}
+
+test('spelling: the three kinds are question types, and the checks ask for an answer with the right number of letters', () => {
+  assert.deepEqual(SPELL_TYPES, ['anagram', 'gaps', 'spell']);
+  assert.ok(isSpelling({ type: 'gaps' }) && !isSpelling({ type: 'order' }) && !isSpelling({}) && !isSpelling(null));
+  assert.deepEqual(validateSet(spellSet()), []);
+  const set = (q) => ({ kind: 'quick', title: 'x', sections: [{ name: 'S', questions: [{ question: 'q', ...q }] }] });
+  const problem = (code) => [{ code, c: 0, i: 0 }];
+  for (const type of SPELL_TYPES) {
+    assert.deepEqual(validateSet(set({ type, answer: 'Kardemomme' })), [], type);
+    assert.deepEqual(validateSet(set({ type, answer: 'New-York City' })), [], 'spaces and hyphens are fine');
+    assert.deepEqual(validateSet(set({ type })), problem('no-answer'));
+    assert.deepEqual(validateSet(set({ type, answer: '  ' })), problem('no-answer'));
+    assert.deepEqual(validateSet(set({ type, answer: 7 })), problem('no-answer'));
+    assert.deepEqual(validateSet(set({ type, answer: '?!' })), problem('bad-letters'), 'no letters at all');
+    assert.deepEqual(validateSet(set({ type, answer: 'x'.repeat(41) })), problem('bad-letters'), 'over 40 characters');
+    // No options and no marks are asked for, and leftovers are not a problem (clean() drops them).
+    assert.deepEqual(validateSet(set({ type, answer: 'Kardemomme', options: ['a'], correct: 3 })), []);
+    // `accept` and `scramble` are tidied, never reported.
+    assert.deepEqual(validateSet(set({ type, answer: 'Kardemomme', accept: 'nonsense', scramble: 5 })), []);
+    assert.deepEqual(validateSet(set({ type, answer: 'Kardemomme', seconds: 3, points: 5 })), [{ code: 'bad-seconds', c: 0, i: 0 }, { code: 'bad-points', c: 0, i: 0 }]);
+  }
+  for (const type of ['anagram', 'gaps']) {
+    assert.deepEqual(validateSet(set({ type, answer: 'ab' })), problem('bad-letters'), 'under 3 letters');
+    assert.deepEqual(validateSet(set({ type, answer: 'a-b c' })), []);
+    assert.deepEqual(validateSet(set({ type, answer: 'abcdefghij klmnopqrst' })), [], '20 letters');
+    assert.deepEqual(validateSet(set({ type, answer: 'abcdefghijklmnopqrstu' })), problem('bad-letters'), '21 letters');
+  }
+  assert.deepEqual(validateSet(set({ type: 'anagram', answer: 'aaa' })), problem('bad-letters'), 'nothing to mix up');
+  assert.deepEqual(validateSet(set({ type: 'gaps', answer: 'aaa' })), []);
+  assert.deepEqual(validateSet(set({ type: 'spell', answer: 'Å' })), [], 'type the answer may be short');
+  assert.deepEqual(validateSet(set({ type: 'spell', answer: 'a'.repeat(21) })), []);
+  // A picture or a clip alone is a question here too.
+  assert.deepEqual(validateSet({ kind: 'quick', title: 'x', sections: [{ name: 'S', questions: [{ question: '', type: 'spell', answer: 'Oslo', image: 'a.png' }] }] }), []);
+  assert.deepEqual(validateSet(set({ question: '', type: 'spell', answer: 'Oslo' })), problem('no-question'));
+  // The other kinds are checked as before: an answer text does not stand in for options.
+  assert.deepEqual(validateSet(set({ answer: 'Oslo' })), [{ code: 'bad-options', c: 0, i: 0 }, { code: 'bad-correct', c: 0, i: 0 }]);
+});
+
+test('spelling: clean() keeps answer, accept and a fitting scramble, and never options or correct', async () => {
+  const store = createStore(mkdtempSync(join(tmpdir(), 'proquiz-spell-')));
+  const set = spellSet();
+  const qs = set.sections[0].questions;
+  Object.assign(qs[0], { answer: '  Karde\n momme ', options: ['a', 'b'], correct: 1, scramble: 'mokar demem', seconds: 40, image: 'a.png', unveil: 5, nonsense: true });
+  Object.assign(qs[1], { accept: ['  blaabaer ', 'BLÅ-BÆR', 'Blaa baer', '', 7, '?!', 'en', 'to', 'tre', 'fire', 'fem'], scramble: 'RÆBÅLB' });
+  qs[1].translations.en.options = ['x', 'y'];
+  qs[2].accept = 'NYC';
+  set.sections[1].questions[0].scramble = 'RABARBRA'; // the answer itself is no scramble
+  set.sections[1].questions[1].translations = { en: { question: 'Plain', answer: 'stray', options: ['a-en'] } };
+  const saved = (await store.get(await store.create(set))).set;
+  const [a, g, sp] = saved.sections[0].questions;
+  assert.deepEqual(a, { question: 'Et krydder', type: 'anagram', answer: 'Karde momme', scramble: 'MOKARDEMEM', seconds: 40, image: 'a.png', unveil: 5, translations: { en: { question: 'A spice', answer: 'Cardamom' } } });
+  assert.deepEqual(g, { question: 'Et bær', type: 'gaps', answer: 'Blåbær', accept: ['blaabaer', 'en', 'to', 'tre', 'fire'], translations: { en: { question: 'A berry', answer: 'Blueberry' } } }, 'five others, none of them the answer or a repeat; no scramble outside an anagram; no translated options');
+  assert.deepEqual(sp, { question: 'En by', type: 'spell', answer: 'New York', points: 2000 }, 'accept must be a list');
+  assert.deepEqual(saved.sections[1].questions[0], { question: 'En plante', type: 'anagram', answer: 'Rabarbra', seconds: 12 });
+  assert.deepEqual(saved.sections[1].questions[1], { question: 'Vanlig', options: ['a', 'b'], correct: 0, translations: { en: { question: 'Plain', options: ['a-en'] } } }, 'an ordinary question has no answer to translate');
+  assert.deepEqual(validateSet(saved), []);
+  // Saving it again changes nothing.
+  assert.deepEqual((await store.get(await store.create(saved))).set, saved);
+  // A scramble that no longer fits (the answer was changed) is dropped; an over-long answer is cut.
+  const moved = (await store.get(await store.create({ ...spellSet(), sections: [{ name: 'S', questions: [{ question: 'q', type: 'anagram', answer: 'Rabarbraen', scramble: 'BRARABAR' }, { question: 'q', type: 'spell', answer: 'x'.repeat(50) }] }] }))).set;
+  assert.equal('scramble' in moved.sections[0].questions[0], false);
+  assert.equal(moved.sections[0].questions[1].answer.length, 40);
+});
+
+test('spelling: at least 30 seconds, unless the question has its own', () => {
+  assert.equal(SPELL_SECONDS, 30);
+  assert.equal(secondsOf({ type: 'anagram' }, { seconds: 10 }), 30);
+  assert.equal(secondsOf({ type: 'gaps' }, {}), 30);
+  assert.equal(secondsOf({ type: 'spell' }, { seconds: 45 }), 45);
+  assert.equal(secondsOf({ type: 'spell', seconds: 12 }, { seconds: 45 }), 12);
+  assert.equal(secondsOf({}, { seconds: 10 }), 10);
+  assert.equal(secondsOf({ type: 'order' }, {}), 20);
+  const s = spellGame();
+  assert.equal(s.q.seconds, 30);
+  assert.equal(s.deadline, 31_000);
+  assert.equal(displayView(s).q.seconds, 30);
+});
+
+test('spelling: answerOf() takes a text, and isRightAnswer() judges it by its letters', () => {
+  const q = { type: 'spell', keys: rightKeys({ answer: 'New York', accept: ['NYC'], translations: { no: { answer: 'Nye York' }, th: {} } }) };
+  assert.deepEqual(q.keys, ['NEWYORK', 'NYC', 'NYEYORK']);
+  assert.deepEqual(answerOf(q, 0, { text: '  new\n york ' }), { text: 'new york' });
+  assert.deepEqual(answerOf(q, 0, { text: 'x'.repeat(500) }), { text: 'x'.repeat(MAX_TYPED) });
+  assert.deepEqual(answerOf(q, 0, { text: 'a\u0000b‮c' }), { text: 'a b c' }, 'nothing odd reaches the host');
+  for (const bad of ['', '   ', undefined, null, 5, ['a'], { text: 'a' }]) assert.equal(answerOf(q, 0, { text: bad }), null);
+  assert.equal(answerOf(q, 0, { option: 0, options: [0], order: [0] }), null, 'only a text');
+  assert.equal(answerOf({ type: 'choice' }, 4, { text: 'b' }), null, 'and a text is no answer to the other kinds');
+  for (const right of ['New York', 'new-york', 'NEWYORK', 'n.y.c.', 'Nye York']) assert.ok(isRightAnswer(q, { text: right }), right);
+  for (const wrong of ['New Yorc', 'York New', 'NY', '?!', '']) assert.equal(isRightAnswer(q, { text: wrong }), false, wrong);
+  assert.equal(isRightAnswer(q, { option: 0 }), false);
+  assert.equal(isRightAnswer(q, null), false);
+  assert.equal(isRightAnswer({ type: 'spell' }, { text: 'x' }), false);
+  assert.deepEqual(rightKeys({ answer: '?!', accept: 'x' }), []);
+  assert.equal(answerIn({ answer: 'Blåbær', translations: { en: { answer: 'Blueberry' }, th: { answer: ' - ' } } }, 'en'), 'Blueberry');
+  assert.equal(answerIn({ answer: 'Blåbær', translations: { th: { answer: ' - ' } } }, 'th'), 'Blåbær', 'a translation without letters falls back');
+  assert.equal(answerIn({ answer: 'Blåbær' }, null), 'Blåbær');
+});
+
+test('spelling: one try each, all or nothing, speed points as for every kind; the translated word and other spellings count', () => {
+  let s = spellGame();
+  assert.equal(s.q.type, 'anagram');
+  assert.deepEqual(s.q.correct, []);
+  assert.equal(apply(s, typed('n', '', 2000)), s, 'nothing typed is no answer');
+  assert.equal(apply(s, { type: 'answer', teamId: 'n', option: 0, now: 2000 }), s);
+  s = run(s, typed('n', 'kardemomme', 1000), typed('n', 'Kardemomme', 1500));
+  assert.deepEqual(s.q.answers.n, { text: 'kardemomme', at: 1000 }, 'the first answer stays');
+  s = run(s, typed('e', ' CARDA-MOM ', 16_000), typed('r', 'Kardemome', 2000));
+  assert.equal(s.phase, 'result', 'everyone has answered');
+  assert.equal(score(s, 'n'), 1000);
+  assert.equal(score(s, 'e'), pointsFor(15_000, 30, 1000));
+  assert.equal(score(s, 'e'), 750);
+  assert.equal(score(s, 'r'), 0, 'one letter short is wrong: no half points');
+  assert.deepEqual([s.q.nRight, s.q.counts, s.q.correct], [2, [], []]);
+  assert.deepEqual(hostView(s).q.fastest.id, 'n');
+  assert.deepEqual(s.teams.map((t) => t.streak), [1, 1, 0]);
+
+  // Missing letters: another spelling that counts, and time running out for the others.
+  s = run(s, { type: 'next', now: 20_000 }, { type: 'next', now: 21_000 }, { type: 'next', now: 22_000 });
+  assert.deepEqual([s.phase, s.q.type, s.pos.i], ['open', 'gaps', 1]);
+  s = run(s, typed('r', 'BLAABAER', 22_000), typed('n', 'Blueberry', 23_000), { type: 'timeout', now: 52_000 });
+  assert.equal(s.phase, 'result');
+  assert.equal(score(s, 'r'), 1000);
+  assert.equal(score(s, 'n'), 1000 + pointsFor(1000, 30, 1000), 'the English word counts for everyone');
+  assert.equal(s.q.nRight, 2);
+
+  // Type the answer, double points; an answer pressed after the time is refused.
+  s = run(s, { type: 'next', now: 60_000 }, { type: 'next', now: 61_000 }, { type: 'next', now: 62_000 });
+  assert.deepEqual([s.phase, s.q.type, s.q.points], ['open', 'spell', 2000]);
+  const before = score(s, 'e');
+  s = run(s, typed('e', 'nyc', 62_000), typed('n', 'Boston', 63_000));
+  assert.equal(apply(s, typed('r', 'New York', 99_000)), s, 'too late');
+  s = run(s, { type: 'timeout', now: 92_000 });
+  assert.equal(score(s, 'e'), before + 2000);
+  assert.deepEqual(hostView(s).q.wrong, [{ text: 'Boston', n: 1 }]);
+});
+
+test('spelling: the host has the answer all along, the slots and letters the TV shows, and the wrong answers at the result', () => {
+  let s = run(newGame(spellSet(), { quickReadSeconds: 0 }), { type: 'join', teamId: 'n', name: 'Nora', color: COLORS[0] }, { type: 'join', teamId: 'r', name: 'Red', color: COLORS[1] }, { type: 'join', teamId: 'g', name: 'Green', color: COLORS[2] }, { type: 'join', teamId: 'b', name: 'Blue', color: COLORS[3] }, { type: 'start', seed: 4 }, { type: 'next', now: 0 });
+  assert.equal(hostView(s).q.answer, 'Kardemomme', 'already while the players read');
+  assert.equal(hostView(s).q.wrong, undefined);
+  s = run(s, { type: 'next', now: 1000 });
+  const tv = displayView(s).q;
+  assert.deepEqual([hostView(s).q.slots, hostView(s).q.letters], [tv.slots, tv.letters]);
+  assert.deepEqual(hostView(s).q.options, []);
+  s = run(s, typed('n', 'Kardemome', 2000), typed('r', 'kardemome', 2100), typed('g', 'Kanel', 2200), typed('b', 'Kardemomme', 2300));
+  assert.equal(s.phase, 'result');
+  assert.deepEqual(hostView(s).q.wrong, [{ text: 'Kardemome', n: 2 }, { text: 'Kanel', n: 1 }], 'the same wrong word counts once, most common first');
+  assert.equal('wrong' in displayView(s).q, false, 'host only');
+  assert.equal('wrong' in phoneView(s, 'n').q, false);
+  assert.doesNotMatch(JSON.stringify([displayView(s), phoneView(s, 'b')]), /Kanel/, "nobody else's typing");
+});
+
+test('spelling: the same seed gives the same letters, and undo and a resumed game keep them', () => {
+  const s = spellGame({}, 31);
+  const first = displayView(s).q;
+  assert.deepEqual(displayView(spellGame({}, 31)).q, first);
+  assert.ok(Number.isInteger(s.q.mix));
+  const others = new Set(Array.from({ length: 20 }, (_, seed) => displayView(spellGame({}, seed + 100)).q.letters.join('')));
+  assert.ok(others.size > 10, 'another seed, other letters');
+  // Undo after the result reopens the question with the same letters.
+  const done = run(s, typed('n', 'x', 2000), typed('e', 'x', 2000), typed('r', 'x', 2000));
+  assert.equal(done.phase, 'result');
+  const back = apply(done, { type: 'undo', now: 9000 });
+  assert.equal(back.phase, 'open');
+  assert.deepEqual([displayView(back).q.slots, displayView(back).q.letters], [first.slots, first.letters]);
+  assert.deepEqual(back.q.answers, {});
+  // Undo from the next question and forward again: the same letters there too (the seed is part of the game).
+  const next = run(done, { type: 'next', now: 10_000 }, { type: 'next', now: 11_000 }, { type: 'next', now: 12_000 });
+  assert.equal(next.q.type, 'gaps');
+  const again = run(apply(apply(next, { type: 'undo', now: 13_000 }), { type: 'undo', now: 13_500 }), { type: 'next', now: 14_000 }, { type: 'next', now: 15_000 });
+  assert.equal(again.q.type, 'gaps');
+  assert.deepEqual([displayView(again).q.slots, displayView(again).q.letters], [displayView(next).q.slots, displayView(next).q.letters]);
+  // A saved game goes back to "get ready" for the question, and opens with the same letters.
+  const saved = JSON.parse(JSON.stringify(next));
+  const resumed = resumeFix(saved, 50_000);
+  assert.equal(resumed.phase, 'ready');
+  assert.equal(displayView(resumed).q.letters, undefined);
+  const reopened = apply(resumed, { type: 'next', now: 51_000 });
+  assert.deepEqual([displayView(reopened).q.slots, displayView(reopened).q.letters], [displayView(next).q.slots, displayView(next).q.letters]);
+});
+
+test('spelling: the slots and the letters, per kind and per language; the maker\'s own mixed-up letters for the main language', () => {
+  let s = spellGame();
+  // Anagram: every place is empty, and the row has every letter, mixed up.
+  const tv = () => displayView(s).q;
+  assert.deepEqual(tv().slots, Array(10).fill(null));
+  assert.deepEqual([...tv().letters].sort(), lettersOf('Kardemomme').sort());
+  assert.notEqual(tv().letters.join(''), 'KARDEMOMME');
+  assert.deepEqual([phoneView(s, 'n').q.slots, phoneView(s, 'n').q.letters], [tv().slots, tv().letters], 'the main language on the phone is what the TV shows');
+  const eve = () => phoneView(s, 'e').q;
+  assert.deepEqual(eve().slots, Array(8).fill(null), 'the English word has its own places');
+  assert.deepEqual([...eve().letters].sort(), lettersOf('Cardamom').sort());
+  assert.notEqual(eve().letters.join(''), 'CARDAMOM');
+  assert.deepEqual(puzzleFor(s, 'en'), { slots: eve().slots, letters: eve().letters });
+  // Missing letters: about half are given, the rest are in the row.
+  s = run(s, { type: 'skip', now: 2000 }, { type: 'next', now: 3000 });
+  assert.deepEqual([s.phase, s.q.type], ['open', 'gaps']);
+  assert.equal(tv().slots.length, 6);
+  assert.equal(tv().slots.filter((x) => x === null).length, 3);
+  assert.equal(tv().letters.length, 3);
+  assert.deepEqual([...tv().slots.filter(Boolean), ...tv().letters].sort(), lettersOf('Blåbær').sort());
+  assert.equal(eve().slots.length, 9);
+  assert.deepEqual([...eve().slots.filter(Boolean), ...eve().letters].sort(), lettersOf('Blueberry').sort());
+  // Type the answer: nothing is given, not even how long the word is. No translation: Eve gets the question as written.
+  s = run(s, { type: 'skip', now: 4000 }, { type: 'next', now: 5000 });
+  assert.equal(s.q.type, 'spell');
+  for (const q of [tv(), eve(), phoneView(s, 'n').q]) assert.deepEqual(['slots' in q, 'letters' in q, q.n, q.options], [false, false, 0, []]);
+  assert.equal(eve().question, 'En by');
+  // The maker's own order, for the main language.
+  s = run(s, { type: 'skip', now: 6000 }, { type: 'next', now: 7000 }, { type: 'next', now: 8000 });
+  assert.deepEqual([s.pos, s.q.type, s.q.seconds], [{ s: 1, i: 0 }, 'anagram', 12]);
+  assert.deepEqual(tv().letters, [...'BRARABAR']);
+  assert.deepEqual(phoneView(s, 'n').q.letters, [...'BRARABAR']);
+  // And an ordinary question in the same quiz is as it always was.
+  s = run(s, { type: 'skip', now: 9000 }, { type: 'next', now: 10_000 });
+  assert.deepEqual([tv().type, tv().options, 'slots' in tv(), 'answer' in s.q, 'mix' in s.q], ['choice', ['a', 'b'], false, false, false]);
+});
+
+test('spelling: who sees what. The word is never on the TV or a phone before the result, in any language', () => {
+  // The search itself works: the host's view has the word, and the result has it on the TV.
+  assert.deepEqual(leaks(hostView(spellGame())), SECRETS, 'the host has the whole quiz');
+  assert.deepEqual(leaks(displayView(run(spellGame(), { type: 'next', now: 2000 }))), ['Kardemomme']);
+  for (const settings of [{}, { quickPhoneText: false }]) {
+    for (const seed of [1, 2, 3, 50, 51, 52, 990]) {
+      let s = run(newGame(spellSet(), { quickReadSeconds: 0, ...settings }), { type: 'join', teamId: 'n', name: 'Nora', color: COLORS[0] }, { type: 'join', teamId: 'e', name: 'Eve', color: COLORS[1], lang: 'en' }, { type: 'join', teamId: 'r', name: 'Red', color: COLORS[2] }, { type: 'start', seed });
+      let now = 0;
+      const seen = [];
+      for (let guard = 0; guard < 60 && s.phase !== 'over'; guard++) {
+        now += 500;
+        const where = `${s.phase} ${s.pos?.s}-${s.pos?.i} seed ${seed}`;
+        const views = [displayView(s), phoneView(s, 'n'), phoneView(s, 'e'), phoneView(s, 'r'), phoneView(s, 'nobody')];
+        const spelling = isSpelling(s.q);
+        if (['lobby', 'section', 'ready', 'open'].includes(s.phase)) {
+          for (const v of views) {
+            assert.deepEqual(leaks(v), [], where);
+            if (v.q) for (const key of ['answer', 'right', 'keys', 'mix', 'accept', 'scramble', 'wrong', 'correct']) assert.equal(key in v.q, false, `${key} ${where}`);
+          }
+        }
+        if (s.phase === 'ready') for (const v of views) assert.deepEqual(['slots' in v.q, 'letters' in v.q], [false, false], 'nothing while reading');
+        if (spelling && s.phase === 'open') {
+          // What a view shows of the word is never the word: not the row of letters, and not the slots.
+          for (const v of views) {
+            if (!v.q.letters) continue;
+            const words = SECRETS.map(keyOf);
+            assert.equal(words.includes(v.q.letters.join('')), false, where);
+            assert.ok(v.q.slots.includes(null), where);
+          }
+          // A phone that has typed sees its own text, and still not the word.
+          const mid = apply(s, typed('r', 'mitt forsøk', now));
+          assert.deepEqual(phoneView(mid, 'r').q.mine, { text: 'mitt forsøk' });
+          assert.equal(phoneView(mid, 'r').status, 'answered');
+          for (const v of [displayView(mid), phoneView(mid, 'r'), phoneView(mid, 'n'), phoneView(mid, 'e')]) assert.deepEqual(leaks(v), [], where);
+          assert.doesNotMatch(JSON.stringify([displayView(mid), phoneView(mid, 'n')]), /forsøk/, "nobody else's typing");
+        }
+        // The set, the seed and the undo history never leave the host.
+        for (const v of views) assert.doesNotMatch(JSON.stringify(v), /"history"|"rng"|"translations"|"keys"|"mix"/, where);
+        seen.push(s.phase);
+        s = apply(s, { type: 'next', now });
+      }
+      assert.equal(s.phase, 'over');
+      assert.ok(seen.filter((p) => p === 'open').length === 5);
+    }
+  }
+});
+
+test('spelling: a phone without the question texts gets no letters and no word, only its own text and whether it was right', () => {
+  let s = spellGame({ quickPhoneText: false });
+  const red = () => phoneView(s, 'r').q;
+  const eve = () => phoneView(s, 'e').q;
+  assert.deepEqual(red(), { type: 'anagram', n: 0, seconds: 30, points: 1000, mine: null }, 'the kind is enough to show a typing field');
+  assert.ok(displayView(s).q.letters.length === 10, 'the letters are on the TV');
+  assert.equal(eve().question, 'A spice', 'a player who reads another language gets the texts anyway');
+  assert.deepEqual([...eve().letters].sort(), lettersOf('Cardamom').sort());
+  s = run(s, typed('r', 'Kardemomme', 2000), typed('e', 'cardamon', 2500), typed('n', 'vet ikke', 3000));
+  assert.equal(s.phase, 'result');
+  assert.deepEqual(red(), { type: 'anagram', n: 0, seconds: 30, points: 1000, mine: { text: 'Kardemomme' }, correct: [], gained: red().gained, fastest: true, right: true });
+  assert.equal(phoneView(s, 'n').q.right, false);
+  assert.deepEqual(leaks(phoneView(s, 'n')), [], 'not even at the result');
+  // The translated phone gets the word in its own language at the result, with its own text.
+  assert.deepEqual([eve().right, eve().mine, eve().answer], [false, { text: 'cardamon' }, 'Cardamom']);
+  assert.equal(eve().slots.length, 8);
+  // The TV shows the word in the main language, with how many got it.
+  const tv = displayView(s).q;
+  assert.deepEqual([tv.answer, tv.nRight, tv.counts, tv.correct, tv.fastest.id], ['Kardemomme', 1, [], [], 'r']);
+  // With the texts on, every phone gets the word at the result.
+  let t = spellGame();
+  t = run(t, typed('r', 'x', 2000), typed('e', 'x', 2000), typed('n', 'KARDE MOMME', 2000));
+  assert.deepEqual([phoneView(t, 'n').q.answer, phoneView(t, 'n').q.right, phoneView(t, 'r').q.answer, phoneView(t, 'r').q.right, phoneView(t, 'e').q.answer], ['Kardemomme', true, 'Kardemomme', false, 'Cardamom']);
+  // The top 5 after it still has the question's result.
+  t = apply(t, { type: 'next', now: 5000 });
+  assert.equal(t.phase, 'ranks');
+  assert.equal(displayView(t).q.answer, 'Kardemomme');
+});
+
+test('spelling: a player who leaves or joins mid-question, and a question nobody answers', () => {
+  let s = spellGame();
+  s = run(s, typed('n', 'Kardemomme', 2000), { type: 'removeTeam', teamId: 'e' }, typed('r', 'nei', 3000));
+  assert.equal(s.phase, 'result');
+  assert.equal(s.q.nRight, 1);
+  let t = spellGame();
+  t = run(t, { type: 'timeout', now: 31_000 });
+  assert.deepEqual([t.phase, t.q.nRight, t.q.counts, hostView(t).q.wrong, hostView(t).q.fastest], ['result', 0, [], [], null]);
+  assert.equal(phoneView(t, 'n').q.right, false);
+  assert.equal(phoneView(t, 'n').q.mine, null);
 });

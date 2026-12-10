@@ -215,3 +215,46 @@ test("store's clean() keeps the languages and translations, and a quiz without t
     assert.deepEqual(clean(set), set, `${name} is already tidy`);
   }
 });
+
+test('a spelling question: its word is a text to translate (sa<c>-<i>), and it has no options', () => {
+  const set = () => ({
+    v: 1,
+    kind: 'quick',
+    title: 'Q',
+    lang: 'no',
+    languages: ['en'],
+    sections: [
+      {
+        name: 'Ord',
+        questions: [
+          { question: 'Et krydder', type: 'anagram', answer: 'Kardemomme', options: ['left', 'over'], translations: { en: { question: 'A spice', answer: 'Cardamom', options: ['x'] } } },
+          { question: 'Velg', options: ['a', 'b'], correct: 0, answer: 'stray', translations: { en: { answer: 'stray-en', options: ['a-en'] } } },
+          { question: 'En by', type: 'spell', answer: 'Roma' },
+          { question: 'Tomt', type: 'gaps', answer: ' ' },
+        ],
+      },
+    ],
+  });
+  const q = set();
+  assert.deepEqual(translationItems(q).map((x) => x.id), ['t', 's0', 'sq0-0', 'sa0-0', 'sq0-1', 'o0-1-0', 'o0-1-1', 'sq0-2', 'sa0-2', 'sq0-3']);
+  assert.deepEqual(translationItems(q)[3], { id: 'sa0-0', kind: 'answer', text: 'Kardemomme', c: 0, i: 0 });
+  assert.equal(getTranslation(q, 'sa0-0', 'en'), 'Cardamom');
+  assert.equal(getTranslation(q, 'sa0-2', 'en'), '');
+  assert.equal(getTranslation(q, 'sa0-1', 'en'), null, 'an ordinary question has no answer text');
+  assert.deepEqual(missingTranslations(q, 'en').map((x) => x.id), ['t', 's0', 'sq0-1', 'o0-1-1', 'sq0-2', 'sa0-2', 'sq0-3']);
+  assert.equal(setTranslation(q, 'sa0-2', 'en', ' Rome '), true);
+  assert.deepEqual(q.sections[0].questions[2].translations, { en: { answer: 'Rome' } });
+  assert.equal(setTranslation(q, 'sa0-2', 'en', ''), true);
+  assert.equal('translations' in q.sections[0].questions[2], false);
+  assert.equal(textOf(q.sections[0].questions[0], 'en', 'answer'), 'Cardamom');
+  assert.equal(textOf(q.sections[0].questions[2], 'en', 'answer'), 'Roma', 'falls back to the written word');
+  // Tidying keeps the translated word of a spelling question only, and no translated options for it.
+  const tidy = cleanTranslations(q).sections[0].questions;
+  assert.deepEqual(tidy[0].translations, { en: { question: 'A spice', answer: 'Cardamom' } });
+  assert.deepEqual(tidy[1].translations, { en: { options: ['a-en'] } });
+  const saved = clean(set()).sections[0].questions;
+  assert.deepEqual(saved[0], { question: 'Et krydder', type: 'anagram', answer: 'Kardemomme', translations: { en: { question: 'A spice', answer: 'Cardamom' } } });
+  assert.deepEqual(saved[1], { question: 'Velg', options: ['a', 'b'], correct: 0, translations: { en: { options: ['a-en'] } } });
+  // Taking the language out takes the translated word with it.
+  assert.equal('translations' in removeLanguage(set(), 'en').sections[0].questions[0], false);
+});

@@ -1,5 +1,5 @@
 // The question editor (laptop only). Quizzes save themselves a moment after each change.
-import { validateSet, usedFiles, cleanCredits, modeOf, MAX_DESCRIPTION, MIN_AUDIO_LENGTH, MAX_CATEGORIES, MAX_QUESTIONS, MAX_SECTIONS, MAX_SECTION_QUESTIONS, MAX_OPTION, MIN_SECONDS, MAX_SECONDS, DEFAULT_SECONDS, rightSet, typeOf, QUESTION_TYPES, UNVEIL_STYLES, MAX_LINK_URL, MAX_LINK_TEXT, cleanEndLink } from '/lib/validate.js';
+import { validateSet, usedFiles, cleanCredits, modeOf, MAX_DESCRIPTION, MIN_AUDIO_LENGTH, MAX_CATEGORIES, MAX_QUESTIONS, MAX_SECTIONS, MAX_SECTION_QUESTIONS, MAX_OPTION, MIN_SECONDS, MAX_SECONDS, DEFAULT_SECONDS, rightSet, typeOf, QUESTION_TYPES, SPELL_TYPES, UNVEIL_STYLES, MAX_LINK_URL, MAX_LINK_TEXT, cleanEndLink } from '/lib/validate.js';
 import { buildRequest, parseReply, splitTopics, AiQuizError, DIFFICULTIES, FILL_DIFFICULTIES, MIN_SIZE, QUICK_SECTIONS, QUICK_PER_SECTION, gapsOf, guessLanguage, buildFillRequest, parseFill, suggestedTarget, buildTranslateRequest, parseTranslation } from '/lib/aiquiz.js';
 import { SHAPES, OPTION_COLORS } from '/lib/quick.js';
 import { LANGUAGES, languageName, flagUrl, mainLang, languagesOf, translationSlots, slotTranslation, setSlotTranslation, missingTranslations, removeLanguage } from '/lib/languages.js';
@@ -1904,7 +1904,9 @@ function quickFields(c, i, q, question, field, upd, onSeconds = () => {}) {
   const slots = SHAPES.map((_, n) => String(q.options?.[n] ?? ''));
   // The translated options (lib/languages.js), by slot like the options themselves, so they move with them.
   const trSlots = Object.fromEntries(Object.entries(q.translations ?? {}).map(([code, tr]) => [code, SHAPES.map((_, n) => String(tr?.options?.[n] ?? ''))]));
-  let type = QUESTION_TYPES.includes(typeOf(q)) ? typeOf(q) : 'choice';
+  // The kinds this dialog can edit. The spelling kinds get their own fields in step 4 of docs/dev/spelling-plan.md.
+  const kinds = QUESTION_TYPES.filter((k) => !SPELL_TYPES.includes(k));
+  let type = kinds.includes(typeOf(q)) ? typeOf(q) : 'choice';
   let right = rightSet(q).filter((n) => n < slots.length); // the slots marked right (one or more; any of them counts)
   const sync = () => {
     const keep = kept();
@@ -1942,7 +1944,7 @@ function quickFields(c, i, q, question, field, upd, onSeconds = () => {}) {
   const kindPills = h(
     'div',
     { class: 'pills ed-kind-pills', role: 'radiogroup' },
-    QUESTION_TYPES.map((k) =>
+    kinds.map((k) =>
       h(
         'label',
         {},

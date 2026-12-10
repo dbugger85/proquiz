@@ -1,6 +1,8 @@
 # Spelling questions for the Quick quiz: plan
 
-Status: plan only, nothing built. Written 2026-12-10 by a Fable planner for the owner to review. Owner's words: "add anagrams and other spelling questions as a question type for quick quiz" and "For anagrams, it should fade out each letter used when player types".
+Status: **approved 2026-12-10** with all seven recommended answers (tap letter tiles, all three kinds, one try, no accent folding, the game picks the hidden letters, a plain typing field when phones get no question text, AI adds spelling questions only when asked). Being built. Owner's words: "add anagrams and other spelling questions as a question type for quick quiz" and "For anagrams, it should fade out each letter used when player types".
+
+**Progress:** Step 1 (rules and file format, no screens) built 2026-12-10: `npm test` (378), `e2e:quick`, `e2e:play` and `e2e:board` pass. Step 2 (phone and Play alone) built 2026-12-11: `npm test` (400), `e2e:quick`, `e2e:play` and `e2e:board` pass. Not committed. Next: Step 3 (TV and host). Build notes, with every deviation and the exact shapes the next steps need, are at the end of this file.
 
 ## For the owner, in plain language
 
@@ -107,3 +109,68 @@ How it plays:
 5. **Who picks the hidden letters in Missing letters?** Recommended: the game, about half. Choosing them by hand can come later.
 6. **Phones with "question text on phones" turned off:** recommended a plain typing field, with the letters only on the TV. The other choice is to send the letters to phones anyway.
 7. **Should the AI add spelling questions by itself?** Recommended: only when asked.
+
+## Notes from the build
+
+### Step 1 (2026-12-10): rules and file format
+
+**Built:** `lib/spelling.js` (new, pure, no imports); the three types with `answer`/`accept`/`scramble` in `validate.js` (`SPELL_TYPES`, `isSpelling`, the limits, `checkQuick`) and `store-core.js` (`cleanQuick`); the reducer and the three views in `quick.js`; `text` passed on by `hub.js` and `alone.js`; `languages.js` (`answer` as a translatable field, slot id `sa<c>-<i>`). How it works is in `quick-quiz.md` "Spelling questions"; the file fields are in `docs/file-format.md`.
+
+**Checked against the old code:** `clean()`, `cleanTranslations()` and every host, TV and phone view through a whole game give exactly the same bytes as v2.7.2 for the four samples and the two example quizzes.
+
+**What the next steps get (the exact shapes):**
+
+- `lib/spelling.js`: `lettersOf(text)` → list of letters; `keyOf(text)`; `sameAnswer(a, b)`; `partsOf(text)` → `[{ letter } | { sep }]`; `scramble(letters, mix)`; `hiddenPlaces(letters, mix)`; `scrambleOk(saved, answer)`; `puzzleOf(type, answer, mix, saved?)` → `{ slots, letters }` or `null`. The editor's preview (step 4) can call `puzzleOf()` with any number for `mix`; **Shuffle again** saves `scramble(lettersOf(answer), newNumber).join('')` as `scramble`.
+- `lib/validate.js`: `SPELL_TYPES`, `isSpelling(q)`, `MIN_LETTERS` 3, `MAX_LETTERS` 20, `MAX_SPELL_ANSWER` 40, `MAX_ACCEPT` 5, `MAX_TYPED` 60, `SPELL_SECONDS` 30.
+- **Phone view** (`quickPhoneView`, and so `aloneView`), `view.q`:
+  - always: `type` (`'anagram' | 'gaps' | 'spell'`), `n: 0`, `seconds`, `points`, `mine` (`null` or `{ text }`)
+  - with texts (`quickPhoneText` on, or the player reads another language; always when playing alone): `question` from `ready`; from `open` `options: []`, and for anagram and gaps `slots` and `letters`. `spell` has neither.
+  - `slots`: one entry per place. `null` = a place to fill; `' '` or `'-'` = between words (never to fill); any other text = a given letter (gaps only). `letters`: the tiles, upper case, one text each (a letter may be more than one character when it has marks: never split or re-case it). The number of `null`s always equals `letters.length`.
+  - from `result`: `right` (true/false, also false when nothing was sent), `correct: []`, `gained`, `fastest`; with texts also `answer` (the word as the maker wrote it, in the player's language). `mineRight()` and `rightWas()` must use `q.right` and `q.answer` for these kinds, not `q.correct`.
+  - a phone **without** texts gets no `slots`, `letters`, `question` or `answer` at all: show `typeField()` for every spelling kind, and at the result only right or wrong with the player's own text.
+- **What the phone sends:** `{ type: 'answer', text, at }`; alone: `stepAlone(state, { type: 'answer', text, now })`. `text` is the **whole word**: for an anagram the picked letters in order; for gaps the slots read left to right with the picked letters filled in (the given letters included). Spaces and hyphens may be left out or sent, it makes no difference. An empty text is refused (the same state comes back and the player may still answer), so keep Submit disabled until every place is filled (or something is typed).
+- **TV view** (`quickDisplayView`), `view.q`: `type`, `question`, `n: 0`; from `open` `options: []`, `slots`, `letters` (main language; not for `spell`); from `result` `answer`, `correct: []`, `counts: []`, `nRight`, `fastest`. `aloneMedia()` is unchanged.
+- **Host view**: `q.answer` from `ready`, `q.slots`/`q.letters` (as the TV, from `ready`), `q.answers[id] = { text, at }`, and from `result` `q.wrong: [{ text, n }]`. Typed text is tidied by the server (one line, no control characters, 60 characters) but is still what a player wrote: put it on the page as text, never as HTML.
+
+**Deviations from the plan, and choices it left open:**
+
+1. **A phone without question texts gets no word at the result either** (only `right` and its own text). The plan's table says the phone gets `q.answer` from `result`; with the texts off that would be a new exception to "who sees what", which the plan also rules out. The TV shows the word.
+2. **`bad-letters` also covers** an answer with no letters at all ("?!") and one over 40 characters, for all three kinds, so a hand-written file is flagged instead of silently cut. `clean()` cuts to 40 as well.
+3. **`scramble` is saved as one upper-case text** ("MOKARDEMEM"), and `accept` as a list of texts.
+4. **`TRANSLATION_FIELDS.quickQ` is `['question', 'answer']`**, as planned, but `clean()` and `cleanTranslations()` keep a translated `answer` only on a spelling question, and a spelling question keeps no translated `options`.
+5. **`MAX_TYPED` 60 and `q.wrong`** are computed for the host in the view (not stored in the state); the same wrong word (by letters) is counted once.
+6. **"Type the answer" shows no slots**, not even the number of letters, on any screen.
+7. **`state.q.mix` is a whole number** (`floor(nextRandom(s) × 2³²)`), drawn only for spelling questions.
+8. **Kept out on purpose until their steps** (each is one line to undo):
+   - `public/js/editor.js` `quickFields()`: the kind pills leave out `SPELL_TYPES` (a local `kinds` list), so the editor looks and behaves as before. Step 4 removes the filter. Until then, **opening a spelling question in the editor's dialog and saving would turn it into a pick-one question**.
+   - `lib/quizguide.js` `limits().questionTypes` leaves out `SPELL_TYPES`, so `skill/proquiz/limits.json` and the Python checker are untouched and `test/skill.test.js` stays green without running `npm run skill`. Step 5 removes the filter, teaches `quiz_link.py` the kinds and adds the `bad-letters` cases to `skill.test.js` (its "every code was hit" check does not see `bad-letters` yet, because no sample has a spelling question).
+9. **Not guarded yet (later steps, as the plan lists them):** `phone.js`, `quickparts.js`, `play.js`, `display.js`, `host.js` and `aiquiz.js` (`quickAnswers` reads `q.options.length`) still assume `options`. Nothing reaches them with a spelling question until a quiz with one is saved through the API or imported, which is how Step 2's browser tests will start.
+
+**Tests added:** `test/spelling.test.js` (7); 11 "spelling:" tests in `quick.test.js`; 2 in `alone.test.js`; 1 each in `languages.test.js`, `sharelink.test.js` and `server.test.js` (port 3482); 2 in `export.test.js`.
+
+### Step 2 (2026-12-11): phone and Play alone
+
+**Built:** `letterTiles()`, `typeField()`, `answerParts()`, `spellKey()` and `ownText()` in `public/js/quickparts.js`, with `mineRight()` and `rightWas()` reading `q.right` and `q.answer` for the spelling kinds; `phone.js` and `play.js` use them (`draft` is now `{ picks, text, sent }`); the styles are one block in `style.css` ("Spelling questions on a phone"); eight texts in `i18n.js` (`spell…`). How it works is in `quick-quiz.md` "Spelling questions" ("On the phone and on `/play`").
+
+**Deviations from the plan, and choices it left open:**
+
+1. **`answerParts({ q, draft, onAnswer })` is new**: it picks `choiceButtons()`, `letterTiles()` or `typeField()`, so the two pages have one line each. `typeField()` takes the same three arguments as the others.
+2. **The key handling lives with the tiles, not in each page**: `spellKey(e)` finds the tiles on the page and hands them the key; phone.js (which had no key listener) and play.js call it. In play.js it is asked first, so 1–4, Enter and Space work as before on the other kinds.
+3. **The tile class is `.letter-tile`** (`.tile` is the board's), the places are `.slot`.
+4. **A used tile stays in its place** (dimmed, dashed edge, a little smaller) rather than disappearing, so the row never jumps and Backspace puts the letter back where it was. Tapping a filled place does nothing: Backspace and Clear are the only ways back.
+5. **Tiles are 56px up to 12 letters and 48px above.** Twenty letters: two rows of ten places, and four rows of tiles at 390px, five at 320px (the plan guessed four; the `/play` panel is 246px wide inside at 320px). The page then scrolls a little on a short phone.
+6. **"You wrote: …" is shown on every result with an answer** (right and wrong) and on the phone's "Answer locked in" screen. For the tile kinds it is the tiles' upper-case letters; for a typed answer it is what was typed.
+7. **The typing field is focused when it appears**, so a laptop can type at once and a phone that allows it opens its keyboard. Submit there needs any typed character (the server refuses only an empty text).
+8. **A text for the Submit button of its own** (`spellSubmit`: "Submit" / "Send inn"), since `quickSubmit` says "Submit answers".
+9. **Outside the plan:** `/play`'s top row was wider than a 320px phone before this step (361px); the language buttons now sit closer at 370px and narrower, because the 20-letter screenshot at 320px is checked for width.
+10. **The browser test of the phones runs on a second server (port 3461) without a TV or host page**, because `display.js` and `host.js` do not know the kinds yet. The game is moved with `srv2.hub.dispatch`.
+
+**What step 3 (TV and host) must know:**
+
+- `display.js` and `host.js` are untouched and still assume `options`; `quickparts.js`, `phone.js` and `play.js` are safe (`answerParts()`, and the phone's "answered" screen has its own branch for these kinds).
+- The spelling game in `test/e2e-quick.mjs` is the last block (search for "Spelling questions on the phones"). Add a TV and a host page to it there (`browser.newContext()` on `base2`; the suite's `open()` helper uses the first server), and replace `go({ type: 'next' })` with the host's keys where that is the point of the test. Its quiz and helpers (`places`, `tiles`, `tapLetter`, `spellOut`, `openNext`) can be reused. The seed is fixed (`start` with `seed: 21`).
+- For the TV's letters, the phone's look can be reused: `.spell-slots`/`.slot` (places; `--cols` on the row, sizes in `cqw`) and `.letter-tile`. They are sized for a phone, so the TV needs its own sizes. The phone's used-tile state is local to each phone: the TV's row has nothing to fade.
+- The phone shows the word in the **player's** language at the result, and the page's own language follows it (a Norwegian reader gets "Du skrev" and "Riktig svar").
+- `e2e:single` plays the TV inside the host page: a spelling question there will hit `display.js` too.
+
+**Tests added:** the spelling block in `test/e2e-play.mjs` (fixture `spelling`, screenshots `play-spell-*.png`) and the spelling game at the end of `test/e2e-quick.mjs` (`quick-spell-phone-*.png`).

@@ -24,6 +24,27 @@
 
 A plain quiz (just the `set` object, without `proquiz` and `files`) can be imported too; it then has no pictures.
 
+### Spelling questions (Quick quiz)
+
+A Quick quiz question can be answered by spelling a word instead of picking an option. Three kinds, by `type`:
+
+```json
+{ "question": "A spice", "type": "anagram", "answer": "Cardamom", "scramble": "MOMADRAC", "accept": ["Cardamon"] }
+{ "question": "A berry", "type": "gaps", "answer": "Blueberry" }
+{ "question": "Which city is this?", "type": "spell", "answer": "New York", "accept": ["NYC"], "image": "3fa9c0d1e2b4a6f8.jpg" }
+```
+
+| Field | What it is |
+|---|---|
+| `type` | `"anagram"` (the letters are shown mixed up), `"gaps"` (the word is shown with about half its letters missing; the game picks which) or `"spell"` (no letters are given: the player types the word). |
+| `answer` | The word, at most 40 characters. For `anagram` and `gaps` it must have 3 to 20 letters (spaces and hyphens are not counted), and an anagram needs at least two different letters. |
+| `accept` | Optional: up to 5 other spellings that also count. |
+| `scramble` | Optional, `anagram` only: the mixed-up letters as the maker chose them, in capitals. It must be the answer's letters in another order; left out, the game mixes them itself. |
+
+These questions have **no `options` and no `correct`**. `seconds`, `points`, pictures and clips work as on every Quick question; without its own `seconds` a spelling question gets at least 30. Capital letters, spaces, hyphens and apostrophes do not matter when an answer is judged; the letters themselves must be exact (Å is not A, é is not e). A translation of the question holds `{ question, answer }`, and the word in any of the quiz's languages counts as right.
+
+They are a new `type` value and new optional fields, so the version stays 1, and a quiz without them is written exactly as before. `validateSet()` reports a missing word as `no-answer` and a word with the wrong number of letters as `bad-letters`; `clean()` tidies `accept` and drops a `scramble` that no longer fits. **A ProQuiz from before spelling questions** opens such a quiz but marks these questions as broken (`bad-type`, `bad-options`) and cannot play it, and saving the quiz there loses their answers; update ProQuiz and import the file again.
+
 ### A link at the end
 
 A quiz (board or Quick) can carry one link that is shown when the game is over: a QR code on the TV, a button on every phone and on the end screen of Play alone.
@@ -68,7 +89,7 @@ A quiz can carry translations into other languages (`lib/languages.js`). They ar
 |---|---|
 | `lang` | The quiz's **main language**: the one the texts are written in and the TV shows. One of the codes in `LANGUAGES` (`en`, `no`, `sv`, `da`, `fi`, `de`, `fr`, `es`, `it`, `pt`, `nl`, `pl`, `lt`, `ro`, `uk`, `ru`, `tr`, `ar`, `fa`, `ur`, `so`, `ti`, `hi`, `th`, `vi`, `tl`, `zh`, `ja`, `ko`). Left out = English. |
 | `languages` | The added languages, as codes. Only known codes other than the main one are kept. |
-| `translations` | On the thing it translates: on the quiz `{ title, description }`, on a category or a Quick quiz section `{ name }`, on a board question `{ question, answer }`, on a Quick question `{ question, options }` (a list **by index**: `options[2]` translates `options[2]`, `""` = not translated yet), on the final `{ category, question, answer }`. Keyed by language code. A missing or empty field falls back to the main text when played. `clean()` keeps only the codes in `languages`, trims, and drops empty ones; when it drops an empty Quick option it drops the translations of that option too, so the lists stay in step. |
+| `translations` | On the thing it translates: on the quiz `{ title, description }`, on a category or a Quick quiz section `{ name }`, on a board question `{ question, answer }`, on a Quick question `{ question, options }` (a list **by index**: `options[2]` translates `options[2]`, `""` = not translated yet) or, for a spelling question, `{ question, answer }`, on the final `{ category, question, answer }`. Keyed by language code. A missing or empty field falls back to the main text when played. `clean()` keeps only the codes in `languages`, trims, and drops empty ones; when it drops an empty Quick option it drops the translations of that option too, so the lists stay in step. |
 
 A quiz with `translations` but no `languages` is saved without them.
 

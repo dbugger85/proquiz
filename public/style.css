@@ -5122,6 +5122,194 @@ body.display.embedded {
   gap: 0.5rem;
   font-weight: 700;
 }
+/* ---------- Spelling questions on a phone (anagram, missing letters, type the answer) ----------
+   letterTiles() and typeField() in quickparts.js. The word is a row of places in a dark tray; under it the letter
+   tiles to tap (48px or more). A used tile stays where it is and fades: dimmed, with a dashed edge (not colour
+   alone). With reduced motion it dims at once (the rule that shortens every transition). */
+.spell {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+}
+.spell-slots {
+  container-type: inline-size;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 4px;
+  padding: 12px 6px;
+  border-radius: 18px;
+  background: rgb(0 0 0 / 0.24);
+  box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.2);
+}
+/* A word stays on one row; one that is longer than a row (.loose) breaks anywhere. */
+.slot-word {
+  display: flex;
+  gap: 4px;
+}
+.slot-word.loose {
+  display: contents;
+}
+/* --cols is the number of places in a row (at most 10), so ten always fit, also at 320px; the letter follows the
+   width of its place. (A browser without container units gets small fixed places.) */
+.slot {
+  box-sizing: border-box;
+  flex: none;
+  width: 1.4rem;
+  height: 2.9rem;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  border-bottom: 3px solid transparent;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1;
+}
+@supports (width: 1cqw) {
+  .spell-slots {
+    --slot: min(2.6rem, calc((100cqw - (var(--cols, 10) - 1) * 4px) / var(--cols, 10)));
+  }
+  .slot {
+    width: var(--slot);
+    font-size: min(1.5rem, calc(var(--slot) * 0.72));
+  }
+}
+.slot.hole {
+  background: rgb(255 255 255 / 0.16);
+  border-bottom-color: rgb(255 255 255 / 0.75);
+}
+.slot.hole.next {
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.85);
+}
+.slot.hole.filled {
+  background: #fff;
+  color: #10131f;
+  border-bottom-color: rgb(0 0 0 / 0.25);
+  animation: slot-in 180ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+@keyframes slot-in {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+.slot-sep {
+  flex: none;
+  width: 0.7rem;
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 1.3rem;
+}
+.spell-letters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.spell-letters.many {
+  gap: 6px;
+}
+.spell-letters.nope {
+  animation: shake 300ms;
+}
+.letter-tile {
+  box-sizing: border-box;
+  min-width: 56px;
+  height: 56px;
+  padding: 0 0.4rem;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: #fff;
+  color: #10131f;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 1.7rem;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: inset 0 -5px 0 rgb(0 0 0 / 0.18), 0 4px 12px rgb(0 0 0 / 0.22);
+  transition: opacity 280ms, transform 280ms, background-color 280ms, color 280ms, border-color 280ms, box-shadow 280ms;
+}
+.spell-letters.many .letter-tile {
+  min-width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  font-size: 1.45rem;
+}
+.letter-tile:active:not(.used) {
+  transform: scale(0.93);
+}
+.letter-tile.used {
+  opacity: 0.38;
+  background: transparent;
+  color: inherit;
+  border: 2px dashed currentColor;
+  box-shadow: none;
+  transform: scale(0.9);
+  cursor: default;
+}
+/* Backspace, Clear and Submit fit one row on a 320px phone. */
+.spell-bar .answer-bar-btns {
+  gap: 0.4rem;
+}
+.spell-bar .answer-bar-btns .btn {
+  min-width: 0;
+  padding-inline: 0.8rem;
+}
+.spell-bar .answer-bar-btns .spell-back {
+  flex: none;
+  width: 60px;
+  padding: 0;
+}
+.phone-team .spell-back {
+  font-size: 1.4rem;
+  text-decoration: none;
+  border: 2px solid currentColor;
+  opacity: 0.85;
+}
+.phone-team .spell-back:disabled {
+  opacity: 0.4;
+}
+.spell-form input {
+  text-align: center;
+}
+.spell-form .small {
+  margin: 0;
+}
+.phone-team .stage:has(.spell),
+.phone-team .stage:has(.spell-form) {
+  gap: 0.8rem;
+}
+.phone-team .stage:has(.spell) .countdown,
+.phone-team .stage:has(.spell-form) .countdown {
+  width: 100%;
+  flex: none;
+}
+/* The result: "You wrote: …", and the right word. */
+.own-text {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.right-word {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 1.6rem;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+  padding: 0.45rem 1rem;
+  border-radius: 14px;
+  background: rgb(0 0 0 / 0.2);
+}
 /* Emoji reactions after a question (setting quickReactions): a row of round buttons under the result, 48px each
    (six fit a 360px phone), the tapped one bounces. */
 .reactions {
@@ -8333,6 +8521,18 @@ button.accent:focus-visible span {
 }
 .play-tools {
   align-items: center;
+}
+/* A narrow phone (320px): the language buttons sit closer, so the top row is not wider than the screen. */
+@media (max-width: 370px) {
+  .play .home-head {
+    gap: 0.25rem;
+  }
+  .play .home-langs {
+    gap: 0;
+  }
+  .play .home-langs .btn-small:not(.play-sound) {
+    padding-inline: 0.35rem;
+  }
 }
 .play-sound {
   width: 48px;

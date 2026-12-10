@@ -483,3 +483,84 @@ test('the picture, the slowly appearing picture and the clip follow the question
   // The player's own view still has no file names.
   assert.doesNotMatch(JSON.stringify(aloneView(state)), /song\.mp3|pic\.png|slow\.png|cover\.png/);
 });
+
+// ----- spelling questions -----
+
+const spelling = () => ({
+  v: 1,
+  kind: 'quick',
+  title: 'Stavelek',
+  lang: 'no',
+  languages: ['en'],
+  sections: [
+    {
+      name: 'Ord',
+      questions: [
+        { question: 'Et krydder', type: 'anagram', answer: 'Kardemomme', translations: { en: { question: 'A spice', answer: 'Cardamom' } } },
+        { question: 'Et bær', type: 'gaps', answer: 'Blåbær', accept: ['blaabaer'] },
+        { question: 'En by', type: 'spell', answer: 'New York', seconds: 10 },
+        { question: 'Vanlig', options: ['a', 'b'], correct: 0, seconds: 10 },
+      ],
+    },
+  ],
+});
+
+test('spelling questions played alone: a typed word is the answer, and the word only comes with the result', () => {
+  assert.ok(canPlayAlone(spelling()));
+  const words = ['KARDEMOMME', 'CARDAMOM', 'BLÅBÆR', 'BLAABAER', 'NEW YORK', 'NEWYORK'];
+  const leaks = (v) => words.filter((w) => JSON.stringify(v).toUpperCase().includes(w));
+  let s = startAlone(spelling(), { now: 0, seed: 5 });
+  assert.equal(aloneView(s).q.type, 'anagram');
+  assert.deepEqual(leaks(aloneView(s)), []);
+  s = open(s, 0);
+  let v = aloneView(s);
+  assert.deepEqual([v.status, v.q.question, v.q.seconds, v.q.slots, v.q.options, v.q.n], ['answer', 'Et krydder', 30, Array(10).fill(null), [], 0]);
+  assert.deepEqual([...v.q.letters].sort(), [...'KARDEMOMME'].sort());
+  assert.deepEqual(leaks(v), []);
+  assert.equal('answer' in v.q, false);
+  // Nothing typed, or the shape of another kind, is no answer; a word is, and the question closes at once.
+  assert.equal(stepAlone(s, { type: 'answer', text: '  ', now: 5000 }), s);
+  assert.equal(stepAlone(s, { type: 'answer', option: 0, now: 5000 }), s);
+  s = stepAlone(s, { type: 'answer', text: 'karde momme', now: 4000 });
+  v = aloneView(s);
+  assert.deepEqual([v.status, v.q.right, v.q.mine, v.q.answer, v.right, v.played, v.score], ['result', true, { text: 'karde momme' }, 'Kardemomme', 1, 1, 1000]);
+  // Missing letters: the given letters and the row make the word; another spelling that counts.
+  s = open(stepAlone(s, { type: 'next', now: 6000 }), 6000);
+  v = aloneView(s);
+  assert.equal(v.q.type, 'gaps');
+  assert.deepEqual([...v.q.slots.filter(Boolean), ...v.q.letters].sort(), [...'BLÅBÆR'].sort());
+  assert.deepEqual(leaks(v), []);
+  s = stepAlone(s, { type: 'answer', text: 'BLAABAER', now: 10_000 + 15_000 });
+  assert.deepEqual([aloneView(s).q.right, aloneView(s).right, aloneView(s).score], [true, 2, 1000 + pointsFor(15_000, 30, 1000)]);
+  // Type the answer: nothing is given. A wrong word scores nothing.
+  s = open(stepAlone(s, { type: 'next', now: 30_000 }), 30_000);
+  v = aloneView(s);
+  assert.deepEqual([v.q.type, 'slots' in v.q, 'letters' in v.q, v.q.seconds], ['spell', false, false, 10]);
+  assert.deepEqual(leaks(v), []);
+  s = stepAlone(s, { type: 'answer', text: 'Boston', now: 35_000 });
+  v = aloneView(s);
+  assert.deepEqual([v.q.right, v.q.mine, v.q.answer, v.q.gained, v.right, v.played], [false, { text: 'Boston' }, 'New York', 0, 2, 3]);
+  // The ordinary question after it, and the end.
+  s = open(stepAlone(s, { type: 'next', now: 40_000 }), 40_000);
+  s = stepAlone(s, { type: 'answer', option: 0, now: 44_000 });
+  s = stepAlone(s, { type: 'next', now: 50_000 });
+  assert.equal(aloneView(s).over, true);
+  assert.deepEqual([resultOf(s).right, resultOf(s).of], [3, 4]);
+  assert.deepEqual(s.marks.map((m) => m.right), [true, true, false, true]);
+});
+
+test('spelling questions played alone: the same seed gives the same letters, and another language its own word', () => {
+  const lettersAt = (opts) => aloneView(open(startAlone(spelling(), { now: 0, ...opts }), 0)).q.letters.join('');
+  assert.equal(lettersAt({ seed: 3 }), lettersAt({ seed: 3 }));
+  assert.ok(new Set(Array.from({ length: 20 }, (_, seed) => lettersAt({ seed }))).size > 10);
+  let s = open(startAlone(spelling(), { now: 0, seed: 3, lang: 'en' }), 0);
+  const v = aloneView(s);
+  assert.deepEqual([v.q.question, v.q.slots.length], ['A spice', 8]);
+  assert.deepEqual([...v.q.letters].sort(), [...'CARDAMOM'].sort());
+  s = stepAlone(s, { type: 'answer', text: 'cardamom', now: 5000 });
+  assert.deepEqual([aloneView(s).q.right, aloneView(s).q.answer], [true, 'Cardamom']);
+  // The time running out on a spelling question: wrong, nothing typed.
+  let t = open(startAlone(spelling(), { now: 0 }), 0);
+  t = stepAlone(t, { type: 'timeout', now: 4000 + 30_000 });
+  assert.deepEqual([aloneView(t).status, aloneView(t).q.right, aloneView(t).q.mine, aloneView(t).q.answer], ['result', false, null, 'Kardemomme']);
+});

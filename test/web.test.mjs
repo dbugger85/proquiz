@@ -1,6 +1,9 @@
 // The website version against `wrangler dev` (docs/dev/web-plan.md §7): the routes and headers, and rooms over the
 // WebSocket as the host page, the TV and phones use them. Not part of `npm test` (wrangler is slow to start):
 // `npm run test:web` (test/web.test.mjs, so the `*.test.js` glob leaves it out). Rooms close 3 s after the host leaves here (ROOM_IDLE_MS), so that can be tested too.
+// Short quiz links (docs/dev/shortlink-plan.md) are at the end: a shared quiz lives 6 s here (SHARE_TTL_MS), one
+// sender may make 3 an hour (SHARE_PER_HOUR; the tests name their sender in `CF-Connecting-IP`, which wrangler dev
+// passes on and Cloudflare itself sets on the real website), and the shelf holds 6 MiB (SHARE_BUDGET_BYTES).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,15 +15,23 @@ import { COLORS } from '../lib/game.js';
 import { MAX_SET_BYTES } from '../lib/hub.js';
 import { MAX_LOGO } from '../lib/brand-core.js';
 import { CSP } from '../web/headers.js';
+import { SHARE_CODE, MAX_SHARE_FILE, shareFileName, renameFiles } from '../lib/shortlink.js';
+import { clean } from '../lib/store-core.js';
+import { usedFiles, validateSet } from '../lib/validate.js';
+import { FORMAT_VERSION } from '../lib/fileformat.js';
 
 const IDLE_MS = 3000;
 const MEDIA_CAP = 200 * 1024; // the room's cap for all files together, small here (48 MB in web/room.js)
 let dev;
 let base;
+const SHARE_TTL = 6000;
+const SHARE_PER_HOUR = 3;
+const SHARE_BUDGET = 6 * 1024 * 1024; // half of it takes only quizzes without files (web/shelf.js)
+const SHARE_ADMIN = 'dev-admin-password';
 let fake; // the pretend Openverse, Wikimedia and Deezer (test/fake-upstream.mjs) the Worker is pointed at
 before(async () => {
   fake = await startFakeUpstream({ port: FAKE_PORT });
-  dev = await startWebDev({ vars: { ROOM_IDLE_MS: IDLE_MS, ROOM_MEDIA_BYTES: MEDIA_CAP, UPSTREAM: fake.base } });
+  dev = await startWebDev({ vars: { ROOM_IDLE_MS: IDLE_MS, ROOM_MEDIA_BYTES: MEDIA_CAP, UPSTREAM: fake.base, SHARE_TTL_MS: SHARE_TTL, SHARE_PER_HOUR, SHARE_BUDGET_BYTES: SHARE_BUDGET, SHARE_ADMIN } });
   base = dev.base;
 });
 after(async () => {
@@ -522,7 +533,7 @@ test('a restart in the middle of a game: the host sends the autosave back, Conti
   // The whole website restarts (a deploy does this): every room and socket is gone.
   await dev.stop();
   await Promise.all([h.closed, p1.closed, p2.closed]);
-  dev = await startWebDev({ vars: { ROOM_IDLE_MS: IDLE_MS, ROOM_MEDIA_BYTES: MEDIA_CAP, UPSTREAM: fake.base } });
+  dev = await startWebDev({ vars: { ROOM_IDLE_MS: IDLE_MS, ROOM_MEDIA_BYTES: MEDIA_CAP, UPSTREAM: fake.base, SHARE_TTL_MS: SHARE_TTL, SHARE_PER_HOUR, SHARE_BUDGET_BYTES: SHARE_BUDGET, SHARE_ADMIN } });
   base = dev.base;
   // The phones reconnect first (as they may): a fresh lobby, no host yet, their teams unknown.
   p1 = await client(room.code);
@@ -731,4 +742,354 @@ test('search: only the editor with the host’s key, and the download rules hold
   const h = await host(room);
   assert.equal(h.last('state').view.phase, 'lobby');
   h.close();
+});
+
+// ----- short quiz links (web/shelf.js, web/share.js) -----
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const builtIn = (name) => new Uint8Array(readFileSync(new URL(`../sets/files/${name}`, import.meta.url)));
+const MEDIA_FIELDS = ['image', 'answerImage', 'audio', 'audioStart', 'audioLength', 'unveil', 'unveilStyle'];
+// The Quick sample without its pictures and clip: the smallest finished quiz there is.
+function textQuiz() {
+  const set = structuredClone(quickSample);
+  delete set.cover;
+  delete set.credits;
+  for (const sec of set.sections) for (const q of sec.questions) for (const k of MEDIA_FIELDS) delete q[k];
+  return set;
+}
+// The Quick sample as the browser would send it: its files named by their content. → { set, files: Map<name, bytes>, media }
+async function pictureQuiz() {
+  const files = new Map();
+  const map = {};
+  for (const old of usedFiles(quickSample)) {
+    const bytes = builtIn(old);
+    map[old] = await shareFileName(bytes, old.slice(old.lastIndexOf('.') + 1));
+    files.set(map[old], bytes);
+  }
+  const set = renameFiles(quickSample, map);
+  return { set, files, media: [...files].map(([name, bytes]) => ({ name, size: bytes.length })) };
+}
+// A picture of any size: a PNG's first bytes, then a pattern (so a Range can be checked byte by byte).
+function bigPng(size) {
+  const bytes = new Uint8Array(size);
+  for (let i = 0; i < size; i++) bytes[i] = (i * 7) % 251;
+  bytes.set(TINY_PNG.subarray(0, 24));
+  return bytes;
+}
+// The text quiz with one picture as its cover. → { set, name, bytes, media }
+async function coverQuiz(bytes) {
+  const name = await shareFileName(bytes, 'png');
+  return { set: { ...textQuiz(), cover: name }, name, bytes, media: [{ name, size: bytes.length }] };
+}
+
+let senders = 0;
+const newSender = () => `10.9.${Math.floor(++senders / 250)}.${senders % 250}`; // each test is somebody else
+const postShare = (body, { ip = newSender(), headers = {} } = {}) =>
+  get('/api/share', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip, ...headers }, body: typeof body === 'string' ? body : JSON.stringify({ proquiz: FORMAT_VERSION, ...body }) });
+async function makeShare(body, opts) {
+  const r = await postShare(body, opts);
+  assert.equal(r.status, 201, `making a link: ${r.status}`);
+  return r.json();
+}
+const putShared = (share, name, bytes, headers = { 'x-proquiz-share': share.key }) => get(`/api/share/${share.code}/files/${name}`, { method: 'PUT', headers, body: bytes });
+const dropShare = (share, headers = { 'x-proquiz-share': share.key }) => get(`/api/share/${share.code}`, { method: 'DELETE', headers });
+const errorOf = async (r) => [r.status, (await r.json()).error];
+
+test('short links: the pages at /q/<CODE> and /p/<CODE>, tidied addresses, and a code nobody made', async () => {
+  const q = await get('/q/K7M2XQ4R');
+  assert.equal(q.status, 200);
+  assert.match(await q.text(), /js\/quiz\.js/);
+  const p = await get('/p/K7M2XQ4R?x=1');
+  assert.equal(p.status, 200);
+  assert.match(await p.text(), /js\/play\.js/);
+  for (const r of [q, p]) {
+    assert.equal(r.headers.get('x-robots-tag'), 'noindex');
+    assert.equal(r.headers.get('content-security-policy'), CSP);
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(r.headers.get('content-type'), /text\/html/);
+  }
+  assert.equal((await get('/q/K7M2XQ4R/')).status, 200);
+  // Lower case becomes upper case, as the code is read aloud.
+  const lower = await get('/q/k7m2xq4r');
+  assert.equal(lower.status, 302);
+  assert.equal(lower.headers.get('location'), `${base}/q/K7M2XQ4R`);
+  assert.equal((await get('/p/k7m2-xq4r?a=b')).headers.get('location'), `${base}/p/K7M2XQ4R?a=b`);
+  assert.equal((await get('/q/k7m2xq4r/quiz.json')).status, 404); // only the pages are sent on
+  // What can't be a code (an O, too short): the same page, as "not found"; the page says the link doesn't work.
+  for (const path of ['/q/K7M2XQ4O', '/p/ABC', '/q/K7M2XQ4R9']) {
+    const bad = await get(path);
+    assert.equal(bad.status, 404, path);
+    assert.match(await bad.text(), /js\/(quiz|play)\.js/, path);
+    assert.equal(bad.headers.get('x-robots-tag'), 'noindex', path);
+  }
+  assert.equal((await get('/q/')).headers.get('location'), `${base}/`);
+  // A code nobody made: gone, for the quiz and for its files, and nothing else lives under these addresses.
+  const gone = await get('/q/K7M2XQ4R/quiz.json');
+  assert.deepEqual(await errorOf(gone), [404, 'share-gone']);
+  assert.equal(gone.headers.get('cache-control'), 'no-store');
+  assert.equal(gone.headers.get('x-robots-tag'), 'noindex');
+  assert.deepEqual(await errorOf(await get(`/q/K7M2XQ4R/files/${'a'.repeat(16)}.png`)), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await get('/q/K7M2XQ4R/files/fox.png')), [404, 'share-bad-file']);
+  assert.deepEqual(await errorOf(await get('/q/K7M2XQ4O/quiz.json')), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await get('/q/K7M2XQ4R/other')), [404, 'not-found']);
+  assert.deepEqual(await errorOf(await get('/p/K7M2XQ4R/quiz.json')), [404, 'not-found']);
+  assert.deepEqual(await errorOf(await get('/q/K7M2XQ4R', { method: 'POST', body: 'x' })), [405, 'not-allowed']);
+  assert.deepEqual(await errorOf(await dropShare({ code: 'K7M2XQ4R', key: 'x' })), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await putShared({ code: 'K7M2XQ4R', key: 'x' }, `${'a'.repeat(16)}.png`, TINY_PNG)), [404, 'share-gone']);
+});
+
+test('short links: a quiz with a picture and a clip is uploaded file by file, live when the last one is in, then read, and removed with its key', async () => {
+  const { set, files, media } = await pictureQuiz();
+  const [svg, mp3] = [...files.keys()].sort((a, b) => (a.endsWith('.svg') ? -1 : 1) - (b.endsWith('.svg') ? -1 : 1));
+  const before = Date.now();
+  const share = await makeShare({ set, media });
+  assert.match(share.code, SHARE_CODE);
+  assert.match(share.key, /^[A-Za-z0-9_-]{22}$/);
+  assert.ok(share.expires >= before + SHARE_TTL && share.expires <= Date.now() + SHARE_TTL);
+  assert.deepEqual(share.need, [...files.keys()].sort());
+  // Until every file is in, there is nothing to read.
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/quiz.json`)), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/files/${svg}`)), [404, 'share-gone']);
+  // Only with the key, only the quiz's own files, and only the bytes the name and the list promised.
+  assert.deepEqual(await errorOf(await putShared(share, svg, files.get(svg), {})), [403, 'share-bad-key']);
+  assert.deepEqual(await errorOf(await putShared(share, svg, files.get(svg), { 'x-proquiz-share': newKey() })), [403, 'share-bad-key']);
+  assert.deepEqual(await errorOf(await putShared(share, svg, files.get(svg), { Authorization: 'Bearer wrong' })), [403, 'share-bad-key']);
+  assert.deepEqual(await errorOf(await putShared(share, `${'a'.repeat(16)}.png`, TINY_PNG)), [404, 'share-bad-file']); // not in the quiz
+  assert.deepEqual(await errorOf(await putShared(share, 'fox.png', TINY_PNG)), [404, 'share-bad-file']);
+  assert.deepEqual(await errorOf(await putShared(share, svg, new Uint8Array(files.get(svg).length + 1))), [413, 'share-too-big']);
+  assert.deepEqual(await errorOf(await putShared(share, svg, files.get(svg).subarray(1))), [400, 'share-bad-file']); // another size
+  const html = new TextEncoder().encode('<!DOCTYPE html><script>alert(1)</script>'.padEnd(files.get(svg).length, ' '));
+  assert.deepEqual(await errorOf(await putShared(share, svg, html)), [400, 'share-bad-file']); // not a picture
+  const other = files.get(svg).slice();
+  other[other.length - 2] ^= 1; // still an SVG by its start, but not the content the name is made from
+  assert.deepEqual(await errorOf(await putShared(share, svg, other)), [400, 'share-bad-file']);
+  assert.deepEqual(await errorOf(await get(`/api/share/${share.code}/files/${svg}`)), [405, 'not-allowed']);
+  // The first file: kept, one to go.
+  const first = await putShared(share, svg, files.get(svg));
+  assert.equal(first.status, 201);
+  assert.deepEqual(await first.json(), { name: svg, size: files.get(svg).length, need: [mp3], live: false });
+  assert.equal((await putShared(share, svg, files.get(svg))).status, 200); // again: it is here already
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/quiz.json`)), [404, 'share-gone']);
+  const last = await putShared(share, mp3, files.get(mp3));
+  assert.equal(last.status, 201);
+  assert.deepEqual(await last.json(), { name: mp3, size: files.get(mp3).length, need: [], live: true });
+
+  // Now anyone with the code reads the quiz …
+  const r = await get(`/q/${share.code}/quiz.json`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.equal(r.headers.get('x-robots-tag'), 'noindex');
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  const got = await r.json();
+  assert.deepEqual(Object.keys(got).sort(), ['expires', 'media', 'proquiz', 'set']); // no key, and no `left` when nothing was left out
+  assert.equal(got.proquiz, FORMAT_VERSION);
+  assert.deepEqual(got.set, clean(set));
+  assert.deepEqual(got.media, [...media].sort((a, b) => (a.name < b.name ? -1 : 1)));
+  assert.equal(got.expires, share.expires);
+  // … and its files, whole or in pieces, as files and nothing else.
+  const pic = await get(`/q/${share.code}/files/${svg}`);
+  assert.equal(pic.status, 200);
+  assert.equal(pic.headers.get('content-type'), 'image/svg+xml');
+  assert.equal(pic.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(pic.headers.get('content-security-policy'), /default-src 'none'.*sandbox/);
+  assert.equal(pic.headers.get('cache-control'), 'private, max-age=86400');
+  assert.equal(pic.headers.get('x-robots-tag'), 'noindex');
+  assert.equal(pic.headers.get('accept-ranges'), 'bytes');
+  assert.deepEqual(new Uint8Array(await pic.arrayBuffer()), files.get(svg));
+  const clip = await get(`/q/${share.code}/files/${mp3}`, { headers: { Range: 'bytes=100-299' } });
+  assert.equal(clip.status, 206);
+  assert.equal(clip.headers.get('content-type'), 'audio/mpeg');
+  assert.equal(clip.headers.get('content-range'), `bytes 100-299/${files.get(mp3).length}`);
+  assert.deepEqual(new Uint8Array(await clip.arrayBuffer()), files.get(mp3).subarray(100, 300));
+  const past = await get(`/q/${share.code}/files/${mp3}`, { headers: { Range: `bytes=${files.get(mp3).length}-` } });
+  assert.equal(past.status, 416);
+  assert.equal(past.headers.get('content-range'), `bytes */${files.get(mp3).length}`);
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/files/${'a'.repeat(16)}.png`)), [404, 'share-bad-file']);
+  assert.equal((await putShared(share, mp3, files.get(mp3))).status, 200); // a late repeat changes nothing
+
+  // "Stop sharing this link": only with the key (or the owner's password), and then it is gone at once.
+  assert.deepEqual(await errorOf(await dropShare(share, {})), [403, 'share-bad-key']);
+  assert.deepEqual(await errorOf(await dropShare(share, { 'x-proquiz-share': newKey() })), [403, 'share-bad-key']);
+  assert.deepEqual(await errorOf(await dropShare(share, { Authorization: 'Bearer not-the-password' })), [403, 'share-bad-key']);
+  assert.deepEqual(await errorOf(await dropShare(share, { Authorization: 'Bearer ' })), [403, 'share-bad-key']);
+  assert.equal((await get(`/q/${share.code}/quiz.json`)).status, 200);
+  assert.equal((await dropShare(share)).status, 204);
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/quiz.json`)), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/files/${svg}`)), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await putShared(share, svg, files.get(svg))), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await dropShare(share)), [404, 'share-gone']);
+});
+
+test('short links: a big picture is kept in pieces and comes back whole or by any Range; the owner’s password removes a link', async () => {
+  const big = await coverQuiz(bigPng(2.5 * 1024 * 1024 + 123));
+  const share = await makeShare({ set: big.set, media: big.media });
+  const put = await putShared(share, big.name, big.bytes);
+  assert.equal(put.status, 201);
+  assert.equal((await put.json()).live, true);
+  const whole = await get(`/q/${share.code}/files/${big.name}`);
+  assert.equal(whole.headers.get('content-type'), 'image/png');
+  assert.ok(Buffer.from(await whole.arrayBuffer()).equals(Buffer.from(big.bytes)));
+  const size = big.bytes.length;
+  const MIB = 1024 * 1024;
+  for (const [range, start, end] of [
+    ['bytes=0-9', 0, 9],
+    [`bytes=${MIB - 5}-${MIB + 5}`, MIB - 5, MIB + 5], // over the first seam
+    [`bytes=${MIB}-${2 * MIB - 1}`, MIB, 2 * MIB - 1], // exactly the second piece
+    [`bytes=${MIB + 7}-`, MIB + 7, size - 1],
+    ['bytes=-10', size - 10, size - 1],
+    [`bytes=${2 * MIB - 1}-${size + 500}`, 2 * MIB - 1, size - 1],
+  ]) {
+    const r = await get(`/q/${share.code}/files/${big.name}`, { headers: { Range: range } });
+    assert.equal(r.status, 206, range);
+    assert.equal(r.headers.get('content-range'), `bytes ${start}-${end}/${size}`, range);
+    assert.ok(Buffer.from(await r.arrayBuffer()).equals(Buffer.from(big.bytes.subarray(start, end + 1))), range);
+  }
+  assert.equal((await (await get(`/q/${share.code}/quiz.json`)).json()).set.cover, big.name);
+  // The owner removes any link with the password (SHARE_ADMIN), without the maker's key.
+  assert.equal((await dropShare(share, { Authorization: `Bearer ${SHARE_ADMIN}` })).status, 204);
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/quiz.json`)), [404, 'share-gone']);
+});
+
+test('short links: a quiz without files is live at once and carries the list of questions that lost a picture', async () => {
+  const share = await makeShare({ set: { ...textQuiz(), junk: 'dropped' }, left: [{ s: 0, i: 1 }, { s: 99999, i: 0 }, 'x'], media: [] });
+  assert.deepEqual(share.need, []);
+  const got = await (await get(`/q/${share.code}/quiz.json`)).json();
+  assert.deepEqual(got.set, clean(textQuiz()));
+  assert.deepEqual(got.left, [{ s: 0, i: 1 }]);
+  assert.deepEqual(got.media, []);
+  assert.equal((await dropShare(share)).status, 204);
+});
+
+test('short links: what the website refuses to keep', async () => {
+  const ip = newSender(); // nothing here counts against the sender: every one is refused before the counting
+  const refused = async (body, opts) => errorOf(await postShare(body, { ip, ...opts }));
+  assert.deepEqual(await refused('this is not JSON'), [400, 'not-a-quiz']);
+  assert.deepEqual(await refused({}), [400, 'not-a-quiz']);
+  assert.deepEqual(await refused({ set: { title: 'x' } }), [400, 'not-a-quiz']);
+  assert.deepEqual(await refused({ proquiz: FORMAT_VERSION + 1, set: textQuiz() }), [400, 'share-too-new']);
+  const unfinished = textQuiz();
+  unfinished.title = '';
+  assert.ok(validateSet(clean(unfinished)).length > 0);
+  assert.deepEqual(await refused({ set: unfinished }), [400, 'share-has-problems']);
+  const { set, media } = await pictureQuiz();
+  assert.deepEqual(await refused({ set }), [400, 'share-bad-media']); // the quiz names files, the list doesn't
+  assert.deepEqual(await refused({ set, media: media.slice(1) }), [400, 'share-bad-media']);
+  assert.deepEqual(await refused({ set: quickSample, media: usedFiles(quickSample).map((name) => ({ name, size: 10 })) }), [400, 'share-bad-media']); // the editor's own file names
+  assert.deepEqual(await refused({ set: textQuiz(), media: [{ name: `${'a'.repeat(16)}.png`, size: 10 }] }), [400, 'share-bad-media']);
+  assert.deepEqual(await refused({ set, media: media.map((m, i) => (i ? m : { ...m, size: MAX_SHARE_FILE + 1 })) }), [413, 'share-too-big']);
+  // A body over 700 KB is refused by its size, said or not.
+  const fat = JSON.stringify({ set: textQuiz(), pad: 'x'.repeat(720 * 1024) });
+  assert.deepEqual(await refused(fat), [413, 'share-too-big']);
+  const unsaid = await get('/api/share', { method: 'POST', headers: { 'CF-Connecting-IP': ip }, body: new Blob([fat]).stream(), duplex: 'half' });
+  assert.deepEqual(await errorOf(unsaid), [413, 'share-too-big']);
+  assert.deepEqual(await errorOf(await get('/api/share')), [405, 'not-allowed']);
+  assert.deepEqual(await errorOf(await get('/api/share/K7M2XQ4R')), [405, 'not-allowed']);
+  assert.deepEqual(await errorOf(await get('/api/share/K7M2XQ4R/files')), [404, 'not-found']);
+  assert.deepEqual(await errorOf(await get('/api/shares')), [404, 'not-here']); // the rest of /api/ is still not here
+  // None of it counted: the sender can still make its three links.
+  for (let i = 0; i < SHARE_PER_HOUR; i++) assert.equal((await dropShare(await makeShare({ set: textQuiz() }, { ip }))).status, 204);
+});
+
+test('short links: only this site’s pages and a laptop’s editor may write; the editor gets CORS answers, other sites none', async () => {
+  const LAPTOP = 'http://localhost:3000';
+  const share = await makeShare({ set: textQuiz() }, { headers: { Origin: LAPTOP } });
+  // The laptop's editor: asked first (preflight), then answered so the page may read it.
+  for (const path of ['/api/share', `/api/share/${share.code}`, `/api/share/${share.code}/files/${'a'.repeat(16)}.png`, `/q/${share.code}/quiz.json`]) {
+    const pre = await get(path, { method: 'OPTIONS', headers: { Origin: LAPTOP, 'Access-Control-Request-Method': 'PUT', 'Access-Control-Request-Headers': 'x-proquiz-share' } });
+    assert.equal(pre.status, 204, path);
+    assert.equal(pre.headers.get('access-control-allow-origin'), LAPTOP, path);
+    assert.match(pre.headers.get('access-control-allow-methods'), /POST.*PUT.*DELETE/, path);
+    assert.match(pre.headers.get('access-control-allow-headers'), /content-type.*x-proquiz-share/, path);
+    assert.match(pre.headers.get('vary'), /Origin/, path);
+  }
+  for (const origin of [LAPTOP, 'http://127.0.0.1:3456', 'http://[::1]:3000', 'http://localhost']) {
+    const r = await get(`/q/${share.code}/quiz.json`, { headers: { Origin: origin } });
+    assert.equal(r.status, 200, origin);
+    assert.equal(r.headers.get('access-control-allow-origin'), origin, origin);
+    assert.match(r.headers.get('vary'), /Origin/, origin);
+  }
+  const made = await postShare({ set: textQuiz() }, { headers: { Origin: 'http://127.0.0.1:3000' } });
+  assert.equal(made.status, 201);
+  assert.equal(made.headers.get('access-control-allow-origin'), 'http://127.0.0.1:3000');
+  assert.equal((await dropShare(await made.json(), undefined)).status, 204);
+  // A refusal can be read by the editor too (it shows why).
+  const refusedHere = await postShare({}, { headers: { Origin: LAPTOP } });
+  assert.equal(refusedHere.status, 400);
+  assert.equal(refusedHere.headers.get('access-control-allow-origin'), LAPTOP);
+  // Another website: it may not write, and it can't read the answers from a page (no CORS header). Reading with
+  // the link is open to anyone, as the link itself is.
+  for (const origin of ['https://evil.example', 'https://localhost:3000', 'http://localhost.evil.example', 'http://localhost:3000.evil.example', 'null']) {
+    const h = { Origin: origin };
+    const pre = await get('/api/share', { method: 'OPTIONS', headers: h });
+    assert.equal(pre.headers.get('access-control-allow-origin'), null, origin);
+    assert.equal(pre.headers.get('access-control-allow-methods'), null, origin);
+    const post = await postShare({ set: textQuiz() }, { headers: h });
+    assert.deepEqual(await errorOf(post), [403, 'forbidden'], origin);
+    assert.equal(post.headers.get('access-control-allow-origin'), null, origin);
+    assert.match(post.headers.get('vary'), /Origin/, origin);
+    assert.deepEqual(await errorOf(await putShared(share, `${'a'.repeat(16)}.png`, TINY_PNG, { ...h, 'x-proquiz-share': share.key })), [403, 'forbidden'], origin);
+    assert.deepEqual(await errorOf(await dropShare(share, { ...h, 'x-proquiz-share': share.key })), [403, 'forbidden'], origin);
+    const read = await get(`/q/${share.code}/quiz.json`, { headers: h });
+    assert.equal(read.status, 200, origin);
+    assert.equal(read.headers.get('access-control-allow-origin'), null, origin);
+  }
+  // The site's own pages send their own origin on a POST; no Origin at all (a script, the owner's command) is fine too.
+  assert.equal((await dropShare(share, { Origin: base, 'x-proquiz-share': share.key })).status, 204);
+  // A room's addresses and the pages never get CORS headers.
+  assert.equal((await get('/r/ABCDEF', { headers: { Origin: LAPTOP } })).headers.get('access-control-allow-origin'), null);
+});
+
+test('short links: one sender makes only so many an hour (`share-busy`), others are not held up', async () => {
+  const ip = newSender();
+  const made = [];
+  for (let i = 0; i < SHARE_PER_HOUR; i++) made.push(await makeShare({ set: textQuiz() }, { ip }));
+  assert.equal(new Set(made.map((s) => s.code)).size, SHARE_PER_HOUR);
+  const busy = await postShare({ set: textQuiz() }, { ip });
+  assert.deepEqual(await errorOf(busy), [429, 'share-busy']);
+  const wait = Number(busy.headers.get('retry-after'));
+  assert.ok(wait >= 1 && wait <= 3600, `Retry-After ${wait}`);
+  // Removing a link gives nothing back: it is the making that is counted.
+  assert.equal((await dropShare(made[0])).status, 204);
+  assert.equal((await postShare({ set: textQuiz() }, { ip })).status, 429);
+  made.push(await makeShare({ set: textQuiz() })); // somebody else
+  for (const s of made.slice(1)) assert.equal((await dropShare(s)).status, 204);
+});
+
+test('short links: a full shelf takes no more pictures (`share-full`), but a quiz without files still gets a link', async () => {
+  // 6 MiB here, the last half for quizzes without files: two quizzes that each say 2 MiB of pictures don't both fit.
+  const a = await coverQuiz(bigPng(2 * 1024 * 1024));
+  const b = await coverQuiz(bigPng(2 * 1024 * 1024 + 1));
+  const first = await makeShare({ set: a.set, media: a.media }); // counted from the start, before its file is here
+  assert.deepEqual(await errorOf(await postShare({ set: b.set, media: b.media })), [507, 'share-full']);
+  const text = await makeShare({ set: textQuiz() });
+  assert.equal((await get(`/q/${text.code}/quiz.json`)).status, 200);
+  // Room again once the first one is gone.
+  assert.equal((await dropShare(first)).status, 204);
+  const second = await makeShare({ set: b.set, media: b.media });
+  assert.equal((await dropShare(second)).status, 204);
+  assert.equal((await dropShare(text)).status, 204);
+});
+
+test('short links: a quiz is gone when its time is up, opening it late enough keeps it alive, and files that never came are forgotten', { timeout: 40_000 }, async () => {
+  const big = await coverQuiz(bigPng(5000));
+  const [opened, unread, pending] = [await makeShare({ set: textQuiz() }), await makeShare({ set: textQuiz() }), await makeShare({ set: big.set, media: big.media })];
+  const start = Date.now();
+  const expiresNow = async () => (await (await get(`/q/${opened.code}/quiz.json`)).json()).expires;
+  // Opened right away: more than two thirds of its time is left, so nothing is written.
+  assert.equal(await expiresNow(), opened.expires);
+  // Opened when less is left: the clock starts again from now.
+  await sleep(SHARE_TTL / 3 + 600);
+  const moved = await expiresNow();
+  assert.ok(moved > opened.expires && moved <= Date.now() + SHARE_TTL, `${moved} after ${opened.expires}`);
+  // Past the first end: the one nobody opened is gone, and so is the one whose file never came; the opened one lives.
+  await sleep(Math.max(0, start + SHARE_TTL + 700 - Date.now()));
+  assert.deepEqual(await errorOf(await get(`/q/${unread.code}/quiz.json`)), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await dropShare(unread)), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await putShared(pending, big.name, big.bytes)), [404, 'share-gone']);
+  const r = await get(`/q/${opened.code}/quiz.json`);
+  assert.equal(r.status, 200);
+  const last = (await r.json()).expires;
+  // Left alone, it goes too.
+  await sleep(Math.max(0, last + 700 - Date.now()));
+  assert.deepEqual(await errorOf(await get(`/q/${opened.code}/quiz.json`)), [404, 'share-gone']);
 });

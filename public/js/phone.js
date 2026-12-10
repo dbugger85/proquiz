@@ -6,7 +6,8 @@ import { $, h, fill, inkFor, countdown, runCountdowns, setGlass, shapeSvg, optio
 import { keepAwake } from './wake.js';
 import { wsPath } from './env.js';
 import { countTo, shownCount } from './rankanim.js';
-import { choiceButtons, optionText as quickText, answerChips, mineRight, rightWas } from './quickparts.js';
+import { answerParts, optionText as quickText, answerChips, mineRight, rightWas, ownText, spellKey } from './quickparts.js';
+import { isSpelling } from '/lib/validate.js';
 import { AVATAR_PARTS, AVATAR_KEYS, isValidAvatar, randomAvatar } from '/lib/avatar.js';
 import { avatarEl, avatarHtml, HAIR_COLORS } from './avatar.js';
 import { languageName, flagUrl, browserLang, isLanguage } from '/lib/languages.js';
@@ -416,8 +417,14 @@ function stage() {
 // then Submit) and 'order' (tap the shapes in order, each gets its number, then Submit). The ticks and numbers
 // live in `draft` until the server confirms the answer, so a redraw of the stage doesn't lose them. The buttons
 // and chips themselves are drawn by quickparts.js (the page for playing alone uses the same ones).
+// Three more kinds are spelled ('anagram', 'gaps', 'spell'): letter tiles to tap when this phone gets the letters,
+// else a field to type in (answerParts() in quickparts.js chooses). `draft.picks` is then the tiles used, and
+// `draft.text` what is typed in the field.
 
-let draft = { picks: [], sent: false }; // this phone's ticks (or tap order) for the question showing
+const newDraft = () => ({ picks: [], text: '', sent: false });
+let draft = newDraft(); // this phone's ticks (or tap order, letters or typed text) for the question showing
+// A real keyboard (a laptop joined as a player) types on the letter tiles.
+document.addEventListener('keydown', (e) => void spellKey(e));
 
 // The moment the finger touched the screen, on this phone's stopwatch (for timing the answer fairly), as for a buzz.
 function pressAt(e) {
@@ -425,7 +432,7 @@ function pressAt(e) {
   return e.timeStamp > 0 && Math.abs(now - e.timeStamp) < 1000 ? e.timeStamp : now;
 }
 
-// Sends the answer once: `{ option }`, `{ options }` or `{ order }`.
+// Sends the answer once: `{ option }`, `{ options }`, `{ order }` or (a spelled word) `{ text }`.
 function sendAnswer(e, payload) {
   if (draft.sent) return false;
   if (!net.send({ type: 'answer', ...payload, at: pressAt(e) })) return false;
@@ -493,7 +500,7 @@ function reactionRow() {
 function quickStage() {
   const s = view.status;
   const q = view.q;
-  if (s !== 'answer') draft = { picks: [], sent: false };
+  if (s !== 'answer') draft = newDraft();
   if (s === 'lobby') {
     return [
       h('div', { class: 'big' }, t('youreIn')),
@@ -523,7 +530,10 @@ function quickStage() {
     ];
   }
   if (s === 'answer') {
-    return [q.question ? h('p', { class: 'phone-question', dir: 'auto' }, q.question) : null, ...choiceButtons({ q, draft, onAnswer: sendAnswer }), countdown(view)];
+    return [q.question ? h('p', { class: 'phone-question', dir: 'auto' }, q.question) : null, ...answerParts({ q, draft, onAnswer: sendAnswer }), countdown(view)];
+  }
+  if (s === 'answered' && isSpelling(q)) {
+    return [h('div', { class: 'big' }, t('quickLocked')), ownText(q), h('p', { class: 'small' }, t('quickLockedSmall')), countdown(view)];
   }
   if (s === 'answered') {
     const one = q.type !== 'multi' && q.type !== 'order';
@@ -553,6 +563,7 @@ function quickStage() {
         right && q.points ? h('p', { class: 'result' }, t('quickPlus', { n: pts(q.gained) })) : null,
         !q.points ? h('p', { class: 'small' }, t('quickNoPointsQ')) : null,
         right && view.you.streak >= 2 && q.points ? h('p', { class: 'streak' }, `🔥 ${t('quickStreakN', { n: view.you.streak })}`) : null,
+        ownText(q),
         !right ? rightWas(q) : null,
         q.points ? h('p', { class: 'small' }, t('place', { n: view.rank, total: view.total })) : null,
         q.points ? gapLine() : null,

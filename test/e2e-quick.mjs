@@ -15,6 +15,7 @@ import { chromium } from 'playwright-core';
 import { startServer } from '../server.js';
 import { COLORS, REACTIONS } from '../lib/game.js';
 import { randomAvatar, AVATAR_PARTS } from '../lib/avatar.js';
+import { lettersOf } from '../lib/spelling.js';
 
 const shots = fileURLToPath(new URL('./screenshots', import.meta.url));
 mkdirSync(shots, { recursive: true });
@@ -1064,6 +1065,256 @@ try {
   await phase(host, 'lobby');
   await host.evaluate(() => window.dispatchEvent(new Event('focus')));
   await host.waitForFunction(() => [...document.querySelectorAll('#set-picker option')].some((o) => o.textContent === 'Film og musikk · Quick quiz' && !o.disabled));
+
+  // ----- Spelling questions on the phones (spelling-plan.md step 2): letter tiles that fade as they are used, a real
+  // keyboard, and a typing field. A game of its own on a second server with three phones and no TV or host page
+  // (those learn the spelling kinds in step 3); the quiz is saved through the API, since the editor comes later. -----
+  {
+    const srv2 = await startServer({ port: 3461, quiet: true, dataDir: mkdtempSync(join(tmpdir(), 'proquiz-spell-')) });
+    const base2 = `http://127.0.0.1:${srv2.info.port}`;
+    const st = () => srv2.hub.getState();
+    const go = (action) => srv2.hub.dispatch(action);
+    try {
+      const quiz = {
+        v: 1,
+        kind: 'quick',
+        title: 'Spelling test',
+        lang: 'en',
+        languages: ['no'],
+        sections: [
+          {
+            name: 'Spell it',
+            questions: [
+              { question: 'A spice for buns. Unscramble it!', type: 'anagram', answer: 'Cardamom', translations: { no: { question: 'Et krydder til boller. Finn ordet!', answer: 'Kardemomme' } } },
+              { question: 'Norwegian for blueberry jam', type: 'gaps', answer: 'Blåbærsyltetøy' },
+              { question: 'What is the capital of Norway?', type: 'spell', answer: 'Oslo', seconds: 6 },
+              { question: 'Norwegian for “the human rights”', type: 'anagram', answer: 'Menneskerettighetene' },
+            ],
+          },
+        ],
+      };
+      const id = (await (await fetch(`${base2}/api/sets`, { method: 'POST', body: JSON.stringify({ set: quiz }) })).json()).id;
+      const saved = await (await fetch(`${base2}/api/sets/${id}`)).json();
+      assert.equal(saved.problems?.length ?? 0, 0, 'the spelling quiz is saved without problems');
+      assert.deepEqual(saved.set.sections[0].questions.map((q) => [q.type, q.answer, 'options' in q]), [['anagram', 'Cardamom', false], ['gaps', 'Blåbærsyltetøy', false], ['spell', 'Oslo', false], ['anagram', 'Menneskerettighetene', false]]);
+      go({ type: 'loadSet', set: saved.set, setId: id });
+
+      const join = async (name, n, lang = null) => {
+        const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
+        const p = await ctx.newPage();
+        p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+        p.on('console', (m) => m.type() === 'error' && errors.push(`${name}: ${m.text()}`));
+        p.on('dialog', (d) => (errors.push(`${name}: a browser dialog appeared: ${d.message()}`), d.dismiss()));
+        await p.goto(`${base2}/`);
+        await p.waitForSelector('#join:not([hidden])');
+        await p.fill('#name', name);
+        await p.click(`#swatches label:nth-child(${n})`);
+        if (lang) await p.click(`#lang-pills label:has(> input[value=${lang}])`);
+        await p.click('#join-btn');
+        await p.waitForSelector('#team:not([hidden])');
+        return p;
+      };
+      const anna = await join('Anna', 1);
+      const nils = await join('Nils', 6, 'no'); // reads the quiz in Norwegian
+      const tore = await join('Tore', 3);
+      const all = [anna, nils, tore];
+      const idOf = (name) => st().teams.find((tm) => tm.name === name).id;
+      const fitsWidth = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+      // The letter tiles: what the places show, the tiles with whether each is used, and a tap on a letter.
+      const places = (p) => p.$$eval('.spell-slots .slot', (els) => els.map((el) => ({ hole: el.classList.contains('hole'), text: el.textContent })));
+      const tiles = (p) => p.$$eval('.spell-letters .letter-tile', (els) => els.map((el) => ({ text: el.textContent, used: el.classList.contains('used'), off: el.getAttribute('aria-disabled') })));
+      const tapLetter = async (p, letter) => {
+        const i = (await tiles(p)).findIndex((tl) => tl.text === letter && !tl.used);
+        assert.ok(i >= 0, `no unused tile with ${letter}`);
+        await p.locator('.spell-letters .letter-tile').nth(i).tap();
+      };
+      const spellOut = async (p, word) => {
+        const want = lettersOf(word);
+        for (const [k, pl] of (await places(p)).entries()) if (pl.hole && !pl.text && want[k]) await tapLetter(p, want[k]);
+      };
+      const sorted = (list) => [...list].sort();
+      const text = async (p) => (await p.innerText('#stage')).replace(/\s+/g, ' ');
+      // From wherever the game is to the next question, open for answers.
+      const openNext = async () => {
+        for (let n = 0; n < 6 && st().phase !== 'ready'; n++) go({ type: 'next' });
+        assert.equal(st().phase, 'ready');
+        // Get ready: the question, and nothing of the word yet.
+        await anna.waitForSelector('.ready-dots');
+        assert.equal(await anna.locator('.spell, .spell-form, .choices').count(), 0);
+        go({ type: 'next' });
+        assert.equal(st().phase, 'open');
+      };
+
+      go({ type: 'start', seed: 21 });
+      await anna.waitForSelector('.kicker'); // the section card
+      await shot(anna, 'quick-spell-phone-section');
+
+      // Question 1, an anagram. Anna and Tore get the English word's letters, Nils the Norwegian word's.
+      await openNext();
+      for (const p of all) await p.waitForSelector('.spell');
+      assert.equal(await anna.textContent('.phone-question'), 'A spice for buns. Unscramble it!');
+      assert.equal(await nils.textContent('.phone-question'), 'Et krydder til boller. Finn ordet!');
+      assert.deepEqual((await tiles(anna)).map((tl) => tl.text), (await tiles(tore)).map((tl) => tl.text), 'the same mixed-up letters on every phone');
+      assert.deepEqual(sorted((await tiles(anna)).map((tl) => tl.text)), sorted(lettersOf('Cardamom')));
+      assert.deepEqual(sorted((await tiles(nils)).map((tl) => tl.text)), sorted(lettersOf('Kardemomme')));
+      assert.equal(await anna.locator('.choices').count(), 0);
+      assert.equal(await anna.isDisabled('#submit-answers'), true);
+      assert.equal(await anna.getAttribute('.spell-slots', 'aria-live'), 'polite');
+      const small = await anna.$$eval('.letter-tile, .answer-bar .btn', (els) => els.map((el) => el.getBoundingClientRect()).filter((r) => r.width < 48 || r.height < 48).length);
+      assert.equal(small, 0, 'every letter and button is at least 48px');
+      await shot(anna, 'quick-spell-phone-anagram');
+      // Anna taps: each letter fades out of the row, a repeated one a copy at a time.
+      for (const letter of 'CAR') await tapLetter(anna, letter);
+      await tapLetter(anna, 'M');
+      await anna.waitForTimeout(120);
+      await shot(anna, 'quick-spell-phone-fading'); // the M in the middle of its fade
+      await anna.waitForTimeout(350);
+      let now = await tiles(anna);
+      assert.equal(now.filter((tl) => tl.used && tl.off === 'true').length, 4);
+      assert.equal(now.filter((tl) => tl.text === 'M' && tl.used).length, 1, 'one M of the two');
+      assert.equal(now.filter((tl) => tl.text === 'A' && tl.used).length, 1, 'one A of the two');
+      assert.equal(await anna.$eval('.letter-tile.used', (el) => getComputedStyle(el).borderTopStyle), 'dashed');
+      await shot(anna, 'quick-spell-phone-typing');
+      // Backspace brings the M back; Clear empties the word.
+      await anna.tap('#spell-back');
+      assert.equal((await places(anna)).map((pl) => pl.text).join(''), 'CAR');
+      assert.equal((await tiles(anna)).filter((tl) => tl.text === 'M' && tl.used).length, 0);
+      await anna.tap('#clear-picks');
+      assert.equal((await tiles(anna)).filter((tl) => tl.used).length, 0);
+      await spellOut(anna, 'Cardamo');
+      assert.equal(await anna.isDisabled('#submit-answers'), true); // one place is still empty
+      await spellOut(anna, 'Cardamom');
+      await anna.tap('#submit-answers');
+      await anna.waitForFunction(() => /Answer locked in/.test(document.querySelector('#stage').innerText));
+      assert.equal(await text(anna), 'Answer locked in You wrote: CARDAMOM Was it fast enough?');
+      assert.deepEqual(st().q.answers[idOf('Anna')].text, 'CARDAMOM');
+      await shot(anna, 'quick-spell-phone-locked');
+      // Tore has a real keyboard (a laptop joined as a player): small letters, a letter that isn't there, Backspace, Enter.
+      await tore.keyboard.press('z');
+      assert.equal(await tore.locator('.spell-letters.nope').count(), 1);
+      for (const key of 'cardx') await tore.keyboard.press(key);
+      assert.equal((await places(tore)).map((pl) => pl.text).join(''), 'CARD');
+      await tore.keyboard.press('Enter'); // not whole yet
+      await tore.keyboard.press('m');
+      await tore.keyboard.press('Backspace');
+      for (const key of 'amom') await tore.keyboard.press(key);
+      assert.ok((await tiles(tore)).every((tl) => tl.used));
+      await tore.keyboard.press('Enter');
+      await tore.waitForFunction(() => /Answer locked in/.test(document.querySelector('#stage').innerText));
+      // Nils spells the Norwegian word wrong. Everyone has answered, so the question closes.
+      for (const letter of 'KARDEMOMEM') await tapLetter(nils, letter);
+      await nils.waitForTimeout(350);
+      await shot(nils, 'quick-spell-phone-norwegian');
+      await nils.tap('#submit-answers');
+      for (const p of all) await p.waitForSelector('.verdict-badge');
+      assert.equal(st().phase, 'result');
+      const score = (name) => st().teams.find((tm) => tm.name === name).score;
+      assert.ok(score('Anna') >= 500 && score('Tore') >= 500 && score('Nils') === 0);
+      assert.match(await text(anna), /^✓ .*Right! \+[\d ]+ points You wrote: CARDAMOM /);
+      assert.equal(await anna.locator('.right-was').count(), 0);
+      assert.match(await text(nils), /^✗ Feil Du skrev: KARDEMOMEM Riktig svar: Kardemomme /); // the word in his language, as the page is
+      await anna.waitForTimeout(600);
+      await shot(anna, 'quick-spell-phone-result-right');
+      await shot(nils, 'quick-spell-phone-result-wrong');
+      go({ type: 'next' }); // the standings between questions
+      await anna.waitForSelector('.verdict-badge', { state: 'detached' });
+      assert.equal(st().phase, 'ranks');
+
+      // Question 2, missing letters, with "Show question and answers on the phones" off: Anna and Tore get a typing
+      // field (the letters are on the TV); Nils reads another language, so he keeps the letters.
+      go({ type: 'settings', settings: { quickPhoneText: false } });
+      await openNext();
+      await anna.waitForSelector('#spell-input');
+      await tore.waitForSelector('#spell-input');
+      await nils.waitForSelector('.spell');
+      assert.equal(await anna.locator('.spell, .phone-question').count(), 0);
+      assert.equal(await anna.textContent('.spell-on-tv'), 'The letters are on the TV');
+      const field = await anna.$eval('#spell-input', (el) => [el.getAttribute('autocorrect'), el.getAttribute('autocapitalize'), el.getAttribute('spellcheck'), parseFloat(getComputedStyle(el).fontSize) >= 16]);
+      assert.deepEqual(field, ['off', 'off', 'false', true]);
+      assert.equal(await anna.isDisabled('#submit-answers'), true);
+      const jam = lettersOf('Blåbærsyltetøy');
+      const holes = await places(nils);
+      assert.equal(holes.filter((pl) => pl.hole).length, 7);
+      assert.ok(holes.every((pl, k) => (pl.hole ? pl.text === '' : pl.text === jam[k])));
+      assert.deepEqual(sorted((await tiles(nils)).map((tl) => tl.text)), sorted(jam.filter((_, k) => holes[k].hole)));
+      await shot(nils, 'quick-spell-phone-gaps');
+      await anna.fill('#spell-input', 'blåbærsyltetøy');
+      assert.equal(await anna.isDisabled('#submit-answers'), false);
+      await shot(anna, 'quick-spell-phone-type');
+      await anna.tap('#submit-answers');
+      await anna.waitForFunction(() => /Answer locked in/.test(document.querySelector('#stage').innerText));
+      assert.equal(await text(anna), 'Answer locked in You wrote: blåbærsyltetøy Was it fast enough?');
+      await tore.fill('#spell-input', 'blabarsyltetoy'); // å is not a, ø is not o
+      await tore.keyboard.press('Enter');
+      await spellOut(nils, 'Blåbærsyltetøy');
+      await nils.waitForTimeout(350);
+      await shot(nils, 'quick-spell-phone-gaps-filled');
+      await nils.tap('#submit-answers');
+      for (const p of all) await p.waitForSelector('.verdict-badge');
+      assert.match(await text(anna), /^✓ .*Right! \+[\d ]+ points .*You wrote: blåbærsyltetøy /);
+      assert.match(await text(nils), /^✓ .*Du skrev: BLÅBÆRSYLTETØY /);
+      // A phone without the texts is told it was wrong, and is not sent the word (it is on the TV).
+      assert.match(await text(tore), /^✗ Wrong You wrote: blabarsyltetoy Place 3 of 3 /);
+      assert.equal(await tore.locator('.right-was').count(), 0);
+      await tore.waitForTimeout(600);
+      await shot(tore, 'quick-spell-phone-result-no-text');
+      go({ type: 'settings', settings: { quickPhoneText: true } });
+
+      // Question 3, type the answer (6 seconds): Anna is wrong, Nils is right, Tore is too slow.
+      await openNext();
+      for (const p of all) await p.waitForSelector('#spell-input');
+      assert.equal(await anna.locator('.spell, .spell-on-tv').count(), 0);
+      assert.equal(await anna.textContent('.phone-question'), 'What is the capital of Norway?');
+      await anna.fill('#spell-input', 'Bergen');
+      await anna.keyboard.press('Enter');
+      await nils.fill('#spell-input', ' OSLO ');
+      await nils.tap('#submit-answers');
+      await tore.fill('#spell-input', 'Os'); // typed, never sent
+      for (const p of all) await p.waitForSelector('.verdict-badge', { timeout: 10000 });
+      assert.match(await text(anna), /^✗ Wrong You wrote: Bergen The right answer: Oslo /);
+      assert.match(await text(nils), /^✓ .*Du skrev: OSLO /);
+      assert.match(await text(tore), /^✗ Too slow! The right answer: Oslo /);
+      assert.equal(await tore.locator('.own-text').count(), 0);
+      await tore.waitForTimeout(600);
+      await shot(tore, 'quick-spell-phone-result-slow');
+
+      // Question 4: twenty letters fit a phone, also a narrow one.
+      await openNext();
+      await anna.waitForSelector('.spell');
+      assert.equal((await tiles(anna)).length, 20);
+      await spellOut(anna, 'Menneskerett');
+      await anna.waitForTimeout(350);
+      for (const width of [320, 390]) {
+        await anna.setViewportSize({ width, height: width === 320 ? 640 : 844 });
+        await anna.waitForTimeout(200);
+        assert.ok(await fitsWidth(anna), `twenty letters fit ${width}px`);
+        const sizes = await anna.$$eval('.letter-tile:not(.used), .answer-bar .btn', (els) => els.map((el) => el.getBoundingClientRect()).filter((r) => r.width < 48 || r.height < 48).length);
+        assert.equal(sizes, 0, `every letter is at least 48px at ${width}px`);
+        const rows = await anna.$$eval('.spell-slots .slot', (els) => new Set(els.map((el) => Math.round(el.getBoundingClientRect().top))).size);
+        assert.equal(rows, 2, 'twenty places are two rows of ten');
+        await anna.screenshot({ path: `${shots}/quick-spell-phone-20-letters-${width}.png`, fullPage: true });
+      }
+      await spellOut(anna, 'Menneskerettighetene');
+      await anna.tap('#submit-answers');
+      await anna.waitForFunction(() => /Answer locked in/.test(document.querySelector('#stage').innerText));
+      assert.match(await text(anna), /You wrote: MENNESKERETTIGHETENE/);
+      assert.ok(await fitsWidth(anna));
+      // The others don't answer: the host moves on, and the last result goes to the podium.
+      go({ type: 'timeout' }); // (too early: nothing happens)
+      assert.equal(st().phase, 'open');
+      for (const name of ['Nils', 'Tore']) go({ type: 'answer', teamId: idOf(name), text: 'menneskerettighetene' });
+      await anna.waitForSelector('.verdict-badge.right');
+      assert.match(await text(anna), /You wrote: MENNESKERETTIGHETENE/);
+      await shot(anna, 'quick-spell-phone-20-letters-result');
+      go({ type: 'next' });
+      assert.equal(st().phase, 'over');
+      await anna.waitForSelector('.medal');
+      for (const p of all) await p.context().close();
+    } finally {
+      await srv2.close();
+    }
+  }
 
   // A too-long name in the picker would still have been cut off: report it rather than fail.
   if (!picker.fits) console.log('note: the lobby quiz picker cuts off "Sample quick quiz · Quick quiz"');

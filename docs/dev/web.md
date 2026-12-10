@@ -8,7 +8,7 @@ The pages are static assets (`dist/web`, built from `public/`, `lib/` and `sets/
 
 ## Routes (`web/worker.js`, `wrangler.toml`)
 
-Only `/r/*` and `/api/*` run the Worker (`run_worker_first`); everything else is a static asset, free and not counted as a request.
+Only `/r/*`, `/api/*`, `/q/*` and `/p/*` run the Worker (`run_worker_first`); everything else is a static asset, free and not counted as a request.
 
 | Path | What |
 |---|---|
@@ -22,6 +22,10 @@ Only `/r/*` and `/api/*` run the Worker (`run_worker_first`); everything else is
 | `/r/<code>/files` GET, `/r/<code>/files/<name>` PUT and DELETE | the room's file store, host key required |
 | `/r/<code>/files/<name>` GET | a picture or clip from the room (Range), else the built-in `sets/files/` asset |
 | `/r/<code>/api/pictures/search`, `…/fetch`, `/r/<code>/api/songs/search`, `…/fetch` | the editor's search, in the room, host key required |
+| `/q/<CODE>`, `/p/<CODE>` | a short quiz link: the "You got a quiz" page (`quiz.html`) and the play-alone page (`play.html`) for a quiz kept on the website, with `X-Robots-Tag: noindex`; lower case is redirected to upper case, something that can't be a code gets the same page as a 404 ("Short links" below) |
+| `/q/<CODE>/quiz.json` GET | the shared quiz: `{ proquiz, set, left?, media: [{ name, size }], expires }`, `no-store`; 404 `share-gone` |
+| `/q/<CODE>/files/<name>` GET | one of its pictures or clips, whole or by Range |
+| `/api/share` POST | makes a short link; `/api/share/<CODE>/files/<name>` PUT fills it; `/api/share/<CODE>` DELETE removes it |
 | any other `/api/*` | 404 `not-here` (the laptop's editor API doesn't exist here) |
 
 The Worker passes a request to the room with the code in `x-proquiz-room`; the room is `env.ROOMS.idFromName(code)`. Security headers (`web/headers.js`): the CSP (`default-src 'self'`, `style-src 'unsafe-inline'` because the pages set `style` attributes, `img-src`/`media-src` also `blob: data: https:` for the editor's search thumbnails and object URLs, `connect-src 'self'`, `frame-ancestors 'self'`), `nosniff`, `Referrer-Policy: same-origin`; written to `_headers` for the static pages by the build script and added by the Worker to the pages it serves. Room files are served with `nosniff`, the type by extension (`lib/mime.js`) and the logo's script-blocking CSP.
@@ -60,6 +64,32 @@ The store lists all four built-in samples; the picker and the editor show only t
 
 `createBrowserStore()`: IndexedDB `proquiz` v1 with `sets` (`{id, set, updated}`), `files` (`{name, blob, type, size}`, named `<sha256 16 hex>.<ext>` exactly as the laptop names uploads) and `meta` (`archived`, `lastExport`, `autosave`, `brand`). The same methods as `store.js`'s `createStore()` on top of `lib/store-core.js` (`clean()`, the list `summary()`, `slug()`, the export header and `packageSets()`), so `browserApi` in `quizapi.js` gives the editor and the host lobby the same `api` as `httpApi` does on the laptop: `list`, `get`, `create`, `save`, `remove` (also drops files no other quiz uses), `setArchived`, `upload` (a JPG/PNG photo over 1920 px is shrunk to a 1920 px JPEG first, `shrinkPicture()`; a PNG with see-through parts stays PNG), `importFile`/`exportDownload` (the `.proquiz.json` format with the files as base64, so files move freely between laptop and website; a Blob download through a hidden `<a download>`; exports have `app: null`), `fileUrl` (object URLs, warmed by `get()`/`list()` so the editor can draw previews synchronously; built-in files fall back to `/sets/files/`), `lang`, `brand`, `sizeOf` (the "Pictures and clips: 12 MB of 48 MB" line and the picker's "too big for the website"). The built-in quizzes come from `/sets/<id>.json`. Changes are announced on `BroadcastChannel('proquiz-store')` (`saved {id}`, `changed`, `exported`) so the host lobby in another tab reloads its list and the quiz on show. `persist()` asks `navigator.storage.persist()` once per page. **Backup reminder** (`backup.js`, decision 9): the `#backup` banner in the editor and the host lobby when there is an own quiz and nothing was exported for 30 days (or ever), or the browser refused to keep the storage, with Export all quizzes (every export records `lastExport`) and Not now (sessionStorage). Safari deletes a site's storage after 7 days without a visit and mostly refuses `persist()`; the banner says so there.
 
+## Short links (`web/shelf.js`, `web/share.js`, `web/serve.js`, `lib/shortlink.js`)
+
+**Status: the website's side is built (2026-12-11); no page uses it yet** (opening a short link, and making one in the editor, are steps 3 and 4 of `shortlink-plan.md`, which has the decisions). A short link is a quiz kept on the website for 90 days behind an 8-character code, with its pictures and clips. It is the one thing the website stores, and only when somebody asks for a link.
+
+**Two Durable Object classes**, both with SQLite storage:
+
+- **`Shelf`** (one for the whole site, `idFromName('shelf')`): the bookkeeping. Tables `shares(code, bytes, expires)`, `senders(who, hour, day, n, bytes)`, `days(day, bytes)` and `meta` (the day's secret). `POST /api/share` ends here: `checkShare()` (a real quiz with no problems, and a media list that is exactly its files, named `<16 hex>.<ext>`), then the limits, a free random code and a key (`newKey()`), then the quiz's own object is made. Everything from counting to the row being in runs without waiting, so two requests at once can't both take the last place. A sender is `sha256(IP + the day's secret)` (the Worker passes `CF-Connecting-IP` as `x-proquiz-ip`); the IP is never stored and counters older than yesterday are deleted.
+- **`Share`** (one per code, `idFromName(code)`): tables `meta` (the cleaned quiz; and `{ code, key, state, created, expires, bytes, proquiz, left }`), `files(name, size, have)` and `chunks(name, n, bytes)` with a file in 1 MiB pieces. **Nothing is written for a code nobody made**: the tables are made in `create()` (called by the Shelf over RPC), and every other request only looks whether they exist. `pending` until every file is in, then `live`; a quiz without files is live at once. Only a live quiz can be read.
+
+**The requests** (errors are JSON `{ error }`):
+
+| Request | Answer |
+|---|---|
+| `POST /api/share`, body `{ proquiz, set, left?, media: [{ name, size }] }`, at most 700 KB | 201 `{ code, key, expires, need }` (`need` = the file names to upload, `[]` when live already). 400 `not-a-quiz`, `share-too-new`, `share-has-problems`, `share-bad-media`; 413 `share-too-big`; 429 `share-busy` with `Retry-After`; 507 `share-full`; 503 `share-busy` if the quiz's object couldn't be made |
+| `PUT /api/share/<CODE>/files/<name>`, header `x-proquiz-share: <key>`, the bytes as the body | 201 (kept) or 200 (was here already) `{ name, size, need, live }`. 403 `share-bad-key`; 404 `share-gone` (no such link, or its half hour is over) or `share-bad-file` (the quiz has no such file); 413 `share-too-big` (more bytes than the list said); 400 `share-bad-file` (another size than the list said, bytes that aren't the kind the name says, or not the content the name is the hash of) |
+| `DELETE /api/share/<CODE>` with the key header, or `Authorization: Bearer <SHARE_ADMIN>` | 204; 403 `share-bad-key`; 404 `share-gone` |
+| `GET /q/<CODE>/quiz.json` | 200 `{ proquiz, set, left?, media, expires }` (`left` only when the list isn't empty), `Cache-Control: no-store`; 404 `share-gone` (never made, pending, removed or expired: the page can't tell and doesn't need to) |
+| `GET /q/<CODE>/files/<name>` | the bytes, 200 or 206/416 by Range (`web/serve.js`, the same helper the room uses; only the pieces a range touches are read), the type by the name, `nosniff`, the script-blocking CSP, `Cache-Control: private, max-age=86400`; 404 `share-gone` / `share-bad-file` |
+| `OPTIONS` on any of them | 204, with the CORS headers for a laptop's editor |
+
+- **Lifetime.** `expires` is 90 days from making. Reading `quiz.json` moves it to 90 days from now, but only when fewer than 60 days are left (`shouldRefresh()`), so a popular quiz costs one write a month. An alarm removes the quiz at `expires` (a pending one 30 minutes after it was made), and every request checks the clock too. Removing means: the Shelf's row dropped (`drop`), `deleteAlarm()`, `deleteAll()`; the object is empty again.
+- **Who may do what.** Reading needs only the code. Uploading and removing need the key the maker's browser got (128 random bits, compared in the quiz's own object). The owner can remove any link with the `SHARE_ADMIN` secret; while that secret isn't set, no password works.
+- **Other sites.** A write (anything but GET and OPTIONS) with an `Origin` that is neither the site's own nor a laptop's (`http://localhost`, `http://127.0.0.1`, `http://[::1]`, any port) is 403 `forbidden`, with the body drained. Only those laptop origins get `Access-Control-Allow-Origin` (their own origin back; allowed headers `content-type` and `x-proquiz-share`), so the laptop version's editor can make, read and remove links; every answer under `/api/share`, `/q/` and `/p/` has `Vary: Origin`. No `Origin` at all (a script, the owner's command) is fine: the limits are what stop abuse, not this.
+- **Where the work happens.** The Worker (10 ms of CPU) only routes: it checks the shape of the code and the file name, refuses foreign writes and passes the request on. Reading the body, `checkShare()`, sniffing the bytes and hashing happen in the Durable Objects (30 s). A body's size is checked by its `Content-Length` first and by counting while reading (`readUpTo()`), so a body that lies about its length can't fill the memory.
+- **Removing a link as the owner** (after `npx wrangler secret put SHARE_ADMIN`, once, with a long password): `curl -X DELETE -H "Authorization: Bearer <the password>" https://proquiz.dbugger85.workers.dev/api/share/<CODE>`.
+
 ## Quiz links (`public/quiz.html`, `public/js/quiz.js`, `lib/sharelink.js`)
 
 The editor's **Share** window (editor.md "Sharing") makes `<site>/quiz#d1.…`: the whole quiz without its pictures and clips, packed into the address. On the website the link uses `location.origin`; the laptop version always points at `WEBSITE` in `lib/sharelink.js`, so **links made on a laptop only open once the deployed site has this page**. Nothing is stored on any server.
@@ -87,6 +117,8 @@ Everything from a link is somebody else's text: it is only put on the page with 
 **The clock** is `Date.now()`. `arm()` sets one timer for `game.deadline` after every step; `onClock()` sends `timeout` and arms again when the rules say it was too early; `visibilitychange` checks at once when the tab comes back (the clock never pauses). `runCountdowns()` moves the bar.
 
 **Taps and keys.** The answer tiles and Submit act on the press (`pointerdown`), and with one player the result is drawn in the same instant, so **the Next button can appear right under the finger**: `nextButton()` only acts on a click that began with a press on the button itself, or a keyboard click (`detail` 0). Keys: 1–4 pick or tick, Enter is Start, Submit or Next (a focused tile or Submit is "pressed" with a made `pointerdown`); a question cannot be skipped. On a new screen the focus goes to Next at a result, else to the heading; `#stage` is `aria-live`.
+
+**Spelling questions** (quick-quiz.md "Spelling questions") use the same parts as the phone: `answerParts()` draws the letter tiles (`letterTiles()`; playing alone always has the letters) or the typing field for "type the answer" (`typeField()`), `draft` is `{ picks, text, sent }`, and the result shows "You wrote: …" (`ownText()`) and the word when wrong or too slow. The page's `keydown` listener first offers the key to `spellKey()` (a letter, Backspace, or Enter once the word is whole), so on a laptop the word can be typed and the same tiles fade; with no tiles on the page it returns false and 1–4, Enter and Space work as before. At 370px and narrower the top row's language buttons sit closer, so the page is not wider than a 320px phone.
 
 **Sounds** (when the button is on): `armed` when the answers open, `correct` / `wrong` at the result (with the phone's flash or shake and a vibration), `tick` in the last three seconds, `fanfare` at the end. **Music** (2.7): the background music of a real Quick quiz, on the same button (look-and-branding.md "Music when playing alone").
 
@@ -124,6 +156,9 @@ The same `pictures.js`/`songs.js` as the laptop (no Node modules; `store: null` 
 | A picture or clip | 8 MB (`MAX_ROOM_FILE`); the editor says so, an import keeps bigger files but the picker then says "too big for the website" |
 | A quiz's files together | 48 MB (`MAX_ROOM_MEDIA`) |
 | The quiz as JSON over the socket | 600 KB (`MAX_SET_BYTES`, `loadSet` and `restore`) |
+| A shared quiz (short link) | the quiz 600 KB (the request 700 KB, `MAX_SHARE_BODY`), one file 8 MB (`MAX_SHARE_FILE`), its files together 24 MB (`MAX_SHARE_MEDIA`), at most 150 files; kept 90 days from the last opening that counted (`lib/shortlink.js`) |
+| Making short links, one sender | 20 an hour, 60 a day, 200 MB a day; then 429 `share-busy` (`web/shelf.js`). Only links that were made count, and removing one gives nothing back |
+| Making short links, everybody | 1 GB a day (429 `share-busy`); 4 GB stored (`SHARE_BUDGET`; Cloudflare's free plan has 5 GB), counted from the sizes a quiz says when it is made. The last 200 MB take only quizzes without files; past that 507 `share-full` |
 | A socket message | 64 KB from a phone or TV, 1 MiB from the host, strings only (`web/socket.js`) |
 | The logo | 2 MB, a real PNG/JPG/WebP/SVG (`lib/brand-core.js`) |
 | Wrong host keys | 5 a minute per room, then other keys wait a minute; the right key always works |
@@ -140,11 +175,11 @@ The same `pictures.js`/`songs.js` as the laptop (no Node modules; `store: null` 
 ```sh
 npm run web:dev      # builds dist/web and runs wrangler dev on port 8787 (http://localhost:8787; the pages count as hosted there too)
 npm run web:build    # just the build (dist/web, ignored by git)
-npm run test:web     # test/web.test.mjs against wrangler dev on 3499, with the pretend internet on 3493 (about 40 s)
+npm run test:web     # test/web.test.mjs against wrangler dev on 3499, with the pretend internet on 3493 (about 55 s)
 npm run e2e:web      # test/e2e-web.mjs: the website in headless Chromium, screenshots test/screenshots/web-*.png (about 4 min)
 ```
 
-`test/web-dev.mjs` starts and stops `wrangler dev` for both suites (its own process group, so workerd goes too; `WEBLOG=1` prints wrangler's log at the end). `ROOM_IDLE_MS`, `ROOM_MEDIA_BYTES` and `UPSTREAM` can be passed as Worker variables for tests. Never run the two website suites at the same time (one port), and never on 3000/3001. The unit tests for the shared parts need no wrangler: `test/hub.test.js` (pretend sockets), `test/room.test.js`, `test/safeurl.test.js`. Which suites to run for which area: `tests.md`.
+`test/web-dev.mjs` starts and stops `wrangler dev` for both suites (its own process group, so workerd goes too; `WEBLOG=1` prints wrangler's log at the end). `ROOM_IDLE_MS`, `ROOM_MEDIA_BYTES` and `UPSTREAM` can be passed as Worker variables for tests, and for short links `SHARE_TTL_MS` (how long a shared quiz lives; the 60-of-90 rule and the half hour for a pending one shrink with it), `SHARE_PER_HOUR`, `SHARE_BUDGET_BYTES` (half of a small budget is the part for quizzes without files) and `SHARE_ADMIN`; none of them is in `wrangler.toml`. The tests name their sender in a `CF-Connecting-IP` header, which `wrangler dev` passes on (on the real website Cloudflare sets it, and a visitor can't). Stored quizzes go to a fresh temporary folder per run (`--persist-to`), deleted when wrangler stops, so runs never see each other's quizzes or counters; `npm run web:dev` keeps its own in `.wrangler/`. Never run the two website suites at the same time (one port), and never on 3000/3001. The unit tests for the shared parts need no wrangler: `test/hub.test.js` (pretend sockets), `test/room.test.js`, `test/safeurl.test.js`. Which suites to run for which area: `tests.md`.
 
 ## Deploying
 
@@ -156,7 +191,7 @@ Once on this machine: `npx wrangler login` (the owner's Cloudflare account; the 
 npm run web:deploy   # builds dist/web and runs `wrangler deploy`
 ```
 
-The first deploy creates the Worker `proquiz` at `https://proquiz.<account>.workers.dev` and runs the `v1` migration that makes `Room` a SQLite-backed Durable Object class (the kind the free plan allows; nothing is stored in it). `npx wrangler deploy --dry-run --outdir <dir>` bundles without logging in, to check that the Worker builds. There are no secrets and no variables to set; `[observability]` is off (no statistics, decision 10).
+The first deploy creates the Worker `proquiz` at `https://proquiz.<account>.workers.dev` and runs the `v1` migration that makes `Room` a SQLite-backed Durable Object class (the kind the free plan allows; nothing is stored in it). `npx wrangler deploy --dry-run --outdir <dir>` bundles without logging in, to check that the Worker builds. The deploy with short links runs the `v2` migration (the classes `Share` and `Shelf`, bindings `SHARES` and `SHELF`); nothing is created by hand. There are no variables to set and one optional secret, `SHARE_ADMIN` (the owner's password for removing any shared quiz, "Short links" above); `[observability]` is off (no statistics, decision 10).
 
 **The address.** `proquiz` is the Worker's name (`wrangler.toml`); `dbugger85` is the account's workers.dev subdomain, set in the Cloudflare dashboard (Workers & Pages, "Account details" → Subdomain → Change; the menus move around). The owner changed it from `martin-prokosch` on 2026-10-17: the old address stopped working at once, and the new one answered about 2½ minutes later, once Cloudflare had issued its certificate (until then the browser gets a TLS handshake error). Nothing in ProQuiz needs to change for a new address, because the pages use the address they were opened from. It can be read with the API: `GET /accounts/<account id>/workers/subdomain` with wrangler's OAuth token (`~/.config/.wrangler/config/default.toml`; run `npx wrangler whoami` first, which refreshes it). An own domain is possible later (buy it at Cloudflare, or move its DNS there, then add it as a Custom Domain on the Worker).
 

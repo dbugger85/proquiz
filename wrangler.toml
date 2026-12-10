@@ -10,7 +10,7 @@ directory = "dist/web"
 binding = "ASSETS"
 html_handling = "auto-trailing-slash" # /host serves host.html (and /host.html sends you to /host)
 # Only these paths run the Worker; every other address is a static file (free, and no Worker request counted).
-run_worker_first = ["/r/*", "/api/*"]
+run_worker_first = ["/r/*", "/api/*", "/q/*", "/p/*"]
 
 [[durable_objects.bindings]]
 name = "ROOMS"
@@ -20,6 +20,24 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# Short quiz links (docs/dev/shortlink-plan.md): one Durable Object per shared quiz (the quiz and its pictures and
+# clips, in its own SQLite storage, for 90 days) and one that keeps count of them all.
+[[durable_objects.bindings]]
+name = "SHARES"
+class_name = "Share"
+
+[[durable_objects.bindings]]
+name = "SHELF"
+class_name = "Shelf"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Share", "Shelf"]
+
+# Optional, never written here: the owner's password for removing any shared quiz, set once with
+#   npx wrangler secret put SHARE_ADMIN
+# Until it is set, only the browser that made a link can remove it (docs/dev/web.md "Short links").
 
 [observability]
 enabled = false

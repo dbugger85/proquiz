@@ -43,6 +43,7 @@ import { LOGO_FILE, MAX_LOGO } from '../lib/brand-core.js';
 import { createPictures } from '../pictures.js';
 import { createSongs } from '../songs.js';
 import { wrap } from './socket.js';
+import { drain, serveRange, fileHeaders } from './serve.js';
 import sample from '../sets/sample.json';
 import pkg from '../package.json';
 
@@ -63,19 +64,6 @@ export const SAVE_AFTER_MS = 250;
 // A search's `fetch` body is a few fields ({source, id, lang}); anything bigger is refused unread.
 const MAX_SEARCH_BODY = 4096;
 
-// A request refused before its body was read: read the body and throw it away first (cancelling isn't enough), or
-// workerd drops the connection ("can't read from request stream after response has been sent") and the page's
-// next request on it fails. Chunk by chunk, so a big body costs no memory.
-export async function drain(req) {
-  try {
-    const reader = req.body?.getReader();
-    if (!reader) return;
-    while (!(await reader.read()).done);
-  } catch {
-    // nothing to drain
-  }
-}
-
 const json = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff', ...headers } });
 // A key-checked request that isn't the host's: a wrong key, or no key accepted for a minute after too many wrong ones.
@@ -91,16 +79,8 @@ export function upstreamFetch(env) {
   return (url, opts) => fetch(`${base}/?u=${encodeURIComponent(String(url))}`, opts);
 }
 
-// Headers for a picture or clip from the room: the type by its extension, never sniffed, and (should one be
-// opened as a page) nothing it may run or load, like the laptop's logo (lib/mime.js).
-const fileHeaders = (name, size) => ({
-  'Content-Type': typeFor(name),
-  'X-Content-Type-Options': 'nosniff',
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
-  'Cache-Control': 'private, max-age=3600',
-  'Accept-Ranges': 'bytes',
-  'Content-Length': String(size),
-});
+// A picture or clip from the room is kept by this browser for an hour (the headers are in web/serve.js).
+const FILE_MAX_AGE = 3600;
 
 export class Room extends DurableObject {
   constructor(ctx, env) {
@@ -352,16 +332,7 @@ export class Room extends DurableObject {
     const f = this.files.get(name);
     if (!f) return json({ error: 'not-found' }, 404);
     const body = f.bytes;
-    const m = /^bytes=(\d*)-(\d*)$/.exec(range ?? '');
-    if (m && (m[1] || m[2])) {
-      let start = m[1] ? Number(m[1]) : body.length - Number(m[2]);
-      let end = m[1] && m[2] ? Number(m[2]) : body.length - 1;
-      start = Math.max(0, start);
-      end = Math.min(end, body.length - 1);
-      if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${body.length}` } });
-      return new Response(body.subarray(start, end + 1), { status: 206, headers: { ...fileHeaders(name, end - start + 1), 'Content-Range': `bytes ${start}-${end}/${body.length}` } });
-    }
-    return new Response(body, { status: 200, headers: fileHeaders(name, body.length) });
+    return serveRange({ size: body.length, range, headers: (length) => fileHeaders(typeFor(name), length, FILE_MAX_AGE), read: (start, end) => (start === 0 && end === body.length - 1 ? body : body.subarray(start, end + 1)) });
   }
 
   // A message from a page. Messages from one socket are handled one after the other (claiming the key waits on a

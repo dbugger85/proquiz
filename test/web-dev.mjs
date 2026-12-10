@@ -2,14 +2,21 @@
 // the owner's 3000/3001) and waits until the front page answers. Shared by test/web.test.js and test/e2e-web.mjs.
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const root = new URL('../', import.meta.url);
 
-// `vars` become the Worker's environment variables (web/room.js reads ROOM_IDLE_MS, so a test can close rooms fast).
+// `vars` become the Worker's environment variables (web/room.js reads ROOM_IDLE_MS, so a test can close rooms fast;
+// SHARE_TTL_MS, SHARE_PER_HOUR, SHARE_BUDGET_BYTES and SHARE_ADMIN are for shared quizzes, web/shelf.js and web/share.js).
 export async function startWebDev({ port = 3499, vars = {}, quiet = true } = {}) {
   const build = spawnSync(process.execPath, [fileURLToPath(new URL('scripts/web-build.mjs', root))], { stdio: quiet ? 'ignore' : 'inherit' });
   if (build.status !== 0) throw new Error('web build failed');
-  const args = ['dev', '--port', String(port), '--local', '--inspector-port', '9499'];
+  // Shared quizzes are stored (web/share.js, web/shelf.js): every run gets an empty folder for that, thrown away
+  // at the end, so one run's quizzes and counters never meet the next run's (or `npm run web:dev`'s .wrangler/).
+  const state = mkdtempSync(join(tmpdir(), 'proquiz-web-'));
+  const args = ['dev', '--port', String(port), '--local', '--inspector-port', '9499', '--persist-to', state];
   for (const [k, v] of Object.entries(vars)) args.push('--var', `${k}:${v}`);
   const child = spawn(fileURLToPath(new URL('node_modules/.bin/wrangler', root)), args, {
     cwd: fileURLToPath(root),
@@ -57,7 +64,7 @@ export async function startWebDev({ port = 3499, vars = {}, quiet = true } = {})
         }
         r();
       }, 5000).unref();
-    });
+    }).then(() => rmSync(state, { recursive: true, force: true, maxRetries: 3 }));
   }
   return { base, port, stop, log: () => log };
 }

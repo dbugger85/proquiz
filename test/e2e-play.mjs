@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { startServer } from '../server.js';
 import { encodeShare, decodeShare, WEBSITE } from '../lib/sharelink.js';
+import { lettersOf } from '../lib/spelling.js';
 
 const shots = fileURLToPath(new URL('./screenshots', import.meta.url));
 mkdirSync(shots, { recursive: true });
@@ -76,6 +77,47 @@ const local = {
   ],
 };
 const board = JSON.parse(readFileSync(new URL('../sets/sample.json', import.meta.url), 'utf8'));
+
+// Spelling questions (spelling-plan.md): two anagrams (repeated letters; æ, ø and å), "missing letters" with a
+// space in the word, "type the answer", a 20-letter anagram, and a typed one nobody answers (its own 5 seconds).
+const spelling = {
+  v: 1,
+  kind: 'quick',
+  title: 'Spelling test',
+  lang: 'en',
+  languages: ['no'],
+  sections: [
+    {
+      name: 'Spell it',
+      questions: [
+        { question: 'A spice for buns. Unscramble it!', type: 'anagram', answer: 'Cardamom', translations: { no: { question: 'Et krydder til boller. Finn ordet!', answer: 'Kardemomme' } } },
+        { question: 'Norwegian for blueberry jam', type: 'anagram', answer: 'Blåbærsyltetøy' },
+        { question: 'The city that never sleeps', type: 'gaps', answer: 'New York' },
+        { question: 'What is the capital of Norway?', type: 'spell', answer: 'Oslo' },
+        { question: 'Norwegian for “the human rights”', type: 'anagram', answer: 'Menneskerettighetene' },
+        { question: 'What is the capital of Sweden?', type: 'spell', answer: 'Stockholm', seconds: 5 },
+      ],
+    },
+  ],
+};
+// The letter tiles: what the places show ('' for an empty one; the gaps between words are not places), the tiles
+// with whether each is used, and a tap on the first unused tile with a letter.
+const places = (page) => page.$$eval('.spell-slots .slot', (els) => els.map((el) => ({ hole: el.classList.contains('hole'), text: el.textContent })));
+const tiles = (page) => page.$$eval('.spell-letters .letter-tile', (els) => els.map((el) => ({ text: el.textContent, used: el.classList.contains('used'), off: el.getAttribute('aria-disabled') })));
+async function tapLetter(page, letter) {
+  const i = (await tiles(page)).findIndex((tl) => tl.text === letter && !tl.used);
+  assert.ok(i >= 0, `no unused tile with ${letter}`);
+  await page.locator('.spell-letters .letter-tile').nth(i).tap();
+}
+// Fills every empty place with the letter `word` has there (so the given letters of "missing letters" are skipped;
+// a shorter text fills only the first places).
+async function spellOut(page, word) {
+  const want = lettersOf(word);
+  for (const [k, pl] of (await places(page)).entries()) if (pl.hole && !pl.text && want[k]) await tapLetter(page, want[k]);
+}
+// A key the test keyboard doesn't have (æ, ø, å) comes as the event a Norwegian keyboard makes.
+const pressKey = (page, key) => (/^[a-z0-9]$/i.test(key) || key.length > 1 ? page.keyboard.press(key) : page.evaluate((k) => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), key));
+const sorted = (list) => [...list].sort();
 
 // `sheet: true` pretends the browser has a share sheet (what it was given is kept in window.__shared).
 async function open(path, viewport, label, { sheet = false, ...options } = {}) {
@@ -775,6 +817,225 @@ try {
   await screen(one, 'cant');
   assert.match(await one.textContent('.play-cant'), /^Every question in this quiz needs a picture or sound/);
   await one.context().close();
+
+  // ----- Spelling questions: letter tiles to tap (they fade as they are used), a real keyboard, a typing field -----
+  {
+    const sp = await open(`/play#${(await encodeShare(spelling)).fragment}`, { width: 390, height: 844 }, 'play-spell');
+    await screen(sp, 'start');
+    assert.equal(await sp.textContent('.quiz-meta'), 'Quick quiz · 6 questions');
+    await sp.click('.play-lang label:has(> input[value=en])'); // (the test browser is English already)
+    await sp.click('.play-go');
+
+    // Question 1, an anagram with letters that repeat (CARDAMOM: two A, two M). Nothing is given away at "get ready".
+    await screen(sp, 'ready');
+    assert.equal(await sp.locator('.spell, .choices').count(), 0);
+    await screen(sp, 'answer');
+    assert.equal(await sp.locator('.choices').count(), 0);
+    assert.equal(await sp.textContent('.phone-question'), 'A spice for buns. Unscramble it!');
+    assert.deepEqual(await places(sp), Array.from({ length: 8 }, () => ({ hole: true, text: '' })));
+    assert.deepEqual(sorted((await tiles(sp)).map((tl) => tl.text)), sorted(lettersOf('Cardamom')));
+    assert.notEqual((await tiles(sp)).map((tl) => tl.text).join(''), 'CARDAMOM', 'the letters are mixed up');
+    assert.ok((await tiles(sp)).every((tl) => !tl.used && tl.off === 'false'));
+    assert.equal(await sp.isDisabled('#submit-answers'), true);
+    assert.equal(await sp.isDisabled('#clear-picks'), true);
+    assert.equal(await sp.isDisabled('#spell-back'), true);
+    assert.equal(await sp.getAttribute('.spell-slots', 'aria-live'), 'polite');
+    assert.match(await stageText(sp), /Tap the letters to spell the word ⌫ Clear Submit$/);
+    await tapTargets(sp, 'anagram');
+    await shot(sp, 'play-spell-anagram');
+    // One M: only one of the two M tiles fades (dimmed, a dashed edge and aria-disabled), and it stays in its place.
+    const order = (await tiles(sp)).map((tl) => tl.text);
+    await tapLetter(sp, 'M');
+    let now = await tiles(sp);
+    assert.deepEqual(now.map((tl) => tl.text), order);
+    assert.equal(now.filter((tl) => tl.text === 'M' && tl.used && tl.off === 'true').length, 1);
+    assert.equal(now.filter((tl) => tl.used).length, 1);
+    assert.deepEqual((await places(sp)).map((pl) => pl.text), ['M', '', '', '', '', '', '', '']);
+    // A tap on the faded tile does nothing; the second M goes next.
+    await sp.locator('.spell-letters .letter-tile.used').tap({ force: true }); // (Playwright itself won't tap an aria-disabled button)
+    assert.equal((await tiles(sp)).filter((tl) => tl.used).length, 1);
+    await tapLetter(sp, 'M');
+    await tapLetter(sp, 'A');
+    assert.equal((await tiles(sp)).filter((tl) => tl.text === 'M' && tl.used).length, 2);
+    assert.equal((await tiles(sp)).filter((tl) => tl.text === 'A' && tl.used).length, 1);
+    const fade = await sp.$eval('.letter-tile.used', (el) => ({ style: getComputedStyle(el).borderTopStyle, time: getComputedStyle(el).transitionDuration }));
+    assert.equal(fade.style, 'dashed');
+    assert.match(fade.time, /0\.28s/, 'the used tile fades');
+    await sp.waitForTimeout(120); // in the middle of the fade of the last one
+    await shot(sp, 'play-spell-anagram-fading');
+    await sp.waitForTimeout(350);
+    assert.ok(Number(await sp.$eval('.letter-tile.used', (el) => getComputedStyle(el).opacity)) < 0.5);
+    await shot(sp, 'play-spell-anagram-typing');
+    // Backspace brings the last letter back, Clear all of them.
+    await sp.tap('#spell-back');
+    assert.deepEqual((await places(sp)).map((pl) => pl.text).join(''), 'MM');
+    assert.equal((await tiles(sp)).filter((tl) => tl.text === 'A' && tl.used).length, 0);
+    await sp.tap('#clear-picks');
+    assert.equal((await tiles(sp)).filter((tl) => tl.used).length, 0);
+    assert.equal(await sp.isDisabled('#spell-back'), true);
+    // The whole word: Submit wakes up only with the last letter.
+    for (const letter of 'CARDAMO') await tapLetter(sp, letter);
+    assert.equal(await sp.isDisabled('#submit-answers'), true);
+    await tapLetter(sp, 'M');
+    assert.equal(await sp.isDisabled('#submit-answers'), false);
+    assert.ok((await tiles(sp)).every((tl) => tl.used));
+    await sp.tap('#submit-answers');
+    await screen(sp, 'result');
+    await sp.waitForTimeout(700);
+    assert.equal(await sp.getAttribute('body', 'data-play'), 'result'); // the same tap did not press Next
+    const got = await points(sp);
+    assert.ok(got >= 500 && got <= 1000);
+    assert.equal((await stageText(sp)).replace(/ /g, ' '), `✓ Right! +${got} points You wrote: CARDAMOM 1 of 1 right · ${got} points Next question`);
+    await shot(sp, 'play-spell-result-right');
+    await sp.tap('.play-next');
+
+    // Question 2 on a real keyboard, in small letters, with æ, ø and å. A letter that is not there shakes the row.
+    await screen(sp, 'answer', 9000);
+    assert.deepEqual(sorted((await tiles(sp)).map((tl) => tl.text)), sorted(lettersOf('Blåbærsyltetøy')));
+    await pressKey(sp, 'x');
+    assert.equal(await sp.locator('.spell-letters.nope').count(), 1);
+    assert.equal((await tiles(sp)).filter((tl) => tl.used).length, 0);
+    for (const key of 'blåbær') await pressKey(sp, key);
+    assert.equal((await places(sp)).map((pl) => pl.text).join(''), 'BLÅBÆR');
+    assert.equal((await tiles(sp)).filter((tl) => tl.text === 'B' && tl.used).length, 2);
+    await pressKey(sp, 'å'); // the only Å is used
+    assert.equal((await places(sp)).map((pl) => pl.text).join(''), 'BLÅBÆR');
+    await pressKey(sp, 'Enter'); // not whole yet: nothing is sent
+    assert.equal(await sp.getAttribute('body', 'data-play'), 'answer');
+    await pressKey(sp, 's');
+    await pressKey(sp, 'Backspace');
+    await pressKey(sp, 'Backspace');
+    assert.equal((await places(sp)).map((pl) => pl.text).join(''), 'BLÅBÆ');
+    for (const key of 'rsyltetøy') await pressKey(sp, key);
+    await sp.waitForTimeout(350);
+    await shot(sp, 'play-spell-keyboard');
+    await pressKey(sp, 'Enter'); // Submit
+    await screen(sp, 'result');
+    assert.match(await stageText(sp), /^✓ Right! .* You wrote: BLÅBÆRSYLTETØY 2 of 2 right/);
+    await pressKey(sp, 'Enter'); // Next
+
+    // Question 3, missing letters: about half of NEW YORK is there, the rest are tiles. The wrong way round is wrong.
+    await screen(sp, 'answer', 9000);
+    const gaps = await places(sp);
+    const nyc = lettersOf('New York');
+    assert.equal(gaps.length, 7);
+    assert.equal(await sp.locator('.spell-slots .slot-sep').count(), 1);
+    assert.equal(gaps.filter((pl) => pl.hole).length, 4);
+    assert.ok(gaps.every((pl, k) => (pl.hole ? pl.text === '' : pl.text === nyc[k])), 'the letters given are in their places');
+    const hidden = nyc.filter((_, k) => gaps[k].hole);
+    assert.deepEqual(sorted((await tiles(sp)).map((tl) => tl.text)), sorted(hidden));
+    assert.match(await stageText(sp), /Tap the letters to fill the gaps/);
+    await sp.waitForTimeout(300);
+    await shot(sp, 'play-spell-gaps');
+    for (const letter of hidden.toReversed()) await tapLetter(sp, letter);
+    const wrote = (await places(sp)).map((pl) => pl.text).join('');
+    await sp.waitForTimeout(350);
+    await shot(sp, 'play-spell-gaps-filled');
+    await sp.tap('#submit-answers');
+    await screen(sp, 'result');
+    assert.equal(await sp.locator('.verdict-badge.wrong').count(), 1);
+    assert.equal(await sp.textContent('.own-text b'), `${wrote.slice(0, 3)} ${wrote.slice(3)}`);
+    assert.equal(await sp.textContent('.right-was'), 'The right answer:New York');
+    assert.match(await stageText(sp), /^✗ Wrong You wrote: .* The right answer: New York 2 of 3 right/);
+    await sp.waitForTimeout(500);
+    await shot(sp, 'play-spell-result-wrong');
+    await sp.tap('.play-next');
+
+    // Question 4, type the answer: one field that the phone's keyboard must leave alone; nothing says how long the word is.
+    await screen(sp, 'answer', 9000);
+    assert.equal(await sp.locator('.spell, .choices').count(), 0);
+    const field = await sp.$eval('#spell-input', (el) => ({ auto: [el.getAttribute('autocorrect'), el.getAttribute('autocapitalize'), el.getAttribute('spellcheck'), el.getAttribute('autocomplete')], size: parseFloat(getComputedStyle(el).fontSize), focused: document.activeElement === el, max: el.maxLength }));
+    assert.deepEqual(field, { auto: ['off', 'off', 'false', 'off'], size: field.size, focused: true, max: 60 });
+    assert.ok(field.size >= 16);
+    assert.equal(await sp.locator('.spell-on-tv').count(), 0);
+    assert.equal(await sp.isDisabled('#submit-answers'), true);
+    await sp.keyboard.type('   ');
+    assert.equal(await sp.isDisabled('#submit-answers'), true);
+    await sp.fill('#spell-input', '');
+    await sp.keyboard.type('oslo');
+    assert.equal(await sp.isDisabled('#submit-answers'), false);
+    await tapTargets(sp, 'type the answer');
+    await shot(sp, 'play-spell-type');
+    await sp.keyboard.press('Enter');
+    await screen(sp, 'result');
+    assert.match(await stageText(sp), /^✓ Right! .* You wrote: oslo 3 of 4 right/);
+    await sp.waitForTimeout(600);
+    assert.equal(await sp.getAttribute('body', 'data-play'), 'result'); // that Enter did not press Next as well
+    await sp.keyboard.press('Enter');
+
+    // Question 5: twenty letters fit a phone, also a narrow one, with every tile 48px.
+    await screen(sp, 'answer', 9000);
+    assert.equal((await tiles(sp)).length, 20);
+    for (const width of [320, 390]) {
+      await sp.setViewportSize({ width, height: width === 320 ? 640 : 844 });
+      await sp.waitForTimeout(200);
+      await tapTargets(sp, `twenty letters at ${width}px`);
+      const rows = await sp.$$eval('.spell-slots .slot', (els) => new Set(els.map((el) => Math.round(el.getBoundingClientRect().top))).size);
+      assert.equal(rows, 2, 'twenty places are two rows of ten');
+      await shot(sp, `play-spell-20-letters-${width}`);
+      const widths = await sp.$$eval('.spell-slots .slot', (els) => els.map((el) => Math.round(el.getBoundingClientRect().width)));
+      assert.ok(Math.min(...widths) >= 19, `places at ${width}px: ${widths}`);
+      await shot(sp, `play-spell-20-letters-${width}`);
+    }
+    await spellOut(sp, 'Menneskerettighet');
+    await sp.waitForTimeout(350);
+    await shot(sp, 'play-spell-20-letters-typing');
+    await sp.setViewportSize({ width: 320, height: 640 });
+    await spellOut(sp, 'Menneskerettighetene');
+    await sp.waitForTimeout(350);
+    await shot(sp, 'play-spell-20-letters-320-full');
+    await sp.setViewportSize({ width: 390, height: 844 });
+    await sp.locator('.letter-tile').first().focus(); // as after a mouse click on a tile: Enter is still Submit
+    await sp.keyboard.press('Enter');
+    await screen(sp, 'result');
+    assert.match(await stageText(sp), /^✓ Right! .* You wrote: MENNESKERETTIGHETENE 4 of 5 right/);
+    await sp.waitForTimeout(500);
+    await shot(sp, 'play-spell-20-letters-result');
+    await sp.tap('.play-next');
+
+    // Question 6: something is typed but never sent. Too slow, and the word is shown.
+    await screen(sp, 'answer', 9000);
+    await sp.keyboard.type('Stock');
+    await screen(sp, 'result', 9000);
+    assert.equal(await sp.locator('.own-text').count(), 0);
+    assert.match(await stageText(sp), /^✗ Too slow! The right answer: Stockholm 4 of 6 right/);
+    await sp.waitForTimeout(500);
+    await shot(sp, 'play-spell-result-slow');
+    await sp.tap('.play-next');
+    await screen(sp, 'over');
+    assert.equal(await sp.textContent('.play-you-got'), 'You got 4 of 6');
+    await sp.context().close();
+
+    // In Norwegian: the translated word's own letters, and Norwegian words on the buttons.
+    const spNo = await open(`/play#${(await encodeShare(spelling)).fragment}`, { width: 390, height: 844 }, 'play-spell-nb', { locale: 'nb-NO' });
+    await screen(spNo, 'start');
+    await spNo.click('.play-go');
+    await screen(spNo, 'answer', 9000);
+    assert.equal(await spNo.textContent('.phone-question'), 'Et krydder til boller. Finn ordet!');
+    assert.deepEqual(sorted((await tiles(spNo)).map((tl) => tl.text)), sorted(lettersOf('Kardemomme')));
+    assert.match(await stageText(spNo), /Trykk på bokstavene for å stave ordet ⌫ Tøm Send inn$/);
+    assert.equal(await spNo.getAttribute('#spell-back', 'aria-label'), 'Fjern den siste bokstaven');
+    for (const letter of 'KARDEMOMEM') await tapLetter(spNo, letter);
+    await spNo.waitForTimeout(350);
+    await shot(spNo, 'play-spell-no');
+    await spNo.tap('#submit-answers');
+    await screen(spNo, 'result');
+    assert.match(await stageText(spNo), /^✗ Feil Du skrev: KARDEMOMEM Riktig svar: Kardemomme 0 av 1 riktige/);
+    await spNo.waitForTimeout(500);
+    await shot(spNo, 'play-spell-no-result');
+    await spNo.context().close();
+
+    // With reduced motion a used tile dims at once, without the fade.
+    const calm = await open(`/play#${(await encodeShare(spelling)).fragment}`, { width: 390, height: 844 }, 'play-spell-calm', { reducedMotion: 'reduce' });
+    await screen(calm, 'start');
+    await calm.click('.play-go');
+    await screen(calm, 'answer', 9000);
+    await tapLetter(calm, 'C');
+    const dim = await calm.$eval('.letter-tile.used', (el) => ({ time: getComputedStyle(el).transitionDuration, off: el.getAttribute('aria-disabled') }));
+    assert.match(dim.time, /^0\.001s/);
+    assert.equal(dim.off, 'true');
+    await calm.context().close();
+  }
 
   // ----- A laptop screen -----
   const wide = await open(`/play#${made.fragment}`, { width: 1366, height: 768 }, 'play-wide');
