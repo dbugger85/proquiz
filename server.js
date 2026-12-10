@@ -49,6 +49,7 @@ const PAGES = {
   '/host': 'public/host.html',
   '/display': 'public/display.html',
   '/editor': 'public/editor.html',
+  '/play': 'public/play.html', // a Quick quiz played alone, from a quiz link (docs/dev/web.md "Play alone")
 };
 
 // Question pictures and sound clips: the user's own (in the data folder) first, then the ones that come with

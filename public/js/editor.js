@@ -3,7 +3,7 @@ import { validateSet, usedFiles, cleanCredits, modeOf, MAX_DESCRIPTION, MIN_AUDI
 import { buildRequest, parseReply, splitTopics, AiQuizError, DIFFICULTIES, FILL_DIFFICULTIES, MIN_SIZE, QUICK_SECTIONS, QUICK_PER_SECTION, gapsOf, guessLanguage, buildFillRequest, parseFill, suggestedTarget, buildTranslateRequest, parseTranslation } from '/lib/aiquiz.js';
 import { SHAPES, OPTION_COLORS } from '/lib/quick.js';
 import { LANGUAGES, languageName, flagUrl, mainLang, languagesOf, translationSlots, slotTranslation, setSlotTranslation, missingTranslations, removeLanguage } from '/lib/languages.js';
-import { t, pts, setLang, getLang, translatePage, licenseName, lengthText, mss } from './i18n.js';
+import { t, countText, pts, setLang, getLang, translatePage, licenseName, lengthText, mss } from './i18n.js';
 import { $, h, fill, setGlass, savedGlass, shapeSvg, optionStyle, setBrand, ask, tell } from './ui.js';
 import { KINDS } from '/lib/crazy.js';
 import { ICONS } from './specials.js';
@@ -11,6 +11,7 @@ import { api } from './quizapi.js';
 import { shownQuizzes } from '/lib/store-core.js';
 import { copyText, canShare, share, shareRow } from './share.js';
 import { encodeShare, decodeShare, shareUrl, ShareError, WEBSITE } from '/lib/sharelink.js';
+import { canPlayAlone } from '/lib/alone.js';
 import { HOSTED } from './env.js';
 import { refreshBackup } from './backup.js';
 
@@ -176,7 +177,7 @@ function renderList() {
           h(
             'span',
             { class: `ed-item-sub${q.problems ? ' bad' : ''}` },
-            [q.kind === 'quick' ? t('quickTag') : null, q.builtIn ? t('edBuiltIn') : q.problems ? t('edNotReady') : t('edQuestions', { n: q.questions })].filter(Boolean).join(' · '),
+            [q.kind === 'quick' ? t('quickTag') : null, q.builtIn ? t('edBuiltIn') : q.problems ? t('edNotReady') : countText('edQuestions', q.questions)].filter(Boolean).join(' · '),
           ),
         ),
       ),
@@ -481,6 +482,10 @@ async function shareQuiz() {
           shareRow({ text: t('shareMessage', { title }), url: shareUrl(HOSTED ? location.origin : WEBSITE, link.fragment), title }),
           HOSTED ? null : h('p', { class: 'muted share-small' }, t('shareOpensOn', { site: WEBSITE.replace(/^https?:\/\//, '') })),
           h('p', { class: 'muted share-small' }, t('shareAnyone')),
+          // A Quick quiz can be played alone from its link (the /play page): try it here, in a new tab.
+          ...(canPlayAlone(set, link.left)
+            ? [h('p', { class: 'muted share-play-hint' }, t('aloneTryHint')), h('div', { class: 'share-row share-play-row' }, h('a', { class: 'btn share-play', href: `/play#${link.fragment}`, target: '_blank', rel: 'noopener' }, t('aloneTry')))]
+            : []),
         ]
       : [h('p', { class: 'share-note share-too-big' }, t('share-too-big'))]),
     h('h3', {}, t('shareFileHead')),

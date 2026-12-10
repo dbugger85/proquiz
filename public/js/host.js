@@ -5,7 +5,7 @@
 import { ranking, COLORS, KINDS, unveilProgress, MUSIC_MOODS, maxBet, SHAPES, OPTION_COLORS, MAX_PLAYERS, MAX_TEAMS, wantsText } from '/lib/game.js';
 import { languagesOf, languageName, flagUrl, textOf, optionsOf } from '/lib/languages.js';
 import { connect } from './net.js';
-import { t, pts, setLang, translatePage, fastestTitle, secondsText, licenseName, mss, lengthText } from './i18n.js';
+import { t, countText, pts, setLang, translatePage, fastestTitle, secondsText, licenseName, mss, lengthText } from './i18n.js';
 import { $, h, fill, qrSvg, shortUrl, urlNodes, countdown, runCountdowns, teamStyle, setGlass, shapeSvg, optionStyle, setBrand, brandLogo, ACCENTS, ask, askNumber, askColor, modalOpen } from './ui.js';
 import { unlockAudio, audioReady, playEvent, playSound, startTicks, setSoundVolume } from './sounds.js';
 import { syncClip, stopClip } from './clip.js';
@@ -1716,7 +1716,7 @@ function renderQuickHost() {
       { class: 'host-q host-over' },
       quickWhere(),
       h('h2', {}, sec.name),
-      h('p', { class: 'board-hint' }, handheld() ? t('quickNQuestions', { n: sec.questions.length }) : `${t('quickNQuestions', { n: sec.questions.length })}. ${t('quickHostSection')}`),
+      h('p', { class: 'board-hint' }, handheld() ? countText('quickNQuestions', sec.questions.length) : `${countText('quickNQuestions', sec.questions.length)}. ${t('quickHostSection')}`),
       view.standings.some((e) => e.score > 0) ? h('ol', { class: 'rank-list' }, view.standings.slice(0, 10).map(rankLine)) : null,
     );
   }

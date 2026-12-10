@@ -109,6 +109,12 @@ test('pages: the front page, the host and TV pages, and a room’s phone and TV 
   const quizHtml = await quizPage.text();
   assert.match(quizHtml, /js\/quiz\.js/);
   assert.match(quizHtml, /<meta property="og:title" content="A quiz for ProQuiz">/);
+  // The play-alone page (/play#<the quiz>): static too, stamped as the website version.
+  const playHtml = await (await get('/play')).text();
+  assert.match(playHtml, /js\/play\.js/);
+  assert.match(playHtml, /<meta name="proquiz" content="hosted">/);
+  assert.match(playHtml, /<meta property="og:title" content="A quiz challenge on ProQuiz">/);
+  assert.equal((await get('/lib/alone.js')).status, 200);
   const join = await get('/r/ABCDEF');
   assert.equal(join.status, 200);
   assert.match(await join.text(), /js\/phone\.js/);
@@ -134,7 +140,7 @@ test('addresses: a lower-case code is tidied, a wrong one goes back to the front
 });
 
 test('headers: every page says what it may load, static or served by the Worker', async () => {
-  for (const path of ['/', '/host', '/display', '/quiz', '/js/quiz.js', '/lib/sharelink.js', '/r/ABCDEF', '/r/ABCDEF/display', '/style.css', '/js/host.js', '/sets/sample.json']) {
+  for (const path of ['/', '/host', '/display', '/quiz', '/play', '/js/quiz.js', '/js/play.js', '/lib/sharelink.js', '/r/ABCDEF', '/r/ABCDEF/display', '/style.css', '/js/host.js', '/sets/sample.json']) {
     const r = await get(path);
     assert.equal(r.headers.get('content-security-policy'), CSP, path);
     assert.equal(r.headers.get('x-content-type-options'), 'nosniff', path);

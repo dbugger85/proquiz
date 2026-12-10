@@ -115,3 +115,25 @@ Planned as `docs/dev/share-plan.md` (the decision record; the owner said yes to 
 - **Hosting from a phone:** the game screens work at phone width (one column, a scores strip, the controls at the bottom, 48px buttons), a phone with no TV starts in the host view with the answers, the host page keeps the screen on, the lobby says honestly whether the quiz needs a TV, and on the website a connection that died while the host was in another app is replaced on return (the watchdog in net.js, website only). A real "cast" button was looked at and left out (Chromecast needs a registered app from Google; Safari and Firefox lack the Presentation API).
 - Also fixed: the front page's bad-code message kept its first language after a language switch.
 - Deviations from the plan are listed in share-plan.md ("Notes from the build"). The owner's real-phone checks are in PLAN.md.
+
+## The ProQuiz skill for Claude (planned with Fable, approved 2026-12-10) — built 2026-12-10
+
+The owner wanted to say "make me a quiz about the 80s" to Claude and get a link back (claude-plan.md; the MCP server idea was dropped for now).
+
+- **A skill named `proquiz`** in `skill/proquiz/`: Claude writes the quiz as JSON, `scripts/quiz_link.py` (Python, nothing to install) checks it and packs it into a quiz link, and the link opens the website's "You got a quiz" page. Board quizzes (with round 2 and a final) and Quick quizzes, any of ProQuiz's languages, translations when asked. No pictures or sound. Nothing changed in the game, the pages or the website.
+- **`npm run skill`** writes the generated `format.md` and `limits.json` from the game's own rules (`lib/quizguide.js`), makes `dist/proquiz-skill.zip` for claude.ai and installs the skill into `~/.claude/skills/proquiz/` for Claude Code.
+- **Kept in step by tests:** `test/skill.test.js` compares the Python with `validateSet()` on about 2,000 broken copies of the samples, opens its links with `decodeShare()`, and fails when a generated file is stale.
+- The owner's answers: the name `proquiz`; `npm run skill` may install by itself; no README line yet; the file fallback is enough if a long link breaks (no stored short links); defaults a 5 × 5 board with a final, medium, in the user's language.
+- Deviations from the plan are listed in claude-plan.md ("Notes from the build"). Still to do by hand with the owner: upload the zip to claude.ai and try real quizzes there and in the phone app.
+
+## Play alone and challenge a friend (planned with Fable, approved 2026-12-10) — built 2026-12-10
+
+The owner wanted a Quick quiz that can be played alone from a quiz link, and the score sent to a friend ("I got 12 of 15. Can you beat me?"). Planned as `docs/dev/solo-plan.md` (the decision record; the owner approved all seven recommended answers: right answers first with points as the tie-break, questions that lost a picture or clip left out with a note, an optional name at the end, one score per link, sound effects without music, no front-page button yet, Try it yourself on the laptop). Built in five steps on 2026-12-10; not committed, released or deployed yet.
+
+- **The rules** (`lib/alone.js`): the ordinary Quick reducer with one player, so the question kinds, the clock and the points are the same as in a real game. `lib/quick.js` was not changed.
+- **The page** (`/play`, `public/play.html`, `public/js/play.js`): a player's phone from a real game (the answer buttons moved into `public/js/quickparts.js`, shared with the phone page), its own clock, a few sound effects with an on/off button, the screen kept awake. On the website and on the laptop.
+- **The challenge:** the same quiz link with one more field, `challenge` (name, right answers, of, points); the link version stays 1 and an older ProQuiz reads it as an ordinary quiz link. The end screen has a name field and Share / WhatsApp / Copy link; the friend sees the score to beat on the start screen and while playing, and who won at the end, and can send their own score back.
+- **The ways in:** **Play it yourself** on the website's "You got a quiz" page, and **Try it yourself** in the editor's Share window (Quick quizzes only).
+- Also fixed on the way: "1 questions" now reads "1 question" everywhere.
+- **Release note for the owner:** the website must be deployed before or together with the laptop release, or challenge links made on a laptop open a missing page.
+- Deviations from the plan are listed in solo-plan.md ("Notes from the build"). The owner's real-phone checks are in PLAN.md.

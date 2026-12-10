@@ -874,6 +874,23 @@ try {
   await ed.evaluate(() => scrollTo(0, 0));
   await shot(ed, 'quick-editor-ai-made');
 
+  // ----- Share: a Quick quiz can be tried alone from its link ("Try it yourself", the /play page) -----
+  await ed.click('.ed-head .ed-share');
+  await ed.waitForSelector('#share-dialog[open] .share-row');
+  assert.equal(await ed.textContent('#share-form .share-play'), 'Try it yourself');
+  assert.match(await ed.getAttribute('#share-form .share-play', 'href'), /^\/play#d1\.[\w-]+$/);
+  assert.ok(await ed.$eval('#share-form .share-play', (el) => el.getBoundingClientRect().height >= 48));
+  await shot(ed, 'quick-editor-share');
+  const [tryIt] = await Promise.all([ed.context().waitForEvent('page'), ed.click('#share-form .share-play')]);
+  tryIt.on('pageerror', (e) => errors.push(`try it: ${e.message}`));
+  await tryIt.waitForSelector('body[data-play=start]', { state: 'attached' });
+  assert.equal(await tryIt.textContent('#play-card .quiz-title'), await ed.inputValue('.ed-name input'));
+  assert.equal(await tryIt.textContent('.play-go'), 'Start');
+  await tryIt.close();
+  await ed.bringToFront();
+  await ed.click('#share-form .ed-dialog-actions button');
+  await ed.waitForSelector('#share-dialog:not([open])', { state: 'attached' });
+
   // ----- Filling the empty spots of a Quick quiz with AI -----
   const holes = {
     v: 1,

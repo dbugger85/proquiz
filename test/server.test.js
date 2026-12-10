@@ -270,6 +270,17 @@ test('the host can go back to the main menu mid-game, let a new team join, and c
   for (const c of [host, red, blue, green]) c.close();
 });
 
+test('the play-alone page is served at /play, with what it loads', async () => {
+  const base = `http://127.0.0.1:${srv.info.port}`;
+  const page = await fetch(`${base}/play`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-type'), /^text\/html/);
+  const html = await page.text();
+  assert.match(html, /js\/play\.js/);
+  assert.match(html, /<meta property="og:title" content="A quiz challenge on ProQuiz">/);
+  for (const path of ['/js/play.js', '/js/quickparts.js', '/lib/alone.js', '/lib/sharelink.js']) assert.equal((await fetch(base + path)).status, 200, path);
+});
+
 test('question pictures are served, and only plain file names are allowed', async () => {
   const base = `http://127.0.0.1:${srv.info.port}`;
   const ok = await fetch(`${base}/files/sample-flag-japan.svg`);

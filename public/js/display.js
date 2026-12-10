@@ -1,7 +1,7 @@
 // The TV screen. Shows the game to the room; never gets an answer before the host reveals it.
 import { ranking, COLORS, unveilProgress, SHAPES, OPTION_COLORS } from '/lib/game.js';
 import { connect } from './net.js';
-import { t, pts, setLang, translatePage, fastestTitle, secondsText, licenseName } from './i18n.js';
+import { t, countText, pts, setLang, translatePage, fastestTitle, secondsText, licenseName } from './i18n.js';
 import { $, h, fill, qrSvg, shortUrl, urlNodes, countdown, runCountdowns, teamStyle, setGlass, shapeSvg, optionStyle, timerTotal, setBrand, brandLogo, longWord } from './ui.js';
 import { unlockAudio, audioReady, playEvent, playSound, startTicks, sounds, setSoundVolume } from './sounds.js';
 import { animateRanks, cancelRanks, countTo, shownCount, setTickSound, reducedMotion } from './rankanim.js';
@@ -699,7 +699,7 @@ function quickSection(fresh) {
     { class: `tv-final quick-section${fresh ? '' : ' still'}` },
     h('p', { class: 'final-kicker' }, t('quickSectionOf', { n: view.pos.s + 1, total: view.set.sections.length })),
     h('h1', { class: 'final-cat' }, sec.name),
-    h('p', { class: 'final-note' }, t('quickNQuestions', { n: sec.n })),
+    h('p', { class: 'final-note' }, countText('quickNQuestions', sec.n)),
     scored
       ? h(
           'div',

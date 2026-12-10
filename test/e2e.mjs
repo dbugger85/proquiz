@@ -1292,6 +1292,7 @@ try {
   assert.match(await ed.textContent('#share-form .share-note'), /may not make sense without it \(1\):/);
   assert.deepEqual(await ed.$$eval('#share-form .share-note li', (els) => els.map((el) => el.textContent)), ['Songs · 100']);
   assert.match(await ed.textContent('#share-form'), /The link opens on proquiz\.dbugger85\.workers\.dev/);
+  assert.equal(await ed.locator('#share-form .share-play').count(), 0); // "Try it yourself" is for a Quick quiz
   assert.match(await ed.textContent('#share-form'), /Anyone with the link can read the questions and the answers/);
   // This browser has no share sheet: no Share button and no Share the file, only WhatsApp, Copy link and Download.
   assert.equal(await ed.locator('#share-form .share-native').count(), 0);

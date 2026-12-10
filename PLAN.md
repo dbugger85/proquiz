@@ -44,6 +44,22 @@ This file holds the owner's decisions, the status and the open items. What was b
 
 **Released as v2.5.0 on 2026-12-10 (website deployed the same day):** easy to start, easy to share, hosting from a phone. One sample per quiz type, a quiz shared as a link or a file (Share and Import in the editor, the website's "You got a quiz" page), **Make a quiz** on the front page, **My quizzes** and a welcome in the lobby and the editor, Share / WhatsApp / Copy for the join link and the TV link, and the host screen working on a phone during the game. Decisions and build notes: `docs/dev/share-plan.md`; the build log: `docs/dev/history.md`. When it is released, the website needs `npm run web:deploy` too (never during a game): links made on the laptop only open once the website has the `/quiz` page.
 
+**Released with v2.6.0 on 2026-12-10 (committed; the zip is not a release file, make it with `npm run skill`):** the **ProQuiz skill for Claude** (`skill/proquiz/`, `npm run skill`, docs/dev/claude-plan.md). Ask Claude for a quiz and get a link that opens it. Installed in Claude Code on this laptop; `dist/proquiz-skill.zip` is for claude.ai. **Waiting for the owner:** upload the zip at claude.ai (Customize > Skills > Add) with Code execution on, then try a board quiz, a Quick quiz, one large quiz (6 × 6 with round 2) and one with a translation, in the browser and in the phone app; tap every link and note any that fails with its length.
+
+**Released as v2.6.0 on 2026-12-10, website deployed the same day:** **play alone and challenge a friend** (`docs/dev/solo-plan.md`, how it works in `docs/dev/web.md` "Play alone"). A Quick quiz from a quiz link can be played by yourself on the new `/play` page (**Play it yourself** on the "You got a quiz" page, **Try it yourself** in the editor's Share window), and the score sent on as a challenge link that tells the friend who won. **When it is released, deploy the website before or together with the laptop release** (`npm run web:deploy`, never during a game): challenge links made on a laptop open the website's `/play`, which is a missing page until then.
+
+**Waiting for the owner after play alone is deployed (real phones, cannot be tested here):**
+- [ ] Play a Quick quiz alone on an **iPhone**: open a quiz link, tap **Play it yourself**, play to the end.
+- [ ] The same on an **Android** phone.
+- [ ] Do the **sounds** play (the answers opening, right and wrong, the ticks in the last three seconds, the fanfare), and does the sound button turn them off?
+- [ ] Does the **screen stay awake** through a whole quiz without touching it between questions?
+- [ ] Type your name at the end: does the keyboard cover the buttons, and do they come back when it closes?
+- [ ] Send the challenge with **Share** and with **WhatsApp**: does the whole link arrive, and does the chat show "A quiz challenge on ProQuiz"?
+- [ ] Open the challenge on the **other phone**: is the name and the score to beat there, and does the end say who won?
+- [ ] Send the score back the other way.
+- [ ] A long quiz (40 questions or more) as a challenge through WhatsApp: does the link arrive whole?
+- [ ] Read the new Norwegian texts (the start, the result, the challenge) as a native speaker.
+
 **Waiting for the owner after 2.5.0 (real phones, cannot be tested here):**
 1. A long quiz link through WhatsApp (phone to phone, and from WhatsApp on a computer): does it arrive whole and open? If WhatsApp cuts it, the WhatsApp button will be hidden for long links.
 2. Share the quiz file from an iPhone and from an Android phone: does WhatsApp appear, does the file arrive and import? (Android probably only downloads it; then attach it in WhatsApp yourself.)

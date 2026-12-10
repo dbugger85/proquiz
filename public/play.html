@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0b24">
+  <title>A quiz challenge on ProQuiz</title>
+  <!-- What a chat shows for a play link. It never sees the quiz itself: that is after the # in the address. -->
+  <meta property="og:title" content="A quiz challenge on ProQuiz">
+  <meta property="og:description" content="Play this quiz by yourself, right here in the browser. How many can you get right?">
+  <meta property="og:type" content="website">
+  <meta name="description" content="Play this quiz by yourself, right here in the browser. How many can you get right?">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<!-- A Quick quiz played alone (docs/dev/web.md "Play alone"): /play#<the quiz, packed>. The quiz is read from the
+     address in this browser (play.js, lib/sharelink.js) and the game runs here too (lib/alone.js): no room, no host. -->
+<body class="home play">
+  <main class="home-main play-main">
+    <header class="home-head">
+      <a id="wordmark" class="wordmark" href="/">ProQuiz</a>
+      <div class="home-langs play-tools">
+        <button id="sound-btn" class="btn btn-small btn-quiet play-sound" type="button" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="speaker" d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z"/>
+            <path class="waves" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>
+            <path class="cross" d="m15.5 9.5 5 5m0-5-5 5"/>
+          </svg>
+        </button>
+        <div class="home-langs" role="group" data-t-aria-label="language">
+          <button id="lang-en" class="btn btn-small btn-quiet" type="button" lang="en">English</button>
+          <button id="lang-no" class="btn btn-small btn-quiet" type="button" lang="nb">Norsk</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- The start screen, and the message for a link that cannot be played -->
+    <section id="play-card" class="home-card quiz-card play-card" aria-live="polite"></section>
+
+    <!-- The game: a player's phone from a real Quick quiz (the same classes as the phone page) -->
+    <section id="play-game" class="phone-team play-team" hidden>
+      <header>
+        <div class="me play-me">
+          <span id="play-title" class="play-title" dir="auto"></span>
+          <span id="play-where" class="play-where"></span>
+        </div>
+        <div id="play-points" class="score"></div>
+      </header>
+      <div id="stage" class="stage" aria-live="polite"></div>
+    </section>
+  </main>
+  <script type="module" src="/js/play.js"></script>
+</body>
+</html>

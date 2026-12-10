@@ -7919,7 +7919,8 @@ button.accent:focus-visible span {
 .quiz-card .home-actions .btn {
   text-align: center;
 }
-.quiz-card .home-actions .btn:only-child {
+.quiz-card .home-actions .btn:only-child,
+.quiz-card .home-actions .quiz-play-wide {
   grid-column: 1 / -1;
 }
 .quiz-card .quiz-laptop {
@@ -8320,5 +8321,247 @@ button.accent:focus-visible span {
     bottom: auto;
     width: max-content;
     max-width: calc(100vw - 2rem);
+  }
+}
+
+/* ---------- Playing a Quick quiz alone (play.html, play.js): the /quiz page's shell, then a player's phone ---------- */
+
+.play-main {
+  flex: 1;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+}
+.play-tools {
+  align-items: center;
+}
+.play-sound {
+  width: 48px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+.play-sound svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.play-sound .speaker {
+  fill: currentColor;
+}
+.play-sound .cross,
+.play-sound[aria-pressed='false'] .waves {
+  display: none;
+}
+.play-sound[aria-pressed='false'] {
+  color: var(--muted);
+}
+.play-sound[aria-pressed='false'] .cross {
+  display: inline;
+}
+.play-card:empty {
+  display: none;
+}
+.play-card .play-lang {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.play-card .play-lang legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+  color: var(--muted);
+}
+.play-card [tabindex='-1']:focus,
+.play-team [tabindex='-1']:focus {
+  outline: none;
+}
+/* The game: the phone from a real game, as a panel that fills the rest of the screen. */
+.play-team {
+  border-radius: 28px;
+  padding: 1rem 1rem 1.25rem;
+  gap: 1rem;
+  box-shadow: 0 30px 80px rgb(var(--deep-0-rgb) / 0.5);
+}
+.play-team .play-me {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  text-align: left;
+}
+.play-team .play-me > * {
+  max-width: 100%;
+}
+.play-title {
+  font-size: 1.15rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.play-where {
+  font-family: var(--text);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0;
+  opacity: 0.85;
+  min-height: 1.1em;
+}
+.play-team .play-score {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  padding: 0.5rem 1.1rem;
+  border-radius: var(--pill);
+  background: rgb(0 0 0 / 0.2);
+}
+.play-team .play-next {
+  align-self: stretch;
+  margin-top: 0.4rem;
+}
+.play-team .play-add {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+}
+.play-team .verdict-badge {
+  width: 7rem;
+}
+.play-team .verdict-badge .mark {
+  font-size: 3.8rem;
+}
+/* The challenge (solo-plan.md Step 4): the sender's score on the start card, both scores at the end, the name
+   field and the share row on the coloured panel. */
+.play-card .play-dare {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 1.35rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.play-team .play-to-beat {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.play-team .play-outcome {
+  overflow-wrap: anywhere;
+}
+.play-versus {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+.play-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.7rem 0.5rem;
+  border-radius: var(--r-m);
+  background: rgb(0 0 0 / 0.2);
+}
+.play-side-name {
+  max-width: 100%;
+  font-weight: 700;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.play-side-right {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 1.6rem;
+}
+.play-side-points {
+  font-size: 0.9rem;
+  opacity: 0.85;
+}
+.play-team .play-dare-head {
+  margin: 0.5rem 0 0;
+  font-family: var(--display);
+  font-size: 1.2rem;
+}
+.play-name {
+  align-self: stretch;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.play-name[hidden] {
+  display: none;
+}
+.play-name input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: var(--r-m);
+  background: rgb(0 0 0 / 0.25);
+  color: inherit;
+  font: inherit;
+  font-size: 1.05rem; /* 16px or more, so an iPhone doesn't zoom in on the field */
+  text-align: center;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.play-name input:focus-visible {
+  outline: 3px solid var(--team-ink);
+  outline-offset: 2px;
+}
+.play-share {
+  align-self: stretch;
+  display: grid;
+  gap: 0.5rem;
+  min-height: 48px;
+  transition: opacity 120ms;
+}
+.play-share[data-state='busy'] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.play-share p {
+  margin: 0;
+  max-width: none;
+  justify-self: center;
+  text-align: center;
+  text-wrap: balance;
+}
+.play-share .play-opens-on {
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+.play-share .share-row .btn {
+  flex: 1 1 auto;
+  border: 0;
+  background: rgb(0 0 0 / 0.25);
+  color: inherit;
+  box-shadow: none;
+}
+.play-share .share-row .btn:hover {
+  filter: brightness(0.92);
+}
+.play-share .share-row .share-native {
+  background: var(--team-ink);
+  color: var(--team);
+}
+@media (prefers-reduced-motion: reduce) {
+  .play-team,
+  .play-team .stage,
+  .play-team .choice,
+  .play-team .verdict-badge,
+  .play-team .ready-dots span {
+    animation: none;
   }
 }

@@ -4,16 +4,18 @@
 // text: it is only ever put on the page as text (h() and textContent), never as HTML.
 import { decodeShare, ShareError } from '/lib/sharelink.js';
 import { validateSet, modeOf } from '/lib/validate.js';
+import { canPlayAlone } from '/lib/alone.js';
 import { summary } from '/lib/store-core.js';
 import { createBrowserStore } from './store-browser.js';
-import { t, setLang, guessLang, translatePage } from './i18n.js';
+import { t, countText, setLang, guessLang, translatePage } from './i18n.js';
 import { $, h, fill } from './ui.js';
 
 const LANG_KEY = 'proquiz.lang'; // shared with the front page, the host page and the editor
 const LAST_SET = 'proquiz.lastSet'; // the quiz the host page chooses when it opens (host.js)
 const SHOWN_NAMES = 6;
 
-// What the page shows: 'loading', 'quiz' ({ pkg, left }), 'adding', 'added' ({ id }) or 'bad' ({ code }).
+// What the page shows: 'loading', 'quiz' ({ pkg, left, fragment }), 'adding', 'added' ({ id }) or 'bad' ({ code }).
+// `fragment` is the link as it was opened (the address loses it once the quiz is added).
 let state = { step: 'loading' };
 
 function useLang(code) {
@@ -39,7 +41,7 @@ function preview({ pkg, left }, problems) {
   const shown = names.slice(0, SHOWN_NAMES).join(' · ') + (names.length > SHOWN_NAMES ? ' …' : '');
   return [
     h('h2', { class: 'quiz-title' }, String(set.title ?? '').trim() || t('edNewQuizTitle')),
-    h('p', { class: 'quiz-meta' }, `${t(about.kind === 'quick' ? 'quickTag' : 'quizKindBoard')} · ${t('edQuestions', { n: about.questions })}`),
+    h('p', { class: 'quiz-meta' }, `${t(about.kind === 'quick' ? 'quickTag' : 'quizKindBoard')} · ${countText('edQuestions', about.questions)}`),
     about.description ? h('p', { class: 'quiz-desc' }, about.description) : null,
     shown ? h('p', { class: 'quiz-names' }, shown) : null,
     left.length || problems
@@ -47,6 +49,10 @@ function preview({ pkg, left }, problems) {
       : null,
   ];
 }
+
+// "Play it yourself": a Quick quiz can be played alone, right from the link (the /play page, play.js). The same
+// link goes along, so a challenge in it (a friend's score) is still there.
+const playLink = (cls = '') => (canPlayAlone(state.pkg.set, state.left) ? h('a', { class: `btn quiz-play${cls}`, href: `/play#${state.fragment}` }, t('aloneKicker')) : null);
 
 function render() {
   const card = $('#quiz-card');
@@ -68,7 +74,7 @@ function render() {
       card,
       h('h1', { class: 'quiz-added' }, `✓ ${t('quizAdded')}`),
       ...preview(state, problems),
-      h('div', { class: 'home-actions' }, host, h('a', { class: `btn quiz-edit${problems ? ' btn-primary' : ''}`, href: `/editor#${id}` }, t('quizEdit'))),
+      h('div', { class: 'home-actions' }, host, h('a', { class: `btn quiz-edit${problems ? ' btn-primary' : ''}`, href: `/editor#${id}` }, t('quizEdit')), playLink(' quiz-play-wide')),
     );
   }
   const add = h('button', { class: 'btn btn-primary quiz-add', type: 'button', disabled: state.step === 'adding', onclick: addQuiz }, t('quizAdd'));
@@ -77,7 +83,7 @@ function render() {
     h('h1', {}, t('quizGotTitle')),
     ...preview(state, problems),
     state.failed ? h('p', { class: 'error', role: 'alert' }, t('quizAddFailed')) : null,
-    h('div', { class: 'home-actions' }, add),
+    h('div', { class: 'home-actions' }, add, playLink()),
     h('p', { class: 'quiz-laptop' }, t('quizLaptop')),
   );
 }
@@ -117,7 +123,8 @@ useLang(saved === 'no' || saved === 'en' ? saved : guessLang());
 $('#lang-en').addEventListener('click', () => useLang('en'));
 $('#lang-no').addEventListener('click', () => useLang('no'));
 
-decodeShare(location.hash)
-  .then((got) => (state = { step: 'quiz', ...got }))
+const fragment = location.hash.replace(/^#/, '').trim();
+decodeShare(fragment)
+  .then((got) => (state = { step: 'quiz', ...got, fragment }))
   .catch((err) => (state = { step: 'bad', code: err instanceof ShareError ? err.code : 'share-bad' }))
   .then(render);

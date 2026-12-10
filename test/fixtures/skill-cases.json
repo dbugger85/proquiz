@@ -1,0 +1,1830 @@
+[
+ {
+  "name": "board as an AI writes it",
+  "good": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   }
+  }
+ },
+ {
+  "name": "board with round 2 and a Norwegian translation",
+  "good": true,
+  "quiz": {
+   "title": "Fredagsquiz",
+   "description": "En liten quiz for fredagskvelden.",
+   "lang": "no",
+   "languages": [
+    "en"
+   ],
+   "translations": {
+    "en": {
+     "title": "Friday quiz",
+     "description": "A small quiz for Friday night."
+    }
+   },
+   "categories": [
+    {
+     "name": "Dyr",
+     "translations": {
+      "en": {
+       "name": "Animals"
+      }
+     },
+     "questions": [
+      {
+       "value": 100,
+       "question": "Hvilket dyr sier mø?",
+       "answer": "En ku",
+       "translations": {
+        "en": {
+         "question": "Which animal says moo?",
+         "answer": "A cow"
+        }
+       }
+      },
+      {
+       "value": 200,
+       "question": "Hvor mange bein har en edderkopp?",
+       "answer": "Åtte",
+       "special": "bomb"
+      }
+     ]
+    }
+   ],
+   "round2": {
+    "categories": [
+     {
+      "name": "Musikk",
+      "questions": [
+       {
+        "value": 200,
+        "question": "Hvor mange strenger har en vanlig gitar?",
+        "answer": "Seks"
+       },
+       {
+        "value": 400,
+        "question": "Hvem komponerte Måneskinnssonaten?",
+        "answer": "Beethoven"
+       }
+      ]
+     }
+    ]
+   },
+   "final": {
+    "category": "Elver",
+    "question": "Hvilken elv renner gjennom Kairo?",
+    "answer": "Nilen",
+    "translations": {
+     "en": {
+      "category": "Rivers",
+      "question": "Which river flows through Cairo?",
+      "answer": "The Nile"
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "quick as an AI writes it: choice, true or false, multi, any, order",
+  "good": true,
+  "answerForm": true,
+  "quiz": {
+   "kind": "quick",
+   "title": "Friday quick quiz",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "question": "Which animal says moo?",
+       "type": "choice",
+       "options": [
+        "Horse",
+        "Cow",
+        "Sheep",
+        "Pig"
+       ],
+       "answer": "Cow"
+      },
+      {
+       "question": "How many legs does a spider have?",
+       "type": "choice",
+       "options": [
+        "Six",
+        "Ten",
+        "Twelve",
+        "Eight"
+       ],
+       "answer": "Eight"
+      },
+      {
+       "question": "Which of these are mammals?",
+       "type": "multi",
+       "options": [
+        "Whale",
+        "Shark",
+        "Bat",
+        "Frog"
+       ],
+       "answer": [
+        "Whale",
+        "Bat"
+       ]
+      },
+      {
+       "question": "Which of these is a mammal?",
+       "type": "multi",
+       "options": [
+        "Trout",
+        "Shark",
+        "Seal",
+        "Frog"
+       ],
+       "answer": [
+        "Seal"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Space and time",
+     "questions": [
+      {
+       "question": "True or false: the Sun is a star.",
+       "type": "choice",
+       "options": [
+        "True",
+        "False"
+       ],
+       "answer": "True"
+      },
+      {
+       "question": "Name a planet closer to the Sun than Earth.",
+       "type": "any",
+       "options": [
+        "Venus",
+        "Mars",
+        "Mercury",
+        "Jupiter"
+       ],
+       "answer": [
+        "Venus",
+        "Mercury"
+       ]
+      },
+      {
+       "question": "Put these in order, oldest to newest.",
+       "type": "order",
+       "options": [
+        "Pyramids of Giza",
+        "Colosseum",
+        "Eiffel Tower",
+        "Sydney Opera House"
+       ]
+      },
+      {
+       "question": "Which planet is called the red planet?",
+       "type": "choice",
+       "options": [
+        "Saturn",
+        "Earth",
+        "Mars",
+        "Neptune"
+       ],
+       "answer": "  mars "
+      }
+     ]
+    }
+   ]
+  },
+  "correct": [
+   [
+    1,
+    3,
+    [
+     0,
+     2
+    ],
+    [
+     2
+    ]
+   ],
+   [
+    0,
+    [
+     0,
+     2
+    ],
+    null,
+    2
+   ]
+  ]
+ },
+ {
+  "name": "quick in the stored form, wrapped as an export, with seconds and points",
+  "good": true,
+  "quiz": {
+   "proquiz": 1,
+   "set": {
+    "v": 1,
+    "kind": "quick",
+    "title": "Stored",
+    "sections": [
+     {
+      "name": "One",
+      "seconds": 30,
+      "questions": [
+       {
+        "question": "Which animal says moo?",
+        "options": [
+         "Horse",
+         "Cow"
+        ],
+        "correct": 1,
+        "points": 2000,
+        "seconds": 10
+       },
+       {
+        "question": "Which of these are mammals?",
+        "type": "multi",
+        "options": [
+         "Whale",
+         "Shark",
+         "Bat"
+        ],
+        "correct": [
+         0,
+         2
+        ]
+       },
+       {
+        "question": "A multi with a number",
+        "type": "multi",
+        "options": [
+         "Trout",
+         "Shark",
+         "Seal"
+        ],
+        "correct": 2
+       },
+       {
+        "question": "Smallest to largest",
+        "type": "order",
+        "options": [
+         "Mouse",
+         "Cat",
+         "Horse"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "correct": [
+   [
+    1,
+    [
+     0,
+     2
+    ],
+    [
+     2
+    ],
+    null
+   ]
+  ]
+ },
+ {
+  "name": "quick: \"answer\" wins over \"correct\", a number answer matches the option \"8\", an order answer sorts the options",
+  "good": true,
+  "quiz": {
+   "kind": "quick",
+   "title": "Friday quick quiz",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Mixed",
+     "questions": [
+      {
+       "question": "Which animal says moo?",
+       "type": "choice",
+       "options": [
+        "Horse",
+        "Cow",
+        "Sheep",
+        "Pig"
+       ],
+       "answer": "Cow",
+       "correct": 3
+      },
+      {
+       "question": "How many legs does a spider have?",
+       "type": "choice",
+       "options": [
+        "6",
+        "8",
+        "10",
+        "12"
+       ],
+       "answer": 8
+      },
+      {
+       "question": "Smallest to largest",
+       "type": "order",
+       "options": [
+        "Horse",
+        "Mouse",
+        "Cat"
+       ],
+       "answer": [
+        "Mouse",
+        "Cat",
+        "Horse"
+       ],
+       "correct": 0
+      }
+     ]
+    }
+   ]
+  },
+  "correct": [
+   [
+    1,
+    1,
+    null
+   ]
+  ],
+  "options": {
+   "0-2": [
+    "Mouse",
+    "Cat",
+    "Horse"
+   ]
+  }
+ },
+ {
+  "name": "trap: 100.0 is a whole number",
+  "good": true,
+  "sameAsJs": true,
+  "text": "{\"title\":\"Friday quiz\",\"lang\":\"en\",\"categories\":[{\"name\":\"Animals\",\"questions\":[{\"value\":100.0,\"question\":\"Which animal says moo?\",\"answer\":\"A cow\"},{\"value\":200,\"question\":\"How many legs does a spider have?\",\"answer\":\"Eight\"}]},{\"name\":\"Space\",\"questions\":[{\"value\":100,\"question\":\"Which planet do we live on?\",\"answer\":\"Earth\"},{\"value\":200,\"question\":\"What is the closest star to Earth?\",\"answer\":\"The Sun\"}]}],\"final\":{\"category\":\"Rivers\",\"question\":\"Which river flows through Cairo?\",\"answer\":\"The Nile\"}}"
+ },
+ {
+  "name": "trap: a title of 40 emoji is 80 long, which fits",
+  "good": true,
+  "sameAsJs": true,
+  "quiz": {
+   "title": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   }
+  }
+ },
+ {
+  "name": "trap: a control character is text to JavaScript",
+  "good": true,
+  "sameAsJs": true,
+  "quiz": {
+   "title": "\u001f",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   }
+  }
+ },
+ {
+  "name": "trap: final null and round2 null are \"no final\" and \"no round 2\"",
+  "good": true,
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": null,
+   "round2": null
+  }
+ },
+ {
+  "name": "pictures and sound are removed, with a note",
+  "good": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal is this?",
+       "answer": "A cow",
+       "image": "cow-picture.png",
+       "unveil": 10,
+       "answerImage": "cow-answer.png"
+      },
+      {
+       "value": 200,
+       "question": "Which animal is this sound?",
+       "answer": "A pig",
+       "audio": "pig-sound.mp3",
+       "audioStart": 2
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   },
+   "cover": "cover-picture.jpg",
+   "credits": {
+    "cow-picture.png": {
+     "title": "Cow",
+     "author": "Ada"
+    }
+   }
+  },
+  "notes": [
+   "media-removed"
+  ],
+  "absent": [
+   "cow-picture",
+   "cover-picture",
+   "cow-answer",
+   "pig-sound",
+   "unveil",
+   "audioStart",
+   "credits"
+  ]
+ },
+ {
+  "name": "notes: a long option, a long Quick question, the same answer twice",
+  "good": true,
+  "quiz": {
+   "kind": "quick",
+   "title": "Friday quick quiz",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Mixed",
+     "questions": [
+      {
+       "question": "Which animal says moo?",
+       "type": "choice",
+       "options": [
+        "Horse",
+        "Cow",
+        "Sheep",
+        "A pig, which is a rather long option to read on a small phone screen in time"
+       ],
+       "answer": "Cow"
+      },
+      {
+       "question": "Which animal really really really really really really really really really really really really really really really really says moo?",
+       "type": "choice",
+       "options": [
+        "Goat",
+        "Cow",
+        "Hen",
+        "Cat"
+       ],
+       "answer": "Cow"
+      }
+     ]
+    }
+   ]
+  },
+  "notes": [
+   "long-option",
+   "long-question",
+   "same-answer"
+  ]
+ },
+ {
+  "name": "notes: the same board answer twice (\"the\" in front does not count)",
+  "good": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Stars",
+    "question": "Which star is at the centre of the solar system?",
+    "answer": "Sun"
+   }
+  },
+  "notes": [
+   "same-answer"
+  ]
+ },
+ {
+  "name": "too long: a title of 41 emoji is 82 long",
+  "problems": [
+   {
+    "code": "too-long",
+    "field": "title"
+   }
+  ],
+  "quiz": {
+   "title": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   }
+  }
+ },
+ {
+  "name": "too long: names, question, answer, final",
+  "problems": [
+   {
+    "code": "too-long",
+    "field": "name",
+    "c": 0
+   },
+   {
+    "code": "too-long",
+    "field": "question",
+    "c": 0,
+    "i": 0
+   },
+   {
+    "code": "too-long",
+    "field": "answer",
+    "c": 0,
+    "i": 1
+   },
+   {
+    "code": "too-long",
+    "field": "final-category"
+   },
+   {
+    "code": "too-long",
+    "field": "final-answer"
+   }
+  ],
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+     "questions": [
+      {
+       "value": 100,
+       "question": "QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    "question": "Which river flows through Cairo?",
+    "answer": "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN"
+   }
+  }
+ },
+ {
+  "name": "too long: round 2",
+  "problems": [
+   {
+    "code": "too-long",
+    "field": "name",
+    "c": 0,
+    "r": 2
+   }
+  ],
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   },
+   "round2": {
+    "categories": [
+     {
+      "name": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      "questions": [
+       {
+        "value": 200,
+        "question": "Who composed the Moonlight Sonata?",
+        "answer": "Beethoven"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "too long: a Quick option and section name",
+  "problems": [
+   {
+    "code": "too-long",
+    "field": "name",
+    "c": 0
+   },
+   {
+    "code": "too-long",
+    "field": "option",
+    "c": 0,
+    "i": 0
+   }
+  ],
+  "quiz": {
+   "kind": "quick",
+   "title": "Friday quick quiz",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+     "questions": [
+      {
+       "question": "Which animal says moo?",
+       "type": "choice",
+       "options": [
+        "Horse",
+        "Cow",
+        "Sheep",
+        "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+       ],
+       "answer": "Cow"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "answer is not one of the options",
+  "problems": [
+   {
+    "code": "answer-not-option",
+    "c": 0,
+    "i": 0
+   }
+  ],
+  "quiz": {
+   "kind": "quick",
+   "title": "Friday quick quiz",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Mixed",
+     "questions": [
+      {
+       "question": "Which animal says moo?",
+       "type": "choice",
+       "options": [
+        "Horse",
+        "Cattle",
+        "Sheep",
+        "Pig"
+       ],
+       "answer": "Cow"
+      },
+      {
+       "question": "Which animal says moo?",
+       "type": "choice",
+       "options": [
+        "Horse",
+        "Cow",
+        "Sheep",
+        "Pig"
+       ],
+       "answer": "Cow"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "one of two multi answers is not an option",
+  "problems": [
+   {
+    "code": "answer-not-option",
+    "c": 0,
+    "i": 1
+   }
+  ],
+  "quiz": {
+   "kind": "quick",
+   "title": "Friday quick quiz",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Mixed",
+     "questions": [
+      {
+       "question": "Which animal says moo?",
+       "type": "choice",
+       "options": [
+        "Horse",
+        "Cow",
+        "Sheep",
+        "Pig"
+       ],
+       "answer": "Cow"
+      },
+      {
+       "question": "Which of these are mammals?",
+       "type": "multi",
+       "options": [
+        "Whale",
+        "Shark",
+        "Bat",
+        "Frog"
+       ],
+       "answer": [
+        "Whale",
+        "Bats"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "no answer at all on a Quick question",
+  "problems": [
+   {
+    "code": "bad-correct",
+    "c": 0,
+    "i": 0
+   }
+  ],
+  "quiz": {
+   "kind": "quick",
+   "title": "Friday quick quiz",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Mixed",
+     "questions": [
+      {
+       "question": "Which animal says moo?",
+       "type": "choice",
+       "options": [
+        "Horse",
+        "Cow",
+        "Sheep",
+        "Pig"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "every option right on an \"any\" question",
+  "problems": [
+   {
+    "code": "all-correct",
+    "c": 0,
+    "i": 0
+   }
+  ],
+  "quiz": {
+   "kind": "quick",
+   "title": "Friday quick quiz",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Mixed",
+     "questions": [
+      {
+       "question": "Pick a farm animal",
+       "type": "any",
+       "options": [
+        "Horse",
+        "Cow"
+       ],
+       "answer": [
+        "Horse",
+        "Cow"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "an unknown type",
+  "problems": [
+   {
+    "code": "bad-type",
+    "c": 0,
+    "i": 0
+   }
+  ],
+  "quiz": {
+   "kind": "quick",
+   "title": "Friday quick quiz",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Mixed",
+     "questions": [
+      {
+       "question": "Which animal says moo?",
+       "type": "checkbox",
+       "options": [
+        "Horse",
+        "Cow",
+        "Sheep",
+        "Pig"
+       ],
+       "answer": "Cow"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "unknown main language",
+  "problems": [
+   {
+    "code": "unknown-language",
+    "field": "lang",
+    "lang": "nb"
+   }
+  ],
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "nb",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   }
+  }
+ },
+ {
+  "name": "unknown extra language",
+  "problems": [
+   {
+    "code": "unknown-language",
+    "field": "languages",
+    "lang": "xx"
+   }
+  ],
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   },
+   "languages": [
+    "no",
+    "xx"
+   ]
+  }
+ },
+ {
+  "name": "a translation into a language that is not declared",
+  "problems": [
+   {
+    "code": "unknown-language",
+    "field": "translations",
+    "lang": "de"
+   },
+   {
+    "code": "unknown-language",
+    "field": "translations",
+    "lang": "no",
+    "c": 1
+   }
+  ],
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "translations": {
+      "no": {
+       "name": "Verdensrommet"
+      }
+     },
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   },
+   "translations": {
+    "de": {
+     "title": "Freitagsquiz"
+    }
+   }
+  }
+ },
+ {
+  "name": "not JSON at all",
+  "problems": [
+   {
+    "code": "not-json"
+   }
+  ],
+  "text": "Here is your quiz about the 80s!"
+ },
+ {
+  "name": "empty text",
+  "problems": [
+   {
+    "code": "not-json"
+   }
+  ],
+  "text": ""
+ },
+ {
+  "name": "a trailing comma",
+  "problems": [
+   {
+    "code": "not-json"
+   }
+  ],
+  "text": "{\"title\": \"Quiz\", \"categories\": [],}"
+ },
+ {
+  "name": "NaN is not JSON",
+  "problems": [
+   {
+    "code": "not-json"
+   }
+  ],
+  "text": "{\"title\": \"Quiz\", \"categories\": [{\"name\": \"A\", \"questions\": [{\"value\": NaN, \"question\": \"Q\", \"answer\": \"A\"}]}]}"
+ },
+ {
+  "name": "trap: half an emoji (a lone surrogate)",
+  "problems": [
+   {
+    "code": "bad-text"
+   }
+  ],
+  "quiz": {
+   "title": "Friday quiz \ud83d",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   }
+  }
+ },
+ {
+  "name": "trap: true is not a whole number",
+  "problems": [
+   {
+    "code": "bad-value",
+    "c": 0,
+    "i": 0
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": true,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   }
+  }
+ },
+ {
+  "name": "trap: false is not 0 points",
+  "problems": [
+   {
+    "code": "bad-points",
+    "c": 0,
+    "i": 0
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "kind": "quick",
+   "title": "Friday quick quiz",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Mixed",
+     "questions": [
+      {
+       "question": "Q?",
+       "options": [
+        "A",
+        "B"
+       ],
+       "correct": 0,
+       "points": false
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "trap: true is not option 1",
+  "problems": [
+   {
+    "code": "bad-correct",
+    "c": 0,
+    "i": 0
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "kind": "quick",
+   "title": "Friday quick quiz",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Mixed",
+     "questions": [
+      {
+       "question": "Q?",
+       "options": [
+        "A",
+        "B"
+       ],
+       "correct": true
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "trap: 1.0 is option 1, 1.5 is not",
+  "problems": [
+   {
+    "code": "bad-correct",
+    "c": 0,
+    "i": 1
+   }
+  ],
+  "sameAsJs": true,
+  "text": "{\"kind\":\"quick\",\"title\":\"T\",\"sections\":[{\"name\":\"S\",\"questions\":[{\"question\":\"Q?\",\"options\":[\"A\",\"B\"],\"correct\":1.0},{\"question\":\"Q2?\",\"options\":[\"A\",\"B\"],\"correct\":1.5}]}]}"
+ },
+ {
+  "name": "trap: a description of 151 emoji is 302 long",
+  "problems": [
+   {
+    "code": "bad-description"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   },
+   "description": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+  }
+ },
+ {
+  "name": "trap: a byte order mark and a no-break space are only whitespace",
+  "problems": [
+   {
+    "code": "no-title"
+   },
+   {
+    "code": "no-answer",
+    "c": 0,
+    "i": 0
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "﻿",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "  "
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   }
+  }
+ },
+ {
+  "name": "trap: null where the quiz should be",
+  "problems": [
+   {
+    "code": "not-a-set"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": null
+ },
+ {
+  "name": "trap: a text where the quiz should be",
+  "problems": [
+   {
+    "code": "not-a-set"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": "a quiz about the 80s"
+ },
+ {
+  "name": "trap: a list where the quiz should be",
+  "problems": [
+   {
+    "code": "no-title"
+   },
+   {
+    "code": "no-categories"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": []
+ },
+ {
+  "name": "trap: null categories",
+  "problems": [
+   {
+    "code": "no-categories"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": null,
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   }
+  }
+ },
+ {
+  "name": "trap: null, a text and a list where a category or a question should be",
+  "problems": [
+   {
+    "code": "no-category-name",
+    "c": 0
+   },
+   {
+    "code": "no-questions",
+    "c": 0
+   },
+   {
+    "code": "no-category-name",
+    "c": 1
+   },
+   {
+    "code": "no-questions",
+    "c": 1
+   },
+   {
+    "code": "bad-value",
+    "c": 2,
+    "i": 0
+   },
+   {
+    "code": "no-question",
+    "c": 2,
+    "i": 0
+   },
+   {
+    "code": "no-answer",
+    "c": 2,
+    "i": 0
+   },
+   {
+    "code": "bad-value",
+    "c": 2,
+    "i": 1
+   },
+   {
+    "code": "no-question",
+    "c": 2,
+    "i": 1
+   },
+   {
+    "code": "no-answer",
+    "c": 2,
+    "i": 1
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    null,
+    "Animals",
+    {
+     "name": "Space",
+     "questions": [
+      null,
+      [
+       "x"
+      ]
+     ]
+    }
+   ],
+   "final": null
+  }
+ },
+ {
+  "name": "trap: a text where the final should be",
+  "problems": [
+   {
+    "code": "no-final-category"
+   },
+   {
+    "code": "no-final-question"
+   },
+   {
+    "code": "no-final-answer"
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": "The Nile"
+  }
+ },
+ {
+  "name": "trap: a text where round 2 should be",
+  "problems": [
+   {
+    "code": "no-categories",
+    "r": 2
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "title": "Friday quiz",
+   "lang": "en",
+   "categories": [
+    {
+     "name": "Animals",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which animal says moo?",
+       "answer": "A cow"
+      },
+      {
+       "value": 200,
+       "question": "How many legs does a spider have?",
+       "answer": "Eight"
+      }
+     ]
+    },
+    {
+     "name": "Space",
+     "questions": [
+      {
+       "value": 100,
+       "question": "Which planet do we live on?",
+       "answer": "Earth"
+      },
+      {
+       "value": 200,
+       "question": "What is the closest star to Earth?",
+       "answer": "The Sun"
+      }
+     ]
+    }
+   ],
+   "final": {
+    "category": "Rivers",
+    "question": "Which river flows through Cairo?",
+    "answer": "The Nile"
+   },
+   "round2": "more"
+  }
+ },
+ {
+  "name": "trap: null and a text where a section or a Quick question should be",
+  "problems": [
+   {
+    "code": "no-section-name",
+    "c": 0
+   },
+   {
+    "code": "no-questions",
+    "c": 0
+   },
+   {
+    "code": "no-question",
+    "c": 1,
+    "i": 0
+   },
+   {
+    "code": "bad-options",
+    "c": 1,
+    "i": 0
+   },
+   {
+    "code": "bad-correct",
+    "c": 1,
+    "i": 0
+   },
+   {
+    "code": "bad-options",
+    "c": 1,
+    "i": 1
+   },
+   {
+    "code": "bad-type",
+    "c": 1,
+    "i": 1
+   },
+   {
+    "code": "bad-correct",
+    "c": 1,
+    "i": 1
+   },
+   {
+    "code": "bad-seconds",
+    "c": 1,
+    "i": 1
+   }
+  ],
+  "sameAsJs": true,
+  "quiz": {
+   "kind": "quick",
+   "title": "T",
+   "sections": [
+    null,
+    {
+     "name": "S",
+     "questions": [
+      "Q?",
+      {
+       "question": "Q?",
+       "options": "A, B",
+       "type": [
+        "choice"
+       ],
+       "correct": {},
+       "seconds": "20"
+      }
+     ]
+    }
+   ]
+  }
+ }
+]

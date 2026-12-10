@@ -23,6 +23,7 @@ import { chromium } from 'playwright-core';
 import { startWebDev } from './web-dev.mjs';
 import { startFakeUpstream, FAKE_PORT, SONGS } from './fake-upstream.mjs';
 import { ROOM_CODE } from '../lib/room.js';
+import { encodeShare, decodeShare } from '../lib/sharelink.js';
 
 const shots = fileURLToPath(new URL('./screenshots', import.meta.url));
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -774,6 +775,7 @@ try {
   assert.equal(await got.textContent('#quiz-card .quiz-no-media'), 'It came without pictures and clips. Questions that had one: 3');
   assert.equal(await got.locator('#quiz-card .quiz-fix').count(), 0);
   assert.match(await got.textContent('#quiz-card .quiz-laptop'), /paste it under Import there/);
+  assert.equal(await got.locator('#quiz-card .quiz-play').count(), 0); // a board quiz can't be played alone
   const smallOnQuiz = (page) => page.$$eval('.home-main .btn, .home-main a', (els) => els.filter((el) => el.getBoundingClientRect().height < 48 || el.getBoundingClientRect().width < 48).map((el) => el.textContent));
   assert.deepEqual(await smallOnQuiz(got), [], '48px targets on the quiz page');
   await shot(got, 'web-quiz-link');
@@ -828,6 +830,76 @@ try {
   assert.deepEqual(await smallOnQuiz(gotPhone), []);
   await shot(gotPhone, 'web-quiz-link-bad');
   await gotPhone.close();
+
+  // ----- Play it yourself: a Quick quiz from a link, played alone, and the score sent on as a challenge -----
+  const aloneQuiz = {
+    v: 1,
+    kind: 'quick',
+    title: 'Two for one',
+    sections: [{ name: 'Only', seconds: 5, questions: [{ question: 'Yes or no?', options: ['Yes', 'No'], correct: 0 }, { question: 'Up or down?', options: ['Up', 'Down'], correct: 1 }] }],
+  };
+  const aloneFragment = (await encodeShare(aloneQuiz)).fragment;
+  const solo = await open(`/quiz#${aloneFragment}`, { width: 390, height: 844 }, 'play alone');
+  await contexts['play alone'].grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await solo.waitForSelector('#quiz-card .quiz-add');
+  assert.deepEqual(await solo.$$eval('#quiz-card .home-actions .btn', (els) => els.map((el) => el.textContent)), ['Add to my quizzes', 'Play it yourself']);
+  assert.equal(await solo.getAttribute('#quiz-card .quiz-play', 'href'), `/play#${aloneFragment}`);
+  assert.deepEqual(await smallOnQuiz(solo), []);
+  await shot(solo, 'web-quiz-link-play');
+  await solo.click('#lang-no');
+  assert.equal(await solo.textContent('#quiz-card .quiz-play'), 'Spill selv');
+  await solo.click('#lang-en');
+  await solo.click('#quiz-card .quiz-play');
+  const playScreen = (page, name) => page.waitForSelector(`body[data-play=${name}]`, { state: 'attached', timeout: 9000 });
+  await playScreen(solo, 'start');
+  assert.equal(await solo.textContent('#play-card .quiz-title'), 'Two for one');
+  assert.equal(await solo.getAttribute('#wordmark', 'href'), '/'); // the website has a front page
+  await solo.click('.play-go');
+  for (const right of ['Yes', 'Down']) {
+    await playScreen(solo, 'answer');
+    await solo.click(`.choice[aria-label="${right}"]`);
+    await playScreen(solo, 'result');
+    await solo.click('.play-next');
+  }
+  await playScreen(solo, 'over');
+  assert.equal(await solo.textContent('.play-you-got'), 'You got 2 of 2');
+  assert.equal(await solo.getAttribute('.play-add', 'href'), `${base}/quiz#${aloneFragment}`);
+  await solo.waitForSelector('#play-share[data-state=ready]');
+  assert.equal(await solo.locator('.play-opens-on').count(), 0); // only the laptop says where the link opens
+  await solo.fill('.play-name input', 'Kari');
+  await solo.waitForSelector('#play-share[data-state=ready]');
+  await solo.click('#play-share .share-copy');
+  await solo.waitForFunction(() => document.querySelector('#play-share .share-copy').textContent === 'Copied');
+  const dareLink = await solo.evaluate(() => navigator.clipboard.readText());
+  assert.ok(dareLink.startsWith(`${base}/play#d1.`), dareLink.slice(0, 60));
+  const sent = (await decodeShare(dareLink)).challenge;
+  assert.deepEqual({ ...sent, points: 0 }, { name: 'Kari', right: 2, of: 2, points: 0 });
+  assert.ok(sent.points > 1000 && sent.points <= 2000, `the points go along: ${sent.points}`);
+  assert.deepEqual(await solo.$$eval('#play-game .btn, #play-game input', (els) => els.filter((el) => el.getBoundingClientRect().height < 48).map((el) => el.textContent)), []);
+  await solo.evaluate(() => document.activeElement?.blur());
+  await solo.waitForTimeout(300);
+  await shot(solo, 'web-play-end');
+  // Somebody else's browser opens the challenge: the score to beat is there.
+  const dared = await open(dareLink.slice(base.length), { width: 390, height: 844 }, 'challenged');
+  await playScreen(dared, 'start');
+  assert.equal(await dared.textContent('.play-dare'), 'Kari got 2 of 2. Can you beat that?');
+  assert.equal(await dared.textContent('.play-go'), 'Take the challenge');
+  await shot(dared, 'web-play-challenge');
+  // The same link on the "You got a quiz" page: Play it yourself keeps the challenge, also after the quiz is added.
+  await dared.goto(`${base}/quiz#${dareLink.split('#')[1]}`);
+  await dared.reload();
+  await dared.waitForSelector('#quiz-card .quiz-play');
+  assert.equal(await dared.getAttribute('#quiz-card .quiz-play', 'href'), `/play#${dareLink.split('#')[1]}`);
+  await dared.click('#quiz-card .quiz-add');
+  await dared.waitForSelector('#quiz-card .quiz-host');
+  assert.deepEqual(await dared.$$eval('#quiz-card .home-actions .btn', (els) => els.map((el) => el.textContent)), ['Host a game with it', 'Open in the editor', 'Play it yourself']);
+  assert.deepEqual(await smallOnQuiz(dared), []);
+  await shot(dared, 'web-quiz-link-play-added');
+  await dared.click('#quiz-card .quiz-play');
+  await playScreen(dared, 'start');
+  assert.equal(await dared.textContent('.play-dare'), 'Kari got 2 of 2. Can you beat that?');
+  await dared.close();
+  await solo.close();
 
   // Export one quiz: the same .proquiz.json the laptop writes, the pictures and the clip inside, made in the browser.
   const [one] = await Promise.all([ed.waitForEvent('download'), ed.click('.ed-head button:has-text("Export")')]);

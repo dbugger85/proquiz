@@ -157,3 +157,19 @@ Nothing here touches `host.js`, `style.css`, `net.js` or `i18n.js`, so it does n
 ## Later
 
 - An MCP server on the website (`/mcp` on the Worker, a custom connector in claude.ai, no code execution needed) was dropped from this round. `lib/quizguide.js` is written without Node modules so it could reuse the same format text.
+
+## Notes from the build (2026-12-10)
+
+Built as planned, steps 1 to 4. The small differences:
+
+- **One more export:** `MEDIA` from `lib/sharelink.js` (the plan listed only the exports from `lib/aiquiz.js`, but `limits.json` needs that list). No behaviour change.
+- **`limits.json` also has `softOption` (60) and `softQuickQuestion` (120)**, the lengths the notes use, so the Python really holds no numbers. They live in `lib/quizguide.js`, and the test checks that `quickRules()` still says the same numbers.
+- **The script imports `re` and `traceback`** besides the modules the plan listed (both standard library).
+- **An `order` question whose `answer` lists all its options** gets its options put in that order before `answer` is dropped, as `parseReply()` does. The plan only said "`order` loses any `answer`".
+- **A bare number as `answer`** matches an option like "8". A question with `answer-not-option` does not get `bad-correct` as well.
+- **`--file` with a quiz too big for a link** is a success (exit 0): the file is written and `share-too-big` becomes a note.
+- **The 10 × 30 Quick quiz for `share-too-big`** is made by the test, not stored in the fixtures file (300 made-up questions).
+- **The broken copies** in the test are made at the first and the last place of every shape of path, about 2,000 in all, and the fixture quiz with a special tile and a round 2 is broken too (no sample has a `special`). The test fails if any of the 25 codes is never hit.
+- **`scripts/skill-build.mjs` got `--out <dir>` and `--no-write`** so the zip test never writes into the repo or `dist/`. The zip has no folder entries (`zip -D`), only the four files.
+- **`SKILL.md` says "Make a quiz > Import"** (where the button is) and covers changing a quiz Claude made earlier.
+- A link made by the skill has no `left` list (the questions that lost a picture): the script removes pictures before it packs and says so to Claude instead.

@@ -14,13 +14,14 @@ npm install          # once (installs `ws` and playwright-core)
 npm start            # starts the server, prints the host, TV and phone addresses (port 3000, or the next free one), opens the host page (PROQUIZ_NO_OPEN=1 to skip)
 npm test             # unit tests + server tests (node --test), about 20 s
 npm run e2e:board    # one browser suite: board quiz, lobby, final round, editor (test/e2e.mjs)
-npm run e2e:quick    # … Quick quiz. Also e2e:crazy, e2e:single, e2e:remote, e2e:brand, e2e:pictures, e2e:songs
-npm run e2e          # all eight browser suites (about 5 min): host, TV and phones in headless Chromium (/usr/bin/chromium); screenshots in test/screenshots/
+npm run e2e:quick    # … Quick quiz. Also e2e:crazy, e2e:single, e2e:remote, e2e:brand, e2e:pictures, e2e:songs, e2e:play (a Quick quiz played alone, /play)
+npm run e2e          # all nine browser suites (about 6 min): host, TV and phones in headless Chromium (/usr/bin/chromium); screenshots in test/screenshots/
 npm run build        # dist/ProQuiz-<version>-<system>.zip for Windows, Mac (arm64 + Intel), Linux (x64 + arm64), via deno compile, plus dist/SHA256SUMS.txt
 npm run web:dev      # the website version here: builds dist/web and runs wrangler dev on port 8787
 npm run test:web     # the website against wrangler dev (port 3499, about 40 s; not part of npm test)
 npm run e2e:web      # the website in headless Chromium (port 3499, about 4 min; not part of npm run e2e)
 npm run web:deploy   # deploys the website (after `npx wrangler login` once; never during a game)
+npm run skill        # the Claude skill: writes skill/proquiz/format.md + limits.json, zips to dist/proquiz-skill.zip, installs into ~/.claude/skills/proquiz/
 ```
 
 **Testing while you build:** run `npm test` plus only the browser suites for the area you changed (the table in `docs/dev/tests.md`). Run the full `npm run e2e` once at the end, and look at the screenshots after UI changes. Run long test commands in the foreground. Never touch whatever runs on ports 3000/3001 (the owner's own ProQuiz); the suites use 3456–3498.
@@ -49,7 +50,7 @@ npm run web:deploy   # deploys the website (after `npx wrangler login` once; nev
 
 **Editor and quizzes on disk** (`store.js`, `public/js/editor.js`, `lib/validate.js`, `lib/fileformat.js`): quizzes in `<data dir>/sets/<id>.json`, the built-ins in `sets/` (`BUILT_IN`), the `/api/` routes (loopback only), uploads named by content hash, archive, description and cover, the versioned `.proquiz.json` export with upgrade steps and "Export all quizzes" (`docs/file-format.md`). → `docs/dev/editor.md`
 
-**AI** (`lib/aiquiz.js`): copy and paste only. `buildRequest`/`parseReply` make a new board or Quick quiz, `buildFillRequest`/`parseFill` fill only the gaps, `buildTranslateRequest`/`parseTranslation` translate; every reader is forgiving and never changes what is there. → `docs/dev/ai.md`
+**AI** (`lib/aiquiz.js`): copy and paste only. `buildRequest`/`parseReply` make a new board or Quick quiz, `buildFillRequest`/`parseFill` fill only the gaps, `buildTranslateRequest`/`parseTranslation` translate; every reader is forgiving and never changes what is there. The Claude skill (`skill/proquiz/`: ask Claude for a quiz, get a quiz link) is generated from the same rules: **after changing the AI rules or a limit, run `npm run skill`**. → `docs/dev/ai.md`
 
 **Media** (`public/js/clip.js`, `pictures.js`, `songs.js`): `image`, `answerImage`, `audio` with `audioStart`/`audioLength` (the editor's trim bar), slowly appearing pictures (`unveil`, pixels or blur, board and Quick), clip playback driven by `state.media`, the free picture search (Openverse, Wikimedia Commons) and the song search (Deezer previews) with credits saved in the quiz and shown on the TV after the answer. → `docs/dev/media-and-pictures.md`
 
@@ -63,7 +64,7 @@ npm run web:deploy   # deploys the website (after `npx wrangler login` once; nev
 
 **Website** (`web/worker.js`, `web/room.js`, `lib/hub.js`, `public/js/env.js`, `store-browser.js`, `quizapi.js`): the same game on Cloudflare Workers (free plan), one Durable Object per 6-character room code holding the hub in memory and nothing on disk; the host's browser makes the room's secret key, keeps the quizzes, pictures, clips and branding in IndexedDB, uploads a quiz's files into the room before a game (`syncRoom`), sends its branding (`sendBrand`) and gets the game back as `save` messages so a restart is undone with `restore` (`offerAutosave`); phones and the TV join with the code; the editor's search runs in the room. `HOSTED` in env.js switches the pages. Live at https://proquiz.dbugger85.workers.dev. → `docs/dev/web.md`
 
-**Tests** (`test/`): unit tests per module, server tests against the real server, eight browser suites, and two website suites against `wrangler dev`. → `docs/dev/tests.md`
+**Tests** (`test/`): unit tests per module, server tests against the real server, nine browser suites, and two website suites against `wrangler dev`. → `docs/dev/tests.md`
 
 ## Map: area → key files → detailed doc
 
@@ -71,8 +72,9 @@ npm run web:deploy   # deploys the website (after `npx wrangler login` once; nev
 |---|---|---|
 | Board rules, phases, specials, final, round 2, undo, autosave, main menu, quit, single-screen, lobby settings panel | `lib/game.js`, `lib/crazy.js`, `public/js/host.js`, `public/js/display.js`, `public/js/phone.js`, `public/js/specials.js`, `public/host.html` | `docs/dev/board-game.md` |
 | Quick quiz: phases, question kinds, scoring, standings, top 5, podium, reactions, its file format | `lib/quick.js`, `public/js/rankanim.js`, `sets/quick-sample.json`, `sets/lynquiz.json` | `docs/dev/quick-quiz.md` |
+| Playing a Quick quiz alone (`/play`) | `lib/alone.js`, `public/play.html`, `public/js/play.js`, `public/js/quickparts.js` | `docs/dev/web.md` "Play alone" (decisions: `solo-plan.md`) |
 | Editor, quizzes on disk, uploads, archive, description and cover, export/import format | `store.js`, `lib/store-core.js`, `public/js/editor.js`, `public/js/quizapi.js`, `public/editor.html`, `lib/validate.js`, `lib/fileformat.js`, `docs/file-format.md` | `docs/dev/editor.md` |
-| Making, filling and translating quizzes with AI | `lib/aiquiz.js` | `docs/dev/ai.md` |
+| Making, filling and translating quizzes with AI; the Claude skill | `lib/aiquiz.js`, `lib/quizguide.js`, `skill/proquiz/*`, `scripts/skill-build.mjs` | `docs/dev/ai.md` (decisions: `claude-plan.md`) |
 | Pictures, clips and the trim bar, unveil, clip playback, picture search, song search, credits | `public/js/clip.js`, `pictures.js`, `songs.js`, `lib/validate.js`, `public/js/display.js` | `docs/dev/media-and-pictures.md` |
 | Extra languages in a quiz | `lib/languages.js`, `public/flags/` | `docs/dev/languages.md` |
 | Protocol, roles, fair buzzing, tunnel, PIN, keep-awake | `lib/hub.js`, `server.js`, `public/js/net.js`, `lib/tunnel.js`, `public/js/wake.js` | `docs/dev/network-and-remote.md` |

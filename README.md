@@ -40,7 +40,8 @@ A party quiz for the people in the room. A laptop runs the game, a TV shows it, 
 - A **question editor** that saves by itself, and an autosave that survives a crash.
 - **Free pictures:** the editor can search Openverse and Wikimedia Commons for pictures that are free to use, and the TV shows who made each one after the answer.
 - **Song clips:** the editor can search Deezer for a song and use its 30-second preview (for private, non-commercial quizzes); the TV names the artist after the answer.
-- **Quizzes made with AI:** describe your topics, paste the request into Claude or ChatGPT, and paste the answer back.
+- **Quizzes made with AI:** describe your topics, paste the request into Claude or ChatGPT, and paste the answer back. Or ask Claude directly with the [ProQuiz skill](#ask-claude-for-a-quiz-the-proquiz-skill) and get a quiz link back.
+- **Play alone and challenge a friend:** a Quick quiz sent as a link can be played by yourself, and your score sent on as a challenge. See [Play alone and challenge a friend](#play-alone-and-challenge-a-friend).
 
 ## Screenshots
 
@@ -160,6 +161,13 @@ For a quick quiz the request asks the AI to say the kind of every question: pick
 
 **Fill the empty spots with AI**: started a quiz but ran out of ideas? Open it in the editor and click **Fill empty spots with AI** under the board (or under the sections of a quick quiz). ProQuiz shows what is missing. For a board quiz: empty questions, questions without an answer, answers without a question, category names and the final, on both boards if the quiz has a round 2. For a quick quiz: empty questions, questions with fewer than four answer options (a true-or-false question with its two is fine), questions with no right answer marked, and section names; a number **Fill each section up to this many questions** also lets the AI add new questions at the end of the shorter sections (it starts at the most any section has, at least 5). The request includes everything you have already written, so the AI matches its topics, difficulty and language and avoids repeating your answers. You can choose a difficulty yourself, and give topics for categories or sections that are completely empty. Paste the answer back and only the empty spots are filled: nothing you wrote changes (not a question, an option, a mark or the kind of question), and the new tiles or rows get a dashed edge so you can check them. Picture and sound questions without text are left for you, because the AI can't see them.
 
+### Ask Claude for a quiz (the ProQuiz skill)
+
+With the ProQuiz skill, you just ask Claude, for example "make me a Quick quiz about the 80s, 15 questions". Claude writes the quiz, checks it with ProQuiz's own rules and answers with a quiz link. Tap the link and press **Add to my quizzes**, or send it to someone. Board quizzes, Quick quizzes (including put-in-order questions) and translations all work; pictures and sound you add in the editor afterwards. **Check every answer: AI can get facts wrong.**
+
+- **Claude Code:** from a copy of this repository, run `npm run skill`. It installs the skill for you.
+- **claude.ai and the Claude phone app:** `npm run skill` also makes `dist/proquiz-skill.zip`. Upload it once at claude.ai under **Customize → Skills → Add**, and make sure **Code execution** is on (**Settings → Capabilities**). The phone app then has it too.
+
 ### Ready-made quizzes to import
 
 Download the file, then click **Import** in the editor:
@@ -173,6 +181,16 @@ Click **Share** next to one of your quizzes in the editor to send it to someone.
 - **Send a link:** the whole quiz is packed into the link itself, so nothing is stored anywhere. Share it from your phone's share menu, with the **WhatsApp** button, or with **Copy link**. Whoever opens it sees "You got a quiz" and taps **Add to my quizzes**. Pictures and sound clips don't fit in a link, so a quiz that has them is sent as a text-only copy, and ProQuiz lists the questions that had one. Anyone with the link can read the questions and the answers.
 - **Send the file:** the file has everything, pictures and clips too. **Share the file** where your phone allows it, otherwise **Download the file** and attach it yourself.
 - **Got a quiz from someone?** Open the link, or click **Import** in the editor and choose the file or paste the link.
+
+### Play alone and challenge a friend
+
+A **Quick quiz** you got as a link can be played by yourself: tap **Play it yourself** on the "You got a quiz" page. There is no host, no TV and no room; the quiz runs in your own browser and looks like a player's phone in a real game.
+
+- At the end you see for example "You got 12 of 15" and your points. Type your name if you like and send the score with **Share**, **WhatsApp** or **Copy link**: "I got 12 of 15 on Julebord 2026. Can you beat me?"
+- Your friend opens the link, sees your score, plays the same quiz and is told who won. Most right answers wins; with the same number, the points decide (faster answers give more). Then they can send their score back.
+- Nothing is stored anywhere: the quiz, the name and the score travel inside the link. So a score can be faked, and anyone can play twice. It is for fun between friends.
+- A link has no pictures or sound clips, so questions that need one are left out, and the start screen says how many.
+- In the editor, the **Share** window of a Quick quiz has **Try it yourself**, which plays the quiz alone in a new tab. Board quizzes can't be played alone (someone has to judge the answers).
 
 ## On the night
 
@@ -356,7 +374,7 @@ npm install
 npm start        # starts the server and opens the host page (PROQUIZ_NO_OPEN=1 to skip)
 npm test         # unit and server tests
 npm run e2e      # all the browser tests (about 5 minutes): a host, a TV and phones in headless Chromium
-npm run e2e:quick  # one browser suite; also e2e:board, e2e:crazy, e2e:single, e2e:remote, e2e:brand, e2e:pictures, e2e:songs
+npm run e2e:quick  # one browser suite; also e2e:board, e2e:crazy, e2e:single, e2e:remote, e2e:brand, e2e:pictures, e2e:songs, e2e:play
 npm run build    # the zips in dist/ (needs Deno and zip)
 npm run web:dev  # the website version, here, on http://localhost:8787 (Cloudflare's wrangler); npm run test:web and npm run e2e:web test it
 ```

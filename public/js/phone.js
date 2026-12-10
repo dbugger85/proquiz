@@ -1,11 +1,12 @@
 // A team's phone: join with a name and colour, then act as the buzzer.
 import { COLORS, newColor, SHAPES, OPTION_COLORS, REACTIONS } from '/lib/game.js';
 import { connect } from './net.js';
-import { t, pts, setLang, guessLang, translatePage, secondsText } from './i18n.js';
-import { $, h, fill, inkFor, countdown, runCountdowns, setGlass, shapeSvg, optionStyle, setBrand, longWord } from './ui.js';
+import { t, countText, pts, setLang, guessLang, translatePage, secondsText } from './i18n.js';
+import { $, h, fill, inkFor, countdown, runCountdowns, setGlass, shapeSvg, optionStyle, setBrand } from './ui.js';
 import { keepAwake } from './wake.js';
 import { wsPath } from './env.js';
 import { countTo, shownCount } from './rankanim.js';
+import { choiceButtons, optionText as quickText, answerChips, mineRight, rightWas } from './quickparts.js';
 import { AVATAR_PARTS, AVATAR_KEYS, isValidAvatar, randomAvatar } from '/lib/avatar.js';
 import { avatarEl, avatarHtml, HAIR_COLORS } from './avatar.js';
 import { languageName, flagUrl, browserLang, isLanguage } from '/lib/languages.js';
@@ -413,7 +414,8 @@ function stage() {
 // ----- Quick quiz (multiple choice): big coloured shapes to press -----
 // Three kinds of question (`q.type`): 'choice' (press one shape and it's sent), 'multi' (tick every right one,
 // then Submit) and 'order' (tap the shapes in order, each gets its number, then Submit). The ticks and numbers
-// live in `draft` until the server confirms the answer, so a redraw of the stage doesn't lose them.
+// live in `draft` until the server confirms the answer, so a redraw of the stage doesn't lose them. The buttons
+// and chips themselves are drawn by quickparts.js (the page for playing alone uses the same ones).
 
 let draft = { picks: [], sent: false }; // this phone's ticks (or tap order) for the question showing
 
@@ -432,110 +434,7 @@ function sendAnswer(e, payload) {
   return true;
 }
 
-function answer(e, option) {
-  e.preventDefault();
-  if (!sendAnswer(e, { option })) return;
-  const grid = e.currentTarget.parentElement;
-  for (const b of grid.children) b.classList.toggle(b === e.currentTarget ? 'chosen' : 'faded', true);
-}
-
-const optionText = (i) => view.q?.options?.[i] ?? null;
-
-// A "tick all" or "put in order" question: a tap ticks a shape (or gives it the next number; tapping a numbered
-// one takes its number and every later one away), and Submit sends them all.
-function togglePick(i, grid, bar) {
-  if (draft.sent) return;
-  const type = view.q.type;
-  const k = draft.picks.indexOf(i);
-  if (k < 0) draft.picks = [...draft.picks, i];
-  else draft.picks = type === 'order' ? draft.picks.slice(0, k) : draft.picks.filter((p) => p !== i);
-  navigator.vibrate?.(15);
-  showPicks(grid, bar);
-}
-
-// Puts the ticks or numbers from `draft` on the tiles, and lets Submit go once the answer is complete.
-function showPicks(grid, bar) {
-  const q = view.q;
-  [...grid.children].forEach((b, i) => {
-    const k = draft.picks.indexOf(i);
-    b.classList.toggle('ticked', k >= 0);
-    b.setAttribute('aria-pressed', k >= 0 ? 'true' : 'false');
-    b.querySelector('.pick-badge').textContent = k < 0 ? '' : q.type === 'order' ? String(k + 1) : '✓';
-  });
-  const complete = q.type === 'order' ? draft.picks.length === q.n : draft.picks.length > 0;
-  bar.querySelector('#submit-answers').disabled = !complete || draft.sent;
-  const clear = bar.querySelector('#clear-picks');
-  if (clear) clear.disabled = draft.picks.length === 0 || draft.sent;
-}
-
-// The answer buttons (and, for the kinds with a Submit button, the bar under them), as a list of elements.
-function choiceButtons() {
-  const q = view.q;
-  const picking = q.type === 'multi' || q.type === 'order';
-  const grid = h(
-    'div',
-    { class: `choices n${q.n}${q.options ? ' with-text' : ''}${picking ? ' picking' : ''}` },
-    Array.from({ length: q.n }, (_, i) =>
-      h(
-        'button',
-        {
-          class: 'choice',
-          type: 'button',
-          style: optionStyle(OPTION_COLORS[i]),
-          'aria-label': optionText(i) ?? t('quickOption', { n: i + 1 }),
-          ...(picking ? { onclick: () => togglePick(i, grid, bar) } : { onpointerdown: (e) => answer(e, i) }),
-        },
-        picking ? h('span', { class: 'pick-badge', 'aria-hidden': 'true' }) : null,
-        shapeSvg(SHAPES[i]),
-        optionText(i) ? h('span', { class: `choice-text${longWord(optionText(i))}`, dir: 'auto' }, optionText(i)) : null,
-      ),
-    ),
-  );
-  if (!picking) return [grid];
-  const submit = (e) => {
-    const payload = q.type === 'order' ? { order: draft.picks } : { options: draft.picks };
-    if (sendAnswer(e, payload)) showPicks(grid, bar);
-  };
-  const bar = h(
-    'div',
-    { class: 'answer-bar' },
-    h('p', { class: 'small' }, t(q.type === 'order' ? 'quickOrderHint' : 'quickTickHint')),
-    h(
-      'div',
-      { class: 'answer-bar-btns' },
-      q.type === 'order' ? h('button', { class: 'btn btn-quiet', type: 'button', id: 'clear-picks', onclick: () => ((draft.picks = []), showPicks(grid, bar)) }, t('quickClear')) : null,
-      h('button', { class: 'btn btn-ink', type: 'button', id: 'submit-answers', onpointerdown: submit }, t('quickSubmit')),
-    ),
-  );
-  showPicks(grid, bar);
-  return [grid, bar];
-}
-
-// One option as a coloured chip: its shape (and its text when the phones get the text). `n` puts a number in
-// front (a place in an order).
-function optionChip(i, big = false, n = null) {
-  return h(
-    'span',
-    { class: `opt-chip${big ? ' big' : ''}${n ? ' numbered' : ''}`, style: optionStyle(OPTION_COLORS[i]) },
-    n ? h('b', { class: 'chip-n' }, String(n)) : null,
-    shapeSvg(SHAPES[i]),
-    optionText(i) && !big ? h('span', { dir: 'auto' }, optionText(i)) : null,
-  );
-}
-
-// The chips for an answer: ticks as a row, an order as a numbered list.
-const answerChips = (q, a) => (q.type === 'order' ? a.order.map((p, k) => optionChip(p, false, k + 1)) : q.type === 'multi' ? a.options.map((p) => optionChip(p)) : [optionChip(a.option)]);
-
-// Is my own answer right? (`correct` is the right options, or for "put in order" the right order.)
-function mineRight(q) {
-  const rights = [].concat(q?.correct ?? []);
-  const m = q?.mine;
-  if (!m) return false;
-  const same = (list) => Array.isArray(list) && list.length === rights.length && list.every((x, k) => x === rights[k]);
-  if (q.type === 'multi') return same(m.options);
-  if (q.type === 'order') return same(m.order);
-  return rights.includes(m.option);
-}
+const optionText = (i) => quickText(view.q, i);
 
 const whereText = () => {
   const sec = view.sections[view.pos?.s];
@@ -609,7 +508,7 @@ function quickStage() {
     return [
       h('p', { class: 'kicker' }, t('quickSectionOf', { n: (view.pos?.s ?? 0) + 1, total: view.sections.length })),
       h('div', { class: 'big', dir: 'auto' }, sec?.name ?? ''),
-      h('p', { class: 'small' }, t('quickNQuestions', { n: sec?.n ?? 0 })),
+      h('p', { class: 'small' }, countText('quickNQuestions', sec?.n ?? 0)),
       scored ? h('p', { class: 'result' }, t('place', { n: view.rank, total: view.total })) : h('p', { class: 'small' }, t('lookTv')),
       scored ? gapLine() : null,
     ];
@@ -624,7 +523,7 @@ function quickStage() {
     ];
   }
   if (s === 'answer') {
-    return [q.question ? h('p', { class: 'phone-question', dir: 'auto' }, q.question) : null, ...choiceButtons(), countdown(view)];
+    return [q.question ? h('p', { class: 'phone-question', dir: 'auto' }, q.question) : null, ...choiceButtons({ q, draft, onAnswer: sendAnswer }), countdown(view)];
   }
   if (s === 'answered') {
     const one = q.type !== 'multi' && q.type !== 'order';
@@ -637,7 +536,6 @@ function quickStage() {
     ];
   }
   if (s === 'result' || s === 'ranks') {
-    const rights = [].concat(q?.correct ?? []); // the right options (any of them counts for 'choice'), or the right order
     const right = mineRight(q);
     const none = q && q.mine === null;
     const verdict = !q
@@ -655,11 +553,7 @@ function quickStage() {
         right && q.points ? h('p', { class: 'result' }, t('quickPlus', { n: pts(q.gained) })) : null,
         !q.points ? h('p', { class: 'small' }, t('quickNoPointsQ')) : null,
         right && view.you.streak >= 2 && q.points ? h('p', { class: 'streak' }, `🔥 ${t('quickStreakN', { n: view.you.streak })}`) : null,
-        !right && q.type === 'order'
-          ? h('div', { class: 'right-was' }, h('span', {}, t('quickRightOrder')), h('div', { class: 'right-chips as-list' }, rights.map((p, k) => optionChip(p, false, k + 1))))
-          : !right
-            ? h('div', { class: 'right-was' }, h('span', {}, t(rights.length > 1 ? 'quickRightWere' : 'quickRightWas')), h('div', { class: 'right-chips' }, rights.map((i) => optionChip(i))))
-            : null,
+        !right ? rightWas(q) : null,
         q.points ? h('p', { class: 'small' }, t('place', { n: view.rank, total: view.total })) : null,
         q.points ? gapLine() : null,
         reactionRow(),

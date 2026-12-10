@@ -2,6 +2,8 @@
 
 Status: **approved 2026-12-10** with all recommended answers (right answers first with points as the tie-break; questions that lost a picture or clip are left out with a note; optional name at the end; one score per link; sound effects without music; no front-page button yet; Try it yourself on the laptop). Built after the skill. Written 2026-12-10 for the owner to review. It builds on the quiz links from `share-plan.md` (Steps 1–6) and must start only after the phone-hosting step there is finished, because it touches the same shared files (`i18n.js`, `style.css`).
 
+**Progress:** all five steps built on 2026-12-10; not committed, released or deployed. This file is now the decision record: how it works is in `web.md` "Play alone" and `quick-quiz.md` "Playing alone", the owner's real-phone checklist is in `PLAN.md`, and the build notes (with every deviation from this plan) are at the end of this file.
+
 ## For the owner: what you get
 
 1. **Play a Quick quiz by yourself.** When you open a quiz link for a Quick quiz, there is a new button, **Play it yourself**, next to **Add to my quizzes**. No room, no host, no TV: the quiz runs in your own browser.
@@ -250,3 +252,102 @@ The steps run one after the other, one build agent each. Each ends with its test
 5. **Sound effects but no music?** Recommended: yes for this version.
 6. **A "Try a quiz alone" button on the front page that plays the sample Quick quiz?** Recommended: later, once you have tried playing alone on real phones.
 7. **The laptop version gets "Try it yourself" in the Share window, and its challenge links open on the website.** Recommended: yes, the same as quiz links today.
+
+## Notes from the build (for the next steps)
+
+### Steps 1 and 2 (2026-12-10)
+
+**What exists now**
+
+- `lib/sharelink.js`:
+  - `encodeShare(set, { challenge, left } = {})` → `{ fragment, chars, left, cover, challenge }`. `challenge` in the result is the tidied one that went into the link, or `null`.
+  - `decodeShare(text)` → `{ pkg, left, challenge }`.
+  - `playUrl(origin, fragment)`, `tidyChallenge(c)`, `CHALLENGE_ROOM` (300), `MAX_CHALLENGE_NAME` (20), `MAX_CHALLENGE_OF` (300), `MAX_CHALLENGE_POINTS` (1,000,000).
+- `lib/alone.js` (the state is `{ game, right, of, played }`):
+  - `ME` (`'me'`), `playable(set, left)` → `{ set, of }`, `canPlayAlone(set, left)`.
+  - `startAlone(set, { left, lang, seed, now })` → the state, or `null` when the quiz cannot be played alone.
+  - `stepAlone(state, action)` → a new state, or the same object when nothing happened.
+  - `aloneView(state)`, `resultOf(state)`, `compare(mine, theirs)`, `challengeFits(challenge, of)`.
+- `public/js/quickparts.js`:
+  - `choiceButtons({ q, draft, onAnswer })` → `[grid]` or `[grid, bar]`.
+  - `optionText(q, i)`, `optionChip(q, i, big, n)`, `answerChips(q, a)`, `mineRight(q)`, `rightWas(q)`.
+
+**Where the build differs from the plan, and why**
+
+- **A bad name does not throw the challenge away.** The plan's test list put "a long name, control characters" among the things that come back `null`, while its rule for `name` says trimmed, cleaned and cut to 20. The build follows the rule: only bad numbers (or something that is not an object) give `null`; a name is tidied, and a name that is not text counts as empty. Direction-changing characters (the ones that can flip text on screen) are removed too.
+- **`played` is kept in the state** next to `right` and `of`, because `aloneView()` must give it.
+- **`startAlone()` returns `null`** for a quiz that cannot be played alone, instead of throwing.
+- **`next` does nothing while a question is showing** (`ready`, `open`): a question cannot be skipped. It works on a section card and on a result.
+- **`left` in `encodeShare()` is used only when the quiz has no pictures of its own.** A quiz with pictures still gets its own list from `textOnly()`.
+- **An invalid `challenge` given to `encodeShare()` is left out** (the result's `challenge` is then `null`); it does not throw.
+- **`quickparts.js` also exports `optionText(q, i)` and `rightWas(q)`** (the name chosen for the "right answer was" block). `rightWas()` always returns the block; the caller decides when to show it (the phone shows it only for a wrong answer).
+- **Step 2 was a plain move**, not the fallback. `npm run e2e:quick` passed with no test changed. The 21 `quick-phone-*` screenshots were compared before and after: the layout is the same, and the differences are the ones that change on every run (random faces, the shuffle, points that depend on timing, the moving background).
+
+**What the Step 3 builder must know**
+
+- **Keep the decoded quiz and `left` as they came from the link.** Pass both to `startAlone()` and, in Step 4, to `encodeShare(set, { left, challenge })`. Do not pass the `playable()` copy to `encodeShare()`: the `left` indexes point into the full quiz.
+- **The clock:** after every step, read `state.game.deadline` (also `aloneView(state).deadline`). When it is a number, set one timer and send `{ type: 'timeout', now: Date.now() }`. A `timeout` before the deadline returns the same state. `ready` lasts 4 seconds, then the answers open by themselves.
+- **A quiz with one section** is already on "get ready" when `startAlone()` returns, with its deadline counted from the `now` you passed. Call `startAlone()` on the Start tap, not when the page loads.
+- **`seed`:** pass a random whole number (for example `Math.floor(Math.random() * 2 ** 31)`) so "put in order" questions are shuffled differently each time. The default is 1.
+- **`lang`** is only used when the quiz has that translation; `aloneView().textLang` is then that language, and `null` in the main language. `aloneView().languages` (`{ main, extra }` or `null`) is what the "Read questions in" pills need, but before the game starts use `mainLang()` and `languagesOf()` from `lib/languages.js` on the quiz.
+- **The view** is the phone's: `status` is `section`, `ready`, `answer`, `result` or `over` (`answered` and `ranks` never show, because the one answer closes the question and `next` passes the top 5). `q.mine === null` at `result` means too slow. `q.gained` is the points for this question, `q.points === 0` a no-points question. `view.sections[view.pos.s]` is the section card's `{ name, n }`. At `over`, `q` is `null`; use `resultOf(state)`.
+- **Which question out of how many:** `view.played + 1` while a question shows, and `view.of`. The last question is `view.played === view.of` at `result` (the button then says "See your result").
+- **`choiceButtons()`:** make a new `draft = { picks: [], sent: false }` for each question and keep it while that question shows. `onAnswer(e, payload)` gets `{ option }`, `{ options }` or `{ order }`: call `stepAlone(state, { type: 'answer', ...payload, now: Date.now() })`. Return `false` only if the answer did not go; anything else counts as sent. Pick-one tiles answer on `pointerdown`, Submit too; the ticking tiles use `click`.
+- **The "pick one" tiles redraw at once** when the page draws the result, so the `chosen`/`faded` classes are hardly seen. That is fine.
+- **`quickparts.js` imports `/lib/game.js`, `i18n.js` and `ui.js`**, all of which the website already serves. The tiles' `aria-label` is already the option text.
+- **For keys 1–4** there is no helper: send a click or call the same `onAnswer` yourself. The tiles are `.choices .choice` in order; Submit is `#submit-answers`.
+- **Texts reused from the phone** exist already: `quickRight`, `quickWrong`, `quickTooSlow`, `quickPlus`, `quickNoPointsQ`, `quickSectionOf`, `quickNQuestions`, `quickGetReady`, `quickSubmit`, `quickClear`, `quickRightWas`, `quickRightWere`, `quickRightOrder`.
+- **The skill's generated files were not stale** after the `sharelink.js` change (`test/skill.test.js` passed), so `npm run skill` was not run.
+
+### Step 3 (2026-12-10)
+
+**What exists now**
+
+- `public/play.html` and `public/js/play.js`, served at `/play` on the laptop (`PAGES` in server.js) and on the website (a static page). How it works is in `web.md` "Play alone".
+- `body[data-play]` names the screen: `loading`, `bad`, `cant`, `start`, `section`, `ready`, `answer`, `result`, `over`.
+- Classes and ids: `#play-card` (`.play-start` on the start screen), `.quiz-title`, `.quiz-meta`, `.play-left-out`, `.play-lang`, `.play-go` (Start), `.play-cant`, `.play-open`; `#play-game`, `#play-title`, `#play-where`, `#play-points`, `#stage`, `.play-score` (the running score), `.play-next` (Next, Next question, See your result, Play again), `.play-you-got`, `.play-end-points`, `.play-add`; `#sound-btn`.
+- Texts: the `alone…` keys in i18n.js, and `countText(key, n)` for "1 question".
+- `test/e2e-play.mjs` (`npm run e2e:play`, port 3460, in `npm run e2e`), with helpers `screen(page, name)`, `stageText()`, `labels()`, `points()`, `tapTargets()` and a fixture quiz (`quiz`: 2 sections, 5 playable questions and one picture question; `single`: one question).
+
+**Where the build differs from the plan, and why**
+
+- **"Question 4 of 15" is in the panel's header** (under the quiz title, beside the points pill), not as a line on the get-ready screen, so it also shows while answering and at the result.
+- **The Start button is `.play-go`**; `.play-start` is the start card.
+- **A quiz that can't be played alone links to the website's `/quiz`** (`shareUrl(HOSTED ? location.origin : WEBSITE, fragment)`), because the laptop server has no `/quiz` page. For the same reason "To the front page" (a bad link) and the wordmark's link are only there on the website, and **Add to my quizzes** on the end screen too (as the plan says).
+- **The Next button ignores the tap that answered.** An answer is sent on the press and the result is drawn at once, so Next can appear under the finger; it acts only on a click that began on the button itself, or from the keyboard.
+- **No glass look** on `/play` (the phone's drifting glow is `position: fixed` and would not stay inside the rounded panel). The panel is one fixed colour, `COLORS[4]`.
+- **The quiz is read in the browser's language** when it has it (as planned); the choice is not remembered between visits.
+- **Space also presses a focused answer tile or Submit** (they act on `pointerdown`, which the keyboard does not make).
+- **Small fix outside the plan:** "1 questions" now reads "1 question" (`countText()` in i18n.js; `/quiz`, the editor's list, the section cards on the TV, host and phone).
+
+**What the Step 4 builder must know**
+
+- **Three empty functions in play.js are the places for the challenge:** `startLead()` (nodes at the top of the start card, before the title), `toBeat()` (one node under the running score at a result) and `endChallenge(mine)` (nodes on the end screen between the points and **Play again**; `mine` is `resultOf(game)`). The Start button's label is in `startCard()`.
+- **`link.challenge` is already there**: the decoded challenge when `challengeFits(challenge, of)`, else `null`. `link.set`, `link.left` (as decoded, for `encodeShare(link.set, { left: link.left, challenge })`), `link.of` and `link.fragment` (the link as opened, without the `#`).
+- **`render()` redraws the whole stage** every time it runs (a step, a language button). A name field on the end screen would lose its text and focus on a redraw, so keep its value in a variable and do not call `render()` while typing; build the share row in its own element and replace only that when the link is ready.
+- **The stage has `user-select: none`** (from `.phone-team`); a text field inside needs `user-select: text`. The keys handler leaves Enter and Space alone when the focus is in an `input`, and the digits 1–4 only act while answer tiles are showing.
+- **Buttons on the coloured panel** use `.btn.btn-ink`; a quiet link is `.btn.btn-quiet` (see `.play-add`). The share row's buttons were made for the dark card, so check them on the panel at 390px.
+- **Play again** calls `startGame()` (a new seed, straight into the game). The link stays in the address the whole time, so a reload goes back to the start screen.
+- **Screens for tests:** wait with `screen(page, 'over')` and friends; never on time. Playing a whole fixture game takes about 40 seconds because "get ready" is 4 real seconds per question; `single` (one question) is the fast way to reach the end screen. To win, lose or draw against a link made in the test, `single` gives 0 or 1 right, and points decide a draw only when equal (a wrong answer on both sides is the easy draw: 0 right, 0 points).
+- **On the laptop `HOSTED` is false**: no `.play-add`, and `/quiz` does not exist there. The e2e suite runs on the laptop server; the website side (`.play-add`, the way in from `/quiz`) belongs in `e2e-web.mjs`.
+- **The sound button** state is `proquiz.aloneSound`; the page's language is `proquiz.lang`.
+
+### Steps 4 and 5 (2026-12-10)
+
+**What exists now**
+
+- play.js: `startLead()`, `toBeat()`, `endHead(mine)` (the top of the end screen, with or without a challenge), `endChallenge(mine)` (the heading, the name field, `#play-share`), `makeDare(mine)` and `drawShare(mine)`. Classes: `.play-dare`, `.play-to-beat`, `.play-outcome` (`.play-won` / `.play-lost` / `.play-draw`), `.play-versus` with two `.play-side`, `.play-dare-head`, `.play-name`, `#play-share[data-state=busy|ready|none]`, `.play-opens-on`, `.play-no-link`.
+- quiz.js: `.quiz-play` (**Play it yourself**). editor.js `shareQuiz()`: `.share-play` (**Try it yourself**).
+- Tests: the challenge blocks in `e2e-play.mjs`, the "Play it yourself" block in `e2e-web.mjs`, **Try it yourself** in `e2e-quick.mjs` and its absence for a board quiz in `e2e.mjs`.
+
+**Where the build differs from the plan, and why**
+
+- **With a challenge, the end screen's heading is who won** ("You beat Kari"), and the two score cards replace the "You got 12 of 15" line (the player's own score is the left card), so the same number is not said twice.
+- **A challenge without a name has its own end texts** ("You won the challenge", "You didn’t beat the score this time", "A draw"; the card says "The challenger"), because "You beat Somebody" reads badly. The start screen says "Somebody got …" as planned.
+- **The start card's small heading reads "You have been challenged"** instead of "Play it yourself" when the link has a challenge.
+- **While a link for a new name is being made, the old share row stays, greyed and not tappable** (a quarter of a second), instead of disappearing, so the buttons do not jump while typing.
+- **When the link cannot be made, the name field is hidden too** (a name without a link has no use). This case has no browser test: it needs a quiz of 30 or more long questions played to the end. The reader and the limits are covered in `test/sharelink.test.js`.
+- **Try it yourself has one line of explanation above it** ("Whoever gets the link can also play the quiz alone, and challenge a friend with the score"), and only shows for a quiz that can really be played alone (no problems, at least one question without a picture), not for every Quick quiz with a link.
+- **Play it yourself on the "added" card** sits on its own row under the two other buttons.
+- **Extra screenshots:** `play-end-draw.png`, `quick-editor-share.png`, `web-play-end.png`, `web-play-challenge.png`, `web-quiz-link-play-added.png`.
+- **`docs/file-format.md`** got one more line (who wins); the format itself did not change after Step 1.
