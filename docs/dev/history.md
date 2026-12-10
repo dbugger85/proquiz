@@ -137,3 +137,5 @@ The owner wanted a Quick quiz that can be played alone from a quiz link, and the
 - Also fixed on the way: "1 questions" now reads "1 question" everywhere.
 - **Release note for the owner:** the website must be deployed before or together with the laptop release, or challenge links made on a laptop open a missing page.
 - Deviations from the plan are listed in solo-plan.md ("Notes from the build"). The owner's real-phone checks are in PLAN.md.
+
+**2026-12-10, release notes.** v2.5.0 and v2.6.0 released and the website deployed the same day. The first try at the 2.6.0 GitHub release failed because `dist/web` (left by `web:deploy`) was in `dist/*`; the release command in CLAUDE.md, PLAN.md and update-and-release.md now names the five zips and `SHA256SUMS.txt` instead.
