@@ -157,3 +157,5 @@ Three additions for 2.7.0, built the same evening as 2.6.0 was released.
 - **Moved, not changed:** the unveil drawing went from display.js to `public/js/unveil.js` so the TV and `/play` share it.
 - **For the owner to try on real devices:** a quiz of your own with a sound clip on an iPhone.
 
+
+**2026-12-10, v2.7.2.** The owner found the Play alone panel "very purple" and asked for a more glass-like look. The panel is now dark frosted glass with a soft stage light (`.play-team.phone-team` at the end of style.css); the answer tiles keep their colours, and the name field and share buttons are glass too. Also saved: `docs/dev/spelling-plan.md` (anagram and spelling questions, waiting for the owner's answers).
