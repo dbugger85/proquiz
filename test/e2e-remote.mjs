@@ -83,6 +83,12 @@ try {
   assert.equal(await host.textContent('#remote-status'), 'On this Wi-Fi');
   assert.equal(await host.textContent('#join-label'), 'On this Wi-Fi');
   assert.equal(await host.isHidden('#remote-more'), true);
+  // The share buttons are for the Wi-Fi address (when this computer has one), with the same-Wi-Fi hint.
+  const waText = async (page) => decodeURIComponent((await page.getAttribute('#join-share a.share-whatsapp', 'href')).replace('https://wa.me/?text=', ''));
+  if (srv.info.phoneUrl) {
+    assert.match(await waText(host), /works only on the same Wi-Fi as me\)$/);
+    assert.equal(await host.isVisible('#join-share-hint'), true);
+  }
   assert.equal(await tv.isHidden('#qr-label'), true);
   assert.equal(await tv.locator('#qrs .qr svg').count(), 1);
 
@@ -94,6 +100,9 @@ try {
   // Where the code will be: what is happening and the download button, with the Wi-Fi code below as a stand-in.
   await host.waitForSelector('#join-wait:not([hidden]) #join-download:not([hidden])');
   assert.equal(await host.textContent('#join-label'), 'On this Wi-Fi, for now');
+  // Nothing to share while the internet address isn't there: no buttons for the players' link or the TV link.
+  for (const sel of ['#join-share', '#tv-share', '#join-share-hint']) assert.equal(await host.isHidden(sel), true, `${sel} while waiting`);
+  assert.equal(await host.locator('.join-card .share-row').count(), 0);
   await tv.waitForSelector('#tv-wait:not([hidden])');
   assert.match(await tv.textContent('#tv-wait'), /isn’t working/);
   assert.equal(await tv.textContent('#qr-label'), 'On this Wi-Fi, for now');
@@ -116,6 +125,7 @@ try {
   // Starting: the TV and the laptop say so where the code will be.
   await tv.waitForFunction(() => /Getting the internet address ready/.test(document.querySelector('#tv-wait').textContent));
   await host.waitForSelector('.join-wait[data-status=starting]');
+  assert.equal(await host.isHidden('#join-share'), true, 'still nothing to share while it starts');
   await scrollArea(host, 0);
   await host.waitForTimeout(300); // let the bar's blur catch up before the picture
   await shot(host, 'remote-host-starting');
@@ -127,6 +137,18 @@ try {
   assert.equal(await host.getAttribute('#qr', 'data-url'), FAKE_URL);
   assert.equal(await host.textContent('#join-label'), 'Over the internet');
   assert.match(await host.textContent('#remote-tv'), /trycloudflare\.com\/display/);
+  // The internet address is the one shared now: no same-Wi-Fi words, and the TV link is the internet one.
+  await host.waitForSelector('#join-share .share-row');
+  assert.equal(await waText(host), `Join my quiz on ProQuiz: ${FAKE_URL}`);
+  assert.equal(await host.isHidden('#join-share-hint'), true);
+  await host.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await host.bringToFront();
+  await host.click('#join-share .share-copy');
+  await host.waitForFunction(() => document.querySelector('#join-share .share-copy').textContent === 'Copied');
+  assert.equal(await host.evaluate(() => navigator.clipboard.readText()), FAKE_URL);
+  await host.click('#tv-share .share-copy');
+  await host.waitForFunction(() => document.querySelector('#tv-share .share-copy').textContent === 'Copied');
+  assert.equal(await host.evaluate(() => navigator.clipboard.readText()), `${FAKE_URL}/display`);
   assert.equal(await host.locator('.join-card .qr svg').count(), 1);
   // Players elsewhere can't see the TV: the Quick quiz puts the question and answers on the phones, with a note.
   await host.waitForSelector('#remote-note:not([hidden])');
@@ -145,6 +167,11 @@ try {
   await tv.waitForSelector('#remote-pin:not([hidden])');
   assert.equal(await tv.textContent('#remote-pin'), `PIN ${pin}`);
   assert.equal(await host.textContent('#remote-pin'), `PIN: ${pin}`);
+  // With a PIN the shared words end with it (the players need it); Copy link is still only the link.
+  await host.waitForFunction((pin) => decodeURIComponent(document.querySelector('#join-share a.share-whatsapp').href).endsWith(`PIN: ${pin}`), pin);
+  assert.equal(await waText(host), `Join my quiz on ProQuiz: ${FAKE_URL} PIN: ${pin}`);
+  const small = await host.$$eval('.join-card .btn', (els) => els.filter((el) => el.getClientRects().length && el.getBoundingClientRect().height < 48).map((el) => el.textContent));
+  assert.deepEqual(small, [], '48px targets on the join card');
   await scrollArea(host, 0);
   await host.waitForTimeout(300); // let the bar's blur catch up before the picture
   await shot(host, 'remote-host-on');

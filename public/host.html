@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ProQuiz – Host</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
@@ -14,6 +14,8 @@
       <span id="set-title" class="set-title"></span>
       <span class="spacer"></span>
       <button id="menu-btn" class="btn" type="button" data-t="mainMenuBtn" hidden></button>
+      <!-- The editor ("My quizzes"): in the lobby only, so nobody leaves a game by accident -->
+      <a id="my-quizzes" class="btn" href="/editor" data-t="myQuizzes" hidden></a>
       <button id="help-btn" class="btn" type="button"><span data-t="helpBtn"></span> <kbd>?</kbd></button>
       <a id="open-display" class="btn" href="/display" target="proquiz-display" data-t="openDisplay">Open TV screen</a>
     </header>
@@ -47,6 +49,19 @@
         <button id="backup-export" class="btn btn-primary btn-small" type="button" data-t="backupNow"></button>
         <button id="backup-close" class="btn btn-small btn-quiet update-close" type="button" data-t-aria-label="backupDismiss" data-t-title="backupDismiss">×</button>
       </div>
+      <!-- Nothing of the host's own yet: three ways to make a quiz (renderWelcome() in host.js); × is remembered -->
+      <div id="welcome" class="update-banner welcome-banner" hidden>
+        <div class="update-text">
+          <b data-t="welcomeTitle"></b>
+          <small data-t="welcomeLobbyText"></small>
+        </div>
+        <div class="welcome-ways">
+          <a id="welcome-write" class="btn btn-primary btn-small" href="/editor?new" data-t="welcomeWrite"></a>
+          <a id="welcome-ai" class="btn btn-small" href="/editor?ai" data-t="welcomeAi"></a>
+          <a id="welcome-import" class="btn btn-small" href="/editor?import" data-t="welcomeImport"></a>
+        </div>
+        <button id="welcome-close" class="btn btn-small btn-quiet update-close" type="button" data-t-aria-label="welcomeDismiss" data-t-title="welcomeDismiss">×</button>
+      </div>
       <div id="resume" class="resume" hidden>
         <div>
           <h2 data-t="resumeTitle"></h2>
@@ -76,10 +91,17 @@
         <p id="room-code" class="room-code" hidden></p>
         <div id="qr" class="qr"></div>
         <p id="url" class="url"></p>
+        <!-- Share / WhatsApp / Copy link for the players' link (renderShare() in host.js, share.js) -->
+        <div id="join-share" class="join-share" hidden></div>
+        <p id="join-share-hint" class="hint share-wifi-hint" data-t="shareWifiHint" hidden></p>
         <p id="remote-pin" class="pin-line" hidden></p>
         <p id="remote-tv" class="hint" hidden></p>
         <p id="join-hint" class="hint" data-t="hostOnLaptopHint"></p>
+        <!-- A phone-sized screen with no TV open: does this quiz need one? (renderTvNeed() in host.js) -->
+        <p id="tv-need" class="tv-need" hidden></p>
         <p id="tv-url" class="hint" hidden></p>
+        <!-- Share TV link / Copy TV link -->
+        <div id="tv-share" class="join-share tv-share" hidden></div>
         <p id="hosted-hint" class="hint" data-t="hostedHint" hidden></p>
         <!-- The website version: the quiz's pictures and clips going into the room -->
         <p id="media-progress" class="hint media-progress" role="status" hidden></p>

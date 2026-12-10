@@ -42,7 +42,16 @@ This file holds the owner's decisions, the status and the open items. What was b
 
 **How to release:** bump with `npm version X.Y.Z --no-git-tag-version`, commit, push, `npm run build`, then `gh release create vX.Y.Z dist/* --title "ProQuiz X.Y.Z" --notes-file <notes> --latest`. Upload **everything in dist/**, including `SHA256SUMS.txt`, or Update now refuses the release. Start the notes with one friendly summary sentence: the lobby's update banner shows the first paragraph.
 
-**Waiting for the owner:**
+**Released as v2.5.0 on 2026-12-10 (website deployed the same day):** easy to start, easy to share, hosting from a phone. One sample per quiz type, a quiz shared as a link or a file (Share and Import in the editor, the website's "You got a quiz" page), **Make a quiz** on the front page, **My quizzes** and a welcome in the lobby and the editor, Share / WhatsApp / Copy for the join link and the TV link, and the host screen working on a phone during the game. Decisions and build notes: `docs/dev/share-plan.md`; the build log: `docs/dev/history.md`. When it is released, the website needs `npm run web:deploy` too (never during a game): links made on the laptop only open once the website has the `/quiz` page.
+
+**Waiting for the owner after 2.5.0 (real phones, cannot be tested here):**
+1. A long quiz link through WhatsApp (phone to phone, and from WhatsApp on a computer): does it arrive whole and open? If WhatsApp cuts it, the WhatsApp button will be hidden for long links.
+2. Share the quiz file from an iPhone and from an Android phone: does WhatsApp appear, does the file arrive and import? (Android probably only downloads it; then attach it in WhatsApp yourself.)
+3. Host a Quick quiz from a phone on the website: share the join link to a group, come back, play; lock and unlock the phone once in the middle of the game. Does the screen stay on, and is the game there when you come back?
+4. A board quiz from a phone with the TV link opened on a TV or a laptop. Also how the bottom buttons sit on a phone with a notch and a home bar, and with the address bar showing.
+5. The new Norwegian texts read by a native speaker.
+
+**Waiting for the owner (older):**
 - The Windows test of **Update now**: install 2.3.0 by hand (from the v2.3.0 release page, not "latest"), press Update now, check that the black window stays, the page says "ProQuiz was updated to 2.3.1", `ProQuiz.old.exe` appears, and Quit ProQuiz stops it. Also note any SmartScreen or firewall prompt.
 - Whether the new icon looks right on `ProQuiz.exe` in Windows.
 - The loudness of the new 80 % defaults, by ear.

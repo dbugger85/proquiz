@@ -11,6 +11,7 @@ import { FORMAT_VERSION, UPGRADES, upgradeExport, formatVersionOf, FormatError }
 import { validateSet, usedFiles } from '../lib/validate.js';
 import { startServer, louderSettings } from '../server.js';
 import { DEFAULT_SETTINGS } from '../lib/game.js';
+import { BUILT_IN, SAMPLES, TWIN, shownQuizzes } from '../lib/store-core.js';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'proquiz-export-'));
 const bytes = (seed, n = 300) => Buffer.from(Array.from({ length: n }, (_, i) => (i * 31 + seed * 7) % 256));
@@ -353,4 +354,19 @@ test('a quiz with extra languages exports and imports with its translations; one
   const file = JSON.parse(readFileSync(join(from.filesDir, '..', 'sets', `${plainId}.json`), 'utf8'));
   assert.deepEqual(Object.keys(file), ['v', 'title', 'description', 'cover', 'categories', 'round2', 'final', 'credits']);
   assert.doesNotMatch(JSON.stringify(file), /"lang"|"languages"|"translations"/);
+});
+
+test('one sample per kind of quiz is shown: the pair of the page language, plus the chosen one; own quizzes untouched', () => {
+  const list = [...BUILT_IN.map((id) => ({ id, builtIn: true })), { id: 'mine', builtIn: false }, { id: 'sample-2', builtIn: false }];
+  const ids = (...args) => shownQuizzes(list, ...args).map((q) => q.id);
+  assert.deepEqual(ids('en'), ['sample', 'quick-sample', 'mine', 'sample-2']);
+  assert.deepEqual(ids('no'), ['eksempel', 'lynquiz', 'mine', 'sample-2']);
+  assert.deepEqual(ids('no', 'sample'), ['sample', 'eksempel', 'lynquiz', 'mine', 'sample-2'], 'the chosen quiz stays');
+  assert.deepEqual(ids('en', 'mine'), ['sample', 'quick-sample', 'mine', 'sample-2']);
+  assert.deepEqual(ids('xx'), ids('en'), 'an unknown language shows the English pair');
+  assert.deepEqual(Object.values(SAMPLES).flat().sort(), [...BUILT_IN].sort());
+  for (const id of BUILT_IN) {
+    assert.equal(TWIN[TWIN[id]], id);
+    assert.notEqual(SAMPLES.en.includes(id), SAMPLES.en.includes(TWIN[id]), 'a twin is in the other language');
+  }
 });

@@ -129,6 +129,179 @@ try {
   await blue.waitForSelector('#team:not([hidden])'); // Blue never re-joined, and is back in its team
   await green.screenshot({ path: `${shots}/single-4-late-team.png` });
 
+  // ----- Hosting from a phone (390×844) with no TV: the host view with the answers, one column, controls at the bottom -----
+  await host.close();
+  const handCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  // (Headless Chromium grants no real Wake Lock: a pretend one counts the requests.)
+  await handCtx.addInitScript(() => {
+    window.__wake = 0;
+    Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => ((window.__wake += 1), { released: false, addEventListener() {} }) }, configurable: true });
+  });
+  const hand = await handCtx.newPage();
+  hand.on('pageerror', (e) => errors.push(`phone host: ${e.message}`));
+  hand.on('console', (m) => m.type() === 'error' && errors.push(`phone host: ${m.text()}`));
+  hand.on('dialog', (d) => {
+    errors.push(`phone host: a browser ${d.type()} appeared: ${d.message()}`);
+    d.dismiss().catch(() => {});
+  });
+  await hand.goto(`${base}/host`);
+  const phase = (p, timeout = 8000) => hand.waitForSelector(`body[data-phase=${p}]`, { state: 'attached', timeout });
+  // Everything the host can press is on screen, at least 48px, and nothing is wider than the window.
+  const fits = async (name) => {
+    const bad = await hand.evaluate(() => {
+      const out = [];
+      if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push('the page is wider than the window');
+      for (const el of document.querySelectorAll('.controls .btn, .host-main button, .host-bar .btn')) {
+        const r = el.getBoundingClientRect();
+        if (!el.getClientRects().length) continue;
+        if (r.height < 48 || r.width < 48) out.push(`small: ${el.textContent}`);
+        if (r.left < 0 || r.right > innerWidth + 0.5) out.push(`off the side: ${el.textContent}`);
+      }
+      for (const el of document.querySelectorAll('.controls .btn')) {
+        const r = el.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > innerHeight + 0.5) out.push(`off screen: ${el.textContent}`);
+      }
+      return out;
+    });
+    assert.deepEqual(bad, [], name);
+  };
+  const snap = async (name) => {
+    await hand.waitForTimeout(300);
+    await fits(name);
+    await hand.screenshot({ path: `${shots}/${name}.png` });
+  };
+  await phase('board');
+  // The host view by itself (no TV view, no red warning), and the screen is asked to stay on after the first tap.
+  await hand.waitForSelector('.host-game .host-board');
+  assert.equal(await hand.locator('.stage-area').count(), 0, 'the TV view is not even loaded');
+  assert.equal(await hand.locator('.peek-note').count(), 0);
+  await snap('host-phone-board-1-board');
+  await hand.tap('.host-board .col:nth-child(1) .tile:nth-child(4)'); // Capitals 300
+  await phase('reading');
+  assert.ok((await hand.evaluate(() => window.__wake)) >= 1, 'the host page asks the screen to stay on');
+  assert.match(await hand.locator('.host-q .answer').innerText(), /\S/);
+  await snap('host-phone-board-2-reading');
+  await hand.tap('.controls .btn-primary');
+  await phase('armed');
+  await snap('host-phone-board-3-armed');
+  await red.waitForSelector('.buzzer.live');
+  await red.click('.buzzer');
+  await phase('answering');
+  assert.equal(await hand.isVisible('.controls .btn-good'), true);
+  assert.equal(await hand.isVisible('.controls .btn-bad'), true);
+  await snap('host-phone-board-4-answering');
+  await hand.tap('.controls .btn-good');
+  await phase('revealed');
+  await snap('host-phone-board-5-revealed');
+  // The switch to the TV view (for mirroring the phone) and back.
+  await hand.tap('.controls .view-switch');
+  await hand.waitForSelector('.stage-area:not([hidden]) iframe');
+  await hand.frameLocator('.stage-area iframe').locator('.tv-q .answer').waitFor();
+  await snap('host-phone-board-6-tv-view');
+  await hand.tap('.controls .view-switch');
+  await hand.waitForSelector('.host-game .host-q');
+  assert.equal(await hand.locator('.peek-note').count(), 0);
+  await hand.tap('.controls .btn-primary');
+  await phase('board');
+  // The final round: bets and answers straight through the server, the judging on the phone.
+  await hand.tap('.controls .btn:has-text("End")');
+  await hand.waitForSelector('dialog.pq-modal[open]');
+  await hand.waitForTimeout(250);
+  await hand.screenshot({ path: `${shots}/host-phone-dialog.png` });
+  await hand.tap('dialog.pq-modal[open] button[value=ok]');
+  // (The sample quiz has a round 2: its intro, its board, and that one ended too.)
+  await phase('round2');
+  await snap('host-phone-board-6b-round2');
+  await hand.tap('.controls .btn-primary');
+  await phase('board');
+  await hand.tap('.controls .btn:has-text("End")');
+  await hand.waitForSelector('dialog.pq-modal[open]');
+  await hand.tap('dialog.pq-modal[open] button[value=ok]');
+  await phase('finalWager');
+  for (const tm of state().teams) if (!(tm.id in state().final.wagers)) srv.hub.dispatch({ type: 'wager', teamId: tm.id, amount: 0 });
+  await snap('host-phone-board-7-final-wager');
+  await hand.tap('.controls .btn-primary');
+  await phase('finalQuestion');
+  for (const tm of state().teams) srv.hub.dispatch({ type: 'finalAnswer', teamId: tm.id, text: tm.name === 'Blue Steel' ? 'Hardangerfjorden, I think, or maybe not' : 'Sognefjorden' });
+  await snap('host-phone-board-8-final-question');
+  await hand.tap('.controls .btn-primary');
+  await phase('finalJudge');
+  assert.equal(await hand.locator('.controls .team-btn').count(), 0, 'the rows have the buttons already');
+  await hand.tap('.final-row:nth-child(1) .btn-good');
+  await hand.waitForSelector('.final-row:nth-child(1) .btn-good.on');
+  await hand.tap('.final-row:nth-child(2) .btn-bad');
+  await hand.waitForSelector('.final-row:nth-child(2) .btn-bad.on');
+  await snap('host-phone-board-9-final-judge');
+  await hand.tap('.controls .btn-primary');
+  await hand.waitForSelector('dialog.pq-modal[open]'); // one team is not judged yet
+  await hand.tap('dialog.pq-modal[open] button[value=ok]');
+  await phase('over');
+  await snap('host-phone-board-10-over');
+  await hand.tap('.controls .btn-primary');
+  await hand.waitForSelector('dialog.pq-modal[open]');
+  await hand.tap('dialog.pq-modal[open] button[value=ok]');
+  await phase('lobby');
+
+  // The lobby on the phone: honest words about the TV. A board quiz has to reach the players somehow.
+  await hand.waitForSelector('#tv-need:not([hidden])');
+  assert.equal(await hand.textContent('#tv-need'), 'Players need to see the questions. Read them aloud, or open the TV link on any screen');
+  assert.equal(await hand.isVisible('#join-hint'), false, 'no "drag the TV window" on a phone');
+  assert.equal(await hand.isVisible('#tv-share .share-copy'), true);
+  await hand.evaluate(() => document.querySelector('#url').scrollIntoView({ block: 'start' }));
+  await snap('host-phone-lobby-board');
+  // A Quick quiz that shows the questions on the phones needs no TV; with that turned off it does.
+  await hand.selectOption('#set-picker', 'quick-sample');
+  await hand.waitForSelector('body[data-mode=quick]', { state: 'attached' });
+  await hand.waitForFunction(() => document.querySelector('#tv-need').textContent.startsWith('No TV needed'));
+  await hand.evaluate(() => document.querySelector('#url').scrollIntoView({ block: 'start' }));
+  await snap('host-phone-lobby-quick');
+  srv.hub.dispatch({ type: 'settings', settings: { quickPhoneText: false } });
+  await hand.waitForFunction(() => document.querySelector('#tv-need').textContent.startsWith('Players need to see'));
+  srv.hub.dispatch({ type: 'settings', settings: { quickPhoneText: true, lang: 'no' } });
+  await hand.waitForFunction(() => document.querySelector('#tv-need').textContent.startsWith('Dere trenger ingen TV'));
+  srv.hub.dispatch({ type: 'settings', settings: { lang: 'en' } });
+  await hand.waitForFunction(() => document.querySelector('#tv-need').textContent.startsWith('No TV needed'));
+  // With a TV open the words go away.
+  const lobbyTv = await open('/display', { width: 1280, height: 720 }, 'lobby tv');
+  await hand.waitForSelector('#tv-need[hidden]', { state: 'attached' });
+  await lobbyTv.close();
+  await hand.waitForSelector('#tv-need:not([hidden])');
+
+  // A Quick quiz from the phone, no TV: the right answer is marked for the host from the start.
+  await hand.evaluate(() => document.querySelector('#start').scrollIntoView({ block: 'center' }));
+  await hand.tap('#start');
+  await phase('section');
+  await hand.waitForSelector('.host-game');
+  assert.equal(await hand.locator('.stage-area:not([hidden])').count(), 0, 'the host view again in a new game');
+  await snap('host-phone-quick-1-section');
+  await hand.tap('.controls .btn-primary');
+  await phase('ready');
+  await snap('host-phone-quick-2-ready');
+  await hand.tap('.controls .btn-primary');
+  await phase('open');
+  assert.ok((await hand.locator('.host-quick .quick-opt.right, .host-quick .right').count()) >= 1, 'the host sees the right answer while it is open');
+  const [first, ...rest] = state().teams;
+  srv.hub.dispatch({ type: 'answer', teamId: first.id, option: state().q.correct[0] });
+  await hand.waitForSelector('.score-row.answered');
+  await snap('host-phone-quick-3-open');
+  for (const tm of rest) srv.hub.dispatch({ type: 'answer', teamId: tm.id, option: (state().q.correct[0] + 1) % 4 });
+  await phase('result');
+  await snap('host-phone-quick-4-result');
+  await hand.tap('.controls .btn-primary');
+  await phase('ranks');
+  await snap('host-phone-quick-5-ranks');
+  // The scores are a tap away, with Adjust big enough for a thumb.
+  await hand.tap('.host-side .side-toggle');
+  await hand.waitForSelector('.host-side.open .score-row .tools button');
+  assert.deepEqual(await hand.$$eval('.host-side .tools button', (els) => els.filter((el) => el.getClientRects().length && el.getBoundingClientRect().height < 48).map((el) => el.textContent)), []);
+  await snap('host-phone-quick-6-scores');
+  await hand.tap('.host-side .side-toggle');
+  // On to the end through the server (the same steps the button sends).
+  for (let k = 0; k < 200 && state().phase !== 'over'; k++) srv.hub.dispatch({ type: 'next', now: Date.now() });
+  await phase('over');
+  await snap('host-phone-quick-7-over');
+  await handCtx.close();
+
   assert.deepEqual(errors, []);
   console.log('e2e single screen: all good. Screenshots in test/screenshots/single-*');
 } catch (err) {

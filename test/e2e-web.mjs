@@ -199,6 +199,10 @@ try {
   // Norwegian, remembered.
   await home.click('#lang-no');
   assert.equal(await home.textContent('h1'), 'Quizkveld med mobilen som buzzer');
+  assert.match(await home.textContent('#code-error'), /ser ikke ut som en romkode/, 'the message follows the language');
+  await home.click('#lang-en');
+  assert.match(await home.textContent('#code-error'), /6 letters and numbers/);
+  await home.click('#lang-no');
   await home.reload();
   await home.waitForSelector('#code');
   assert.equal(await home.textContent('h1'), 'Quizkveld med mobilen som buzzer');
@@ -206,6 +210,15 @@ try {
   // Every tap target is at least 48px.
   const small = await home.$$eval('button, a.btn, input', (els) => els.filter((el) => el.getBoundingClientRect().height < 48).map((el) => el.id || el.textContent));
   assert.deepEqual(small, []);
+  // The hosting card: Host a game and Make a quiz, side by side.
+  assert.deepEqual(await home.$$eval('.home-host .home-actions a', (els) => els.map((el) => [el.id, el.textContent, el.getAttribute('href')])), [
+    ['host-btn', 'Host a game', '/host'],
+    ['make-btn', 'Make a quiz', '/editor'],
+  ]);
+  assert.match(await home.textContent('.home-host p'), /laptop, tablet or phone/);
+  await home.locator('.home-foot').scrollIntoViewIfNeeded();
+  await shot(home, 'web-home-host');
+  await home.evaluate(() => scrollTo(0, 0));
 
   // ----- The host makes a room -----
   await home.click('#host-btn');
@@ -221,6 +234,26 @@ try {
   assert.match(await host.textContent('#url'), new RegExp(`/r/${code}$`));
   assert.match(await host.textContent('#join-hint'), /type the code/);
   assert.match(await host.textContent('#tv-url'), new RegExp(`/r/${code}/display`));
+  // Finding your way: My quizzes in the bar, and (nothing of the host's own yet) the welcome with its three ways.
+  assert.equal(await host.getAttribute('#my-quizzes', 'href'), '/editor');
+  assert.equal(await host.isVisible('#my-quizzes'), true);
+  await host.waitForSelector('#welcome:not([hidden])');
+  assert.deepEqual(await host.$$eval('#welcome a', (els) => els.map((el) => el.getAttribute('href'))), ['/editor?new', '/editor?ai', '/editor?import']);
+  // Share the join link: the room's address and the room code in the words; Copy link gives the address alone.
+  await host.waitForSelector('#join-share .share-row');
+  const joinWords = () => host.$eval('#join-share a.share-whatsapp', (a) => decodeURIComponent(a.getAttribute('href').replace('https://wa.me/?text=', '')));
+  assert.equal(await joinWords(), `Join my quiz on ProQuiz: ${base}/r/${code} (room code ${code})`);
+  await hidden(host, '#join-share-hint'); // nothing about Wi-Fi on the website
+  await contexts.home.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await host.bringToFront();
+  await host.click('#join-share .share-copy');
+  await host.waitForFunction(() => document.querySelector('#join-share .share-copy').textContent === 'Copied');
+  assert.equal(await host.evaluate(() => navigator.clipboard.readText()), `${base}/r/${code}`);
+  // The TV link has its own smaller row.
+  assert.deepEqual(await host.$$eval('#tv-share .btn', (els) => els.map((el) => el.textContent)), ['Copy TV link']);
+  await host.click('#tv-share .share-copy');
+  await host.waitForFunction(() => document.querySelector('#tv-share .share-copy').textContent === 'Copied');
+  assert.equal(await host.evaluate(() => navigator.clipboard.readText()), `${base}/r/${code}/display`);
   assert.equal(await host.locator('#qr svg').count(), 1);
   assert.match(await host.textContent('#about-line'), /ProQuiz \d+\.\d+\.\d+/);
   // The laptop-only parts are gone: Quit, the tunnel, the new-version tick, own music. Branding stays (below).
@@ -235,9 +268,37 @@ try {
   await host.click('#group-remote > summary');
   // The quiz picker offers the built-in quizzes.
   await host.waitForSelector('#set-picker option[value=quick-sample]', { state: 'attached' });
-  assert.deepEqual(await host.$$eval('#set-picker option', (els) => els.map((el) => el.value)), ['sample', 'eksempel', 'quick-sample', 'lynquiz']);
+  // One sample per kind of quiz: the pair in the page's language. Switching the lobby to Norsk shows the Norwegian
+  // pair and, with nobody in the room yet, swaps the chosen sample for its Norwegian twin; and back again.
+  const picks = () => host.$$eval('#set-picker option', (els) => els.map((el) => el.value));
+  assert.deepEqual(await picks(), ['sample', 'quick-sample']);
+  assert.equal(await host.inputValue('#set-picker'), 'sample');
+  await host.click('label:has(> input[name=lang][value=no])');
+  await host.waitForFunction(() => document.querySelector('#set-picker').value === 'eksempel' && document.querySelectorAll('#set-picker option').length === 2);
+  assert.deepEqual(await picks(), ['eksempel', 'lynquiz']);
+  await host.click('label:has(> input[name=lang][value=en])');
+  await host.waitForFunction(() => document.querySelector('#set-picker').value === 'sample' && document.querySelectorAll('#set-picker option').length === 2);
+  assert.deepEqual(await picks(), ['sample', 'quick-sample']);
   await host.evaluate(() => (document.querySelector('.host > .lobby').scrollTop = 0)); // the group clicks scrolled it
+  await host.waitForFunction(() => document.querySelector('#tv-share .share-copy').textContent === 'Copy TV link'); // "Copied" has gone
   await shot(host, 'web-host-lobby');
+  // The lobby on a phone: one row in the bar with My quizzes (no Keys, no Open TV screen), and the join card's
+  // share buttons, the TV link's too, on screen and big enough.
+  await host.setViewportSize({ width: 390, height: 844 });
+  assert.ok((await host.evaluate(() => document.querySelector('.host-bar').offsetHeight)) < 80, 'the bar stays one row');
+  assert.equal(await host.isVisible('#my-quizzes'), true);
+  assert.equal(await host.isVisible('#help-btn'), false);
+  assert.equal(await host.isVisible('#open-display'), false);
+  assert.equal(await host.isVisible('#join-share .share-copy'), true);
+  assert.equal(await host.isVisible('#tv-share .share-copy'), true);
+  assert.doesNotMatch(await host.textContent('#tv-url'), /Open TV screen/, 'the hint does not point at a button that is not there');
+  assert.deepEqual(await host.$$eval('#welcome a, #welcome button, .host-bar .btn, .join-card .btn', (els) => els.filter((el) => el.getClientRects().length && el.getBoundingClientRect().height < 48).map((el) => el.id || el.textContent)), []);
+  assert.ok(await host.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'nothing wider than the window');
+  await shot(host, 'web-host-lobby-phone');
+  await host.evaluate(() => document.querySelector('#url').scrollIntoView({ block: 'start' }));
+  await shot(host, 'web-host-lobby-phone-share');
+  await host.setViewportSize({ width: 1366, height: 768 });
+  await host.evaluate(() => (document.querySelector('.host > .lobby').scrollTop = 0));
 
   // ----- The TV and three phones join with the code -----
   const tv = await open(`/r/${code}/display`, { width: 1920, height: 1080 }, 'tv');
@@ -267,9 +328,10 @@ try {
   await shot(red, 'web-phone-joined');
 
   // ----- One board question of the sample quiz -----
-  // Start first sends the quiz's pictures and clips into the room (web-plan.md §3): nothing there before, both after.
+  // The quiz's pictures and clips are in the room (web-plan.md §3): choosing a quiz sends them (the language switch
+  // above chose the sample again), and Start checks them once more.
   const roomFiles = async () => (await (await fetch(`${base}/r/${code}/files`, { headers: { 'x-proquiz-key': saved.key } })).json()).files.map((f) => f.name).sort();
-  assert.deepEqual(await roomFiles(), []);
+  assert.deepEqual(await roomFiles(), ['sample-flag-japan.svg', 'sample-mercury.svg', 'sample-twinkle.mp3']);
   await host.click('#start');
   await host.waitForSelector('.host-board');
   assert.deepEqual(await roomFiles(), ['sample-flag-japan.svg', 'sample-mercury.svg', 'sample-twinkle.mp3']);
@@ -373,7 +435,34 @@ try {
   assert.equal((await host.evaluate(() => JSON.parse(localStorage.getItem('proquiz.room')).code)), code);
   await shot(host, 'web-host-refreshed');
   // And a stranger's browser can't be the host of this room: a fresh context has no key, so it makes its own room.
-  const other = await open('/host', { width: 1366, height: 768 }, 'other-host');
+  // (Its sockets are counted and can be "frozen" for the watchdog step near the end: a socket that still says it
+  // is open but never hears anything again, which is what a phone leaves behind after a trip to another app.)
+  const other = await open('/host', { width: 1366, height: 768 }, 'other-host', {
+    init: () => {
+      const Real = window.WebSocket;
+      window.__sockets = [];
+      window.__pings = 0;
+      window.WebSocket = class extends Real {
+        constructor(...args) {
+          super(...args);
+          window.__sockets.push(this);
+        }
+        set onmessage(fn) {
+          super.onmessage = fn && ((e) => {
+            if (this.__frozen) return;
+            if (String(e.data).startsWith('{"type":"ping"')) window.__pings += 1;
+            fn(e);
+          });
+        }
+        set onclose(fn) {
+          super.onclose = fn && ((e) => this.__frozen || fn(e));
+        }
+        send(data) {
+          if (!this.__frozen) super.send(data);
+        }
+      };
+    },
+  });
   await other.waitForSelector('#room-code:not([hidden])');
   const otherCode = (await other.textContent('#room-code')).trim();
   assert.notEqual(otherCode, code);
@@ -443,6 +532,9 @@ try {
   await host.waitForSelector('#remote-pin-row:not([hidden])');
   const pin = (await host.textContent('#remote-pin-show')).match(/PIN: (\d{4})/)[1];
   await host.waitForFunction((p) => document.querySelector('#remote-pin')?.textContent.includes(p), pin); // the join card shows it
+  // …and the words for sharing the join link end with it (the TV link's words never have it: its row has no PIN at all).
+  await host.waitForFunction((p) => decodeURIComponent(document.querySelector('#join-share a.share-whatsapp').href).endsWith(`PIN: ${p}`), pin);
+  assert.equal(await joinWords(), `Join my quiz on ProQuiz: ${base}/r/${code} (room code ${code}) PIN: ${pin}`);
   assert.match(await host.textContent('#remote-status'), new RegExp(`PIN: ${pin}`));
   await host.evaluate(() => (document.querySelector('.host > .lobby').scrollTop = 0));
   await shot(host, 'web-pin-host');
@@ -477,8 +569,14 @@ try {
   assert.equal(await host.isVisible('#edit-set'), true);
   await hidden(host, '#backup');
   const ed = await open('/editor', { width: 1366, height: 768 }, 'editor', { context: 'home' }); // the same browser as the host: the same IndexedDB
+  // Nothing of the host's own yet: the three ways to make a quiz, with the samples in the list.
+  await ed.waitForSelector('.ed-welcome');
+  assert.equal(await ed.locator('.ed-welcome-card').count(), 3);
+  assert.equal(await ed.locator('.ed-note').count(), 0);
+  await shot(ed, 'web-editor-welcome');
+  await ed.click('#quiz-list .ed-item:has-text("Sample quiz")');
   await ed.waitForSelector('.ed-note'); // the built-in sample is read-only
-  assert.equal(await ed.locator('#quiz-list .ed-row').count(), 4, 'the four built-in quizzes');
+  assert.equal(await ed.locator('#quiz-list .ed-row').count(), 2, 'the two samples of the page language');
   await hidden(ed, '#backup');
   await shot(ed, 'web-editor-sample');
   // A new quiz: its answer picture is a small SVG, kept as it is and named after its content like on the laptop.
@@ -643,6 +741,94 @@ try {
   await ed.waitForFunction(() => /^Pictures and clips: 0\.\d MB of 48 MB$/.test(document.querySelector('.ed-media-size')?.textContent ?? ''));
   await shot(ed, 'web-editor-imported');
 
+  // ----- Share a quiz as a link: on the website the link points at this site -----
+  await contexts.home.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await ed.bringToFront();
+  await ed.click('.ed-head .ed-share');
+  await ed.waitForSelector('#share-dialog[open] .share-row');
+  assert.match(await ed.textContent('#share-form .share-note'), /text-only copy[\s\S]*\(3\):/);
+  assert.doesNotMatch(await ed.textContent('#share-form'), /The link opens on/); // only the laptop says where
+  assert.equal(await ed.locator('#share-form .share-native').count(), 0); // no share sheet in this browser
+  await ed.click('#share-form .share-copy');
+  await ed.waitForFunction(() => document.querySelector('#share-form .share-copy').textContent === 'Copied');
+  const quizLink = await ed.evaluate(() => navigator.clipboard.readText());
+  assert.ok(quizLink.startsWith(`${base}/quiz#d1.`), quizLink.slice(0, 60));
+  await shot(ed, 'web-editor-share');
+  await ed.click('#share-form .ed-dialog-actions button');
+  assert.equal(await ed.evaluate(async () => (await import('/js/quizapi.js')).store.lastExport()), null, 'opening Share is no backup');
+  // The unfinished quiz as a link too (for the page's "needs fixing" line below).
+  const draftLink = await ed.evaluate(async (id) => {
+    const { encodeShare, shareUrl } = await import('/lib/sharelink.js');
+    const { set } = await (await import('/js/quizapi.js')).store.get(id);
+    return shareUrl(location.origin, (await encodeShare(set)).fragment);
+  }, ownId);
+
+  // ----- The "You got a quiz" page: somebody else's browser opens the link -----
+  const got = await open(quizLink.slice(base.length), { width: 1366, height: 768 }, 'quiz link', { context: 'friend' });
+  await got.waitForSelector('#quiz-card .quiz-add');
+  assert.equal(await got.textContent('#quiz-card h1'), 'You got a quiz');
+  assert.equal(await got.textContent('#quiz-card .quiz-title'), 'Fra laptopen');
+  assert.match(await got.textContent('#quiz-card .quiz-meta'), /^Board quiz · \d+ questions$/);
+  assert.equal(await got.textContent('#quiz-card .quiz-desc'), fixture.set.description.split('\n')[0]);
+  assert.match(await got.textContent('#quiz-card .quiz-names'), /Capitals · Movies · Science/);
+  assert.equal(await got.textContent('#quiz-card .quiz-no-media'), 'It came without pictures and clips. Questions that had one: 3');
+  assert.equal(await got.locator('#quiz-card .quiz-fix').count(), 0);
+  assert.match(await got.textContent('#quiz-card .quiz-laptop'), /paste it under Import there/);
+  const smallOnQuiz = (page) => page.$$eval('.home-main .btn, .home-main a', (els) => els.filter((el) => el.getBoundingClientRect().height < 48 || el.getBoundingClientRect().width < 48).map((el) => el.textContent));
+  assert.deepEqual(await smallOnQuiz(got), [], '48px targets on the quiz page');
+  await shot(got, 'web-quiz-link');
+  // Norwegian, and remembered like on the front page.
+  await got.click('#lang-no');
+  assert.equal(await got.textContent('#quiz-card h1'), 'Du har fått en quiz');
+  await got.click('#lang-en');
+  // Add: the quiz is in this browser's quizzes, and the link is out of the address (a reload adds nothing more).
+  const friendQuizzes = () => got.evaluate(async () => (await (await import('/js/store-browser.js')).createBrowserStore().list()).filter((q) => !q.builtIn).map((q) => q.title));
+  assert.deepEqual(await friendQuizzes(), []);
+  await got.click('#quiz-card .quiz-add');
+  await got.waitForSelector('#quiz-card .quiz-host');
+  assert.match(await got.textContent('#quiz-card h1'), /Added to your quizzes/);
+  assert.equal(await got.evaluate(() => location.hash), '');
+  assert.deepEqual(await friendQuizzes(), ['Fra laptopen']);
+  const friendId = (await got.getAttribute('#quiz-card .quiz-edit', 'href')).replace('/editor#', '');
+  assert.match(friendId, /^fra-laptopen-[0-9a-f]{6}$/);
+  const friendSet = await got.evaluate(async (id) => (await (await import('/js/store-browser.js')).createBrowserStore().get(id)).set, friendId);
+  assert.equal(friendSet.categories[0].questions[0].image, undefined, 'no pictures come through a link');
+  assert.equal(friendSet.cover, undefined);
+  assert.deepEqual(await smallOnQuiz(got), []);
+  await shot(got, 'web-quiz-link-added');
+  // Host a game with it: the host page opens a room with the quiz chosen.
+  await got.click('#quiz-card .quiz-host');
+  await got.waitForSelector('#lobby:not([hidden])');
+  await got.waitForFunction((id) => document.querySelector('#set-picker')?.value === id && document.querySelector('#set-title').textContent === 'Fra laptopen', friendId);
+  await got.close();
+  // On a phone, an unfinished quiz: it can still be added, and then opens in the editor only.
+  const gotPhone = await open(draftLink.slice(base.length), { width: 390, height: 844 }, 'quiz link phone', { context: 'friend-phone' });
+  await gotPhone.waitForSelector('#quiz-card .quiz-add');
+  assert.equal(await gotPhone.textContent('#quiz-card .quiz-title'), 'Nettquiz');
+  assert.equal(await gotPhone.textContent('#quiz-card .quiz-fix'), 'It needs some fixing before it can be played');
+  assert.match(await gotPhone.textContent('#quiz-card .quiz-no-media'), /Questions that had one: 1$/);
+  assert.ok(await gotPhone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing wider than the phone');
+  assert.deepEqual(await smallOnQuiz(gotPhone), []);
+  await shot(gotPhone, 'web-quiz-link-phone');
+  await gotPhone.click('#quiz-card .quiz-add');
+  await gotPhone.waitForSelector('#quiz-card .quiz-edit');
+  assert.equal(await gotPhone.locator('#quiz-card .quiz-host').count(), 0);
+  // A reload after adding does not add it again (the link is out of the address).
+  const phoneQuizzes = () => gotPhone.evaluate(async () => (await (await import('/js/store-browser.js')).createBrowserStore().list()).filter((q) => !q.builtIn).length);
+  assert.equal(await phoneQuizzes(), 1);
+  await gotPhone.reload();
+  await gotPhone.waitForSelector('#quiz-card .quiz-bad');
+  assert.equal(await phoneQuizzes(), 1);
+  // A broken link, and no link at all.
+  await gotPhone.goto(`${base}/quiz#d1.${quizLink.split('#d1.')[1].slice(0, 200)}`);
+  await gotPhone.reload();
+  await gotPhone.waitForSelector('#quiz-card .quiz-bad');
+  assert.equal(await gotPhone.textContent('#quiz-card .quiz-bad'), 'This quiz link does not work. Ask for it again, or for the quiz as a file');
+  assert.equal(await gotPhone.getAttribute('#quiz-card a.btn', 'href'), '/');
+  assert.deepEqual(await smallOnQuiz(gotPhone), []);
+  await shot(gotPhone, 'web-quiz-link-bad');
+  await gotPhone.close();
+
   // Export one quiz: the same .proquiz.json the laptop writes, the pictures and the clip inside, made in the browser.
   const [one] = await Promise.all([ed.waitForEvent('download'), ed.click('.ed-head button:has-text("Export")')]);
   assert.equal(one.suggestedFilename(), 'fra-laptopen.proquiz.json');
@@ -666,18 +852,18 @@ try {
   await ed.waitForSelector(MODAL);
   assert.match(await ed.textContent(MODAL), /Imported 2 quizzes/);
   await answerModal(ed);
-  await ed.waitForFunction(() => document.querySelectorAll('#quiz-list .ed-row').length === 8);
+  await ed.waitForFunction(() => document.querySelectorAll('#quiz-list .ed-row').length === 6);
   await ed.waitForFunction(() => document.querySelector('.ed-name input')?.value === 'Fra laptopen'); // the first of the two copies is open
   const copyId = await ed.evaluate(() => location.hash.slice(1));
   assert.notEqual(copyId, importedId);
   await ed.click('.ed-head button:has-text("Delete")');
   await answerModal(ed);
-  await ed.waitForFunction(() => document.querySelectorAll('#quiz-list .ed-row').length === 7);
+  await ed.waitForFunction(() => document.querySelectorAll('#quiz-list .ed-row').length === 5);
   assert.equal(await stored(copyId), undefined);
   // The copy of Nettquiz: its row is where the store's list has it (the editor shows the list in that order).
-  const listed = await ed.evaluate(async () => (await (await import('/js/quizapi.js')).store.list()).filter((q) => !q.archived).map((q) => [q.id, q.title]));
+  const listed = await ed.evaluate(async () => (await (await import('/js/quizapi.js')).store.list()).filter((q) => !q.archived && !['eksempel', 'lynquiz'].includes(q.id)).map((q) => [q.id, q.title])); // the Norwegian samples are not shown on an English page
   const copyRow = listed.findIndex(([id, title]) => title === 'Nettquiz' && id !== ownId) + 1;
-  assert.ok(copyRow > 4, `the copy is among the own quizzes: ${JSON.stringify(listed)}`);
+  assert.ok(copyRow > 2, `the copy is among the own quizzes: ${JSON.stringify(listed)}`);
   assert.equal(await ed.$eval(`#quiz-list .ed-row:nth-child(${copyRow}) .ed-item-title`, (el) => el.textContent), 'Nettquiz');
   await ed.click(`#quiz-list .ed-row:nth-child(${copyRow}) .ed-archive`);
   await ed.waitForSelector('#quiz-archived:not([hidden])');
@@ -691,7 +877,7 @@ try {
   // ----- The host plays the quiz from the browser: its picture reaches the TV through the room -----
   await host.waitForFunction((ids) => {
     const values = [...document.querySelectorAll('#set-picker option')].map((o) => o.value);
-    return ids.every((id) => values.includes(id)) && values.length === 6; // the four built-ins and the two own quizzes, not the archived copy
+    return ids.every((id) => values.includes(id)) && values.length === 4; // the two samples and the two own quizzes, not the archived copy
   }, [ownId, importedId]);
   assert.equal(await host.$eval('#set-picker', (sel, id) => [...sel.options].some((o) => o.value === id), archivedId), false);
   await host.selectOption('#set-picker', importedId);
@@ -843,6 +1029,58 @@ try {
   await lost.click('#swatches label:nth-child(2)');
   await lost.click('#join-btn');
   await lost.waitForSelector('#team:not([hidden])');
+
+  // ----- The watchdog in net.js: a host page whose socket died without saying so connects again by itself -----
+  // (Only on the website, and only once the room's first keep-alive ping has been seen.)
+  await other.waitForFunction(() => window.__pings > 0, null, { timeout: 45_000 });
+  await other.waitForFunction(() => document.querySelectorAll('#teams li').length === 1);
+  const sockets = () => other.evaluate(() => window.__sockets.length);
+  const alive = () => other.evaluate(() => window.__sockets.filter((ws) => ws.readyState === 1 && !ws.__frozen).length);
+  const before = await sockets();
+  // 1. Nothing arrives any more while the page is showing: after the (here shortened) quiet time, a new socket.
+  await other.evaluate(() => {
+    window.__sockets.at(-1).__frozen = true;
+    globalThis.proquizWatchdog = { quiet: 1000 };
+  });
+  await other.waitForFunction((n) => window.__sockets.length > n, before, { timeout: 15_000 });
+  await other.evaluate(() => delete globalThis.proquizWatchdog);
+  await until(async () => (await alive()) === 1);
+  assert.equal(await sockets(), before + 1, 'one new connection, not a storm of them');
+  assert.equal((await other.textContent('#room-code')).trim(), otherCode, 'the same room');
+  await other.waitForSelector('#lobby:not([hidden])');
+  await other.waitForFunction(() => document.querySelectorAll('#teams li').length === 1); // the team is still there
+  // The new connection is the host's: a setting changed here reaches the room and comes back.
+  await other.selectOption('#set-picker', 'quick-sample');
+  await other.waitForSelector('body[data-mode=quick]', { state: 'attached' });
+  await lost.waitForSelector('body[data-mode=quick]', { state: 'attached' });
+  // 2. Back from another app after a long time (here: longer than 0 s): the old socket is not trusted.
+  await other.evaluate(() => {
+    globalThis.proquizWatchdog = { away: 0 };
+    Object.defineProperty(document, 'hidden', { get: () => true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await other.waitForTimeout(50);
+  await other.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete globalThis.proquizWatchdog;
+  });
+  await other.waitForFunction((n) => window.__sockets.length === n, before + 2);
+  await until(async () => (await alive()) === 1);
+  await other.selectOption('#set-picker', 'sample');
+  await other.waitForSelector('body[data-mode=board]', { state: 'attached' });
+  await lost.waitForSelector('#team:not([hidden])');
+  // A short look away changes nothing: the same socket goes on.
+  await other.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { get: () => true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await other.waitForTimeout(300);
+  assert.equal(await sockets(), before + 2);
+  assert.equal(await other.isVisible('#stopped'), false);
+
   await other.close();
   await lost.waitForSelector('#stopped:not([hidden])', { timeout: IDLE_MS + 15_000 });
   assert.equal(await lost.textContent('#stopped-title'), 'This room has closed');

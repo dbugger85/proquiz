@@ -33,10 +33,9 @@
         <div class="ed-side-actions">
           <!-- Opens "What kind of quiz?" (chooseKind() in editor.js): a board quiz or a Quick quiz -->
           <button id="new-quiz" class="btn btn-primary" type="button" data-t="edNew"></button>
-          <label class="btn">
-            <span data-t="edImport"></span>
-            <input id="import-file" type="file" accept=".json,application/json" hidden>
-          </label>
+          <!-- Opens "Open a quiz someone sent you" (openImport() in editor.js): a file, or a pasted quiz link -->
+          <button id="import-quiz" class="btn" type="button" data-t="edImport"></button>
+          <input id="import-file" type="file" accept=".json,application/json" hidden>
           <button id="ai-quiz" class="btn" type="button" data-t="aiButton"></button>
         </div>
         <ul id="quiz-list" class="ed-list"></ul>
@@ -76,6 +75,16 @@
 
   <dialog id="ai-dialog" class="ed-dialog">
     <form method="dialog" id="ai-form"></form>
+  </dialog>
+
+  <!-- Share a quiz as a link or as its file (shareQuiz() in editor.js, share.js, lib/sharelink.js) -->
+  <dialog id="share-dialog" class="ed-dialog ed-small-dialog">
+    <form method="dialog" id="share-form"></form>
+  </dialog>
+
+  <!-- "Open a quiz someone sent you" (openImport() in editor.js): choose a file or paste a quiz link -->
+  <dialog id="import-dialog" class="ed-dialog ed-small-dialog">
+    <form method="dialog" id="import-form"></form>
   </dialog>
 
   <script type="module" src="/js/editor.js"></script>

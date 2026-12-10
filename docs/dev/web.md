@@ -12,7 +12,8 @@ Only `/r/*` and `/api/*` run the Worker (`run_worker_first`); everything else is
 
 | Path | What |
 |---|---|
-| `/` | the front page (`public/home.html` → `index.html`): the code field, Join, Show on a TV, Host a quiz |
+| `/` | the front page (`public/home.html` → `index.html`): the code field, Join, Show on a TV, and the hosting card with **Host a game** (`#host-btn` → `/host`) and **Make a quiz** (`#make-btn` → `/editor`) side by side |
+| `/quiz` | the "You got a quiz" page (`public/quiz.html`, `js/quiz.js`): a quiz link is `/quiz#d1.<the quiz, packed>`; static, and the part after the `#` never reaches the site ("Quiz links" below) |
 | `/host`, `/editor`, `/display`, `/js/*`, `/lib/*`, `/style.css`, `/fonts/*`, `/flags/*`, `/vendor/*`, `/sets/*.json`, `/sets/files/*` | static assets (`auto-trailing-slash`, so `/host` is `host.html`) |
 | `/r/<code>` | the phone page (`join.html` = `public/index.html`); a lower-case code is redirected to upper case, a bad one to `/?bad=1` |
 | `/r/<code>/display` | the TV page (`?embedded` for single-screen mode) |
@@ -48,9 +49,27 @@ Every connection (the first one, a reload, a reconnect after a restart) starts w
 
 The room's `save` messages (`{type: 'save', saved: {v: 1, savedAt, state}}`, 250 ms after a change, `SAVE_AFTER_MS`) are written to IndexedDB `meta.autosave` as they come. The laptop-only parts of the lobby are hidden when `HOSTED` (Quit ProQuiz, the Wi-Fi/internet pills and the tunnel's status, the new-version tick and banner, own music files), the join card shows the room code big with the QR to `/r/<code>` and the TV address, and the lobby's language is written to `localStorage proquiz.lang` so the editor and the front page follow it.
 
+**The join card's share buttons** (2.5.0; details in network-and-remote.md): `#join-share` shares `https://<site>/r/<code>` with "Join my quiz on ProQuiz: {url} (room code {code})" plus "PIN: …" when one is set, and `#tv-share` shares the TV link. Under 640px the top bar has no **Open TV screen** button, so the TV hint there is `tvHostedHintPhone` (no "press Open TV screen up here") and the TV link's row is how a phone host gets the TV page onto another screen. The lobby's welcome banner and **My quizzes** are in board-game.md, the editor's welcome in editor.md.
+
+**Hosting from a phone** (2.5.0): the host page works at phone width in the game too (the host view with the answers by default when no TV is open, board-game.md "Single-screen mode"; the layout in look-and-branding.md), keeps the screen on, and says in the lobby whether the quiz needs a TV (`#tv-need`). `hostedHint` now reads "Keep this page open while you play. You can switch to another app for a moment; the game waits for you. The room closes 30 minutes after you leave": the room keeps the game and its timers while the host is in WhatsApp, and net.js's watchdog (network-and-remote.md) makes a new connection on return when the old one died quietly. The front page's bad-code message is kept as its text key (`say()` in home.js), so it follows a language switch.
+
 ## The browser store (`public/js/store-browser.js`, `quizapi.js`, `backup.js`)
 
+The store lists all four built-in samples; the picker and the editor show only the pair in the page's language (`shownQuizzes()`, see editor.md).
+
 `createBrowserStore()`: IndexedDB `proquiz` v1 with `sets` (`{id, set, updated}`), `files` (`{name, blob, type, size}`, named `<sha256 16 hex>.<ext>` exactly as the laptop names uploads) and `meta` (`archived`, `lastExport`, `autosave`, `brand`). The same methods as `store.js`'s `createStore()` on top of `lib/store-core.js` (`clean()`, the list `summary()`, `slug()`, the export header and `packageSets()`), so `browserApi` in `quizapi.js` gives the editor and the host lobby the same `api` as `httpApi` does on the laptop: `list`, `get`, `create`, `save`, `remove` (also drops files no other quiz uses), `setArchived`, `upload` (a JPG/PNG photo over 1920 px is shrunk to a 1920 px JPEG first, `shrinkPicture()`; a PNG with see-through parts stays PNG), `importFile`/`exportDownload` (the `.proquiz.json` format with the files as base64, so files move freely between laptop and website; a Blob download through a hidden `<a download>`; exports have `app: null`), `fileUrl` (object URLs, warmed by `get()`/`list()` so the editor can draw previews synchronously; built-in files fall back to `/sets/files/`), `lang`, `brand`, `sizeOf` (the "Pictures and clips: 12 MB of 48 MB" line and the picker's "too big for the website"). The built-in quizzes come from `/sets/<id>.json`. Changes are announced on `BroadcastChannel('proquiz-store')` (`saved {id}`, `changed`, `exported`) so the host lobby in another tab reloads its list and the quiz on show. `persist()` asks `navigator.storage.persist()` once per page. **Backup reminder** (`backup.js`, decision 9): the `#backup` banner in the editor and the host lobby when there is an own quiz and nothing was exported for 30 days (or ever), or the browser refused to keep the storage, with Export all quizzes (every export records `lastExport`) and Not now (sessionStorage). Safari deletes a site's storage after 7 days without a visit and mostly refuses `persist()`; the banner says so there.
+
+## Quiz links (`public/quiz.html`, `public/js/quiz.js`, `lib/sharelink.js`)
+
+The editor's **Share** window (editor.md "Sharing") makes `<site>/quiz#d1.…`: the whole quiz without its pictures and clips, packed into the address. On the website the link uses `location.origin`; the laptop version always points at `WEBSITE` in `lib/sharelink.js`, so **links made on a laptop only open once the deployed site has this page**. Nothing is stored on any server.
+
+`/quiz` has the front page's shell (wordmark linking home, the language buttons, `proquiz.lang`) and one card (`#quiz-card`, `.home-card.quiz-card`) drawn by `render()` from a small `state`:
+
+- **`quiz`**: `decodeShare(location.hash)` worked. "You got a quiz", the title (`.quiz-title`), "Board quiz · 50 questions" (`.quiz-meta`, from `summary()` in store-core), the first line of the description, the first six category or section names, and a yellow `.share-note` with `quizNoMedia` when the link's `left` list is not empty and `quizNeedsFixing` when `validateSet()` finds problems. **Add to my quizzes** (`.quiz-add`) calls `createBrowserStore().importPackage(pkg)`, the same import a quiz file goes through (it announces on `BroadcastChannel('proquiz-store')`, so an open lobby or editor sees it), then takes the hash out of the address with `replaceState`, so a reload adds nothing more. Opening the same link again later adds a second copy.
+- **`added`**: "Added to your quizzes" with **Host a game with it** (`.quiz-host`: sets `localStorage proquiz.lastSet` and goes to `/host`, where `restoreLastSet()` chooses it; left out when the quiz has problems, since the lobby could not choose it) and **Open in the editor** (`.quiz-edit`, `/editor#<id>`).
+- **`bad`**: no link, a broken one, a newer one or a browser too old to unpack it: the `share-bad` / `share-too-new` / `share-old-browser` text and **To the front page**.
+
+Everything from a link is somebody else's text: it is only put on the page with `h()` / `textContent`. The page has `og:title` and a description for chat previews (a preview never sees the quiz). The laptop server has no `/quiz` route; there a link is pasted into the editor's Import window instead.
 
 ## The editor's search (`web/room.js searchRequest()`, `pictures.js`, `songs.js`)
 

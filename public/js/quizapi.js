@@ -33,6 +33,8 @@ function downloadJson(name, data) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000); // the browser has long started reading it by then
 }
 
+const notFound = () => Object.assign(new Error('not-found'), { code: 'not-found' });
+
 export const httpApi = {
   list: () => call('GET', '/api/sets'),
   get: (id) => call('GET', `/api/sets/${id}`),
@@ -46,6 +48,13 @@ export const httpApi = {
   importFile: (text) => call('POST', '/api/import', undefined, text),
   // Saves one quiz, or every quiz the host made (`null`), as a .proquiz.json.
   exportDownload: (id = null) => downloadFrom(id ? `/api/export/${id}` : '/api/export'),
+  // One quiz's .proquiz.json as { name, blob }, for the Share window ("Share the file").
+  exportFile: async (id) => {
+    const r = await fetch(`/api/export/${id}`);
+    if (!r.ok) throw notFound();
+    const name = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') ?? '')?.[1] ?? 'quiz.proquiz.json';
+    return { name, blob: await r.blob() };
+  },
   fileUrl,
   lang: () => call('GET', '/api/lang').then((d) => d.lang),
   brand: () => call('GET', '/api/brand'),
@@ -63,7 +72,6 @@ export const httpApi = {
 // The store itself, for the host page (its files for the room, the backup reminder); null on the laptop.
 export const store = HOSTED ? createBrowserStore() : null;
 
-const notFound = () => Object.assign(new Error('not-found'), { code: 'not-found' });
 const LANG_KEY = 'proquiz.lang'; // the language chosen on the front page or in the host lobby (home.js, host.js)
 
 // The picture and song search run in this browser's room (web/room.js: `/r/<code>/api/pictures/…`, the key in a
@@ -100,6 +108,13 @@ async function keepFound({ file, credit }, shrink) {
     if (err?.code === 'file-too-big') throw Object.assign(new Error('too-big-for-web'), { code: 'too-big-for-web' });
     throw err;
   }
+}
+
+// One quiz as an export, with the laptop's file name.
+async function exportOne(id) {
+  const pkg = await store.exportPackage(id);
+  if (!pkg) throw notFound();
+  return { name: `${slug(pkg.set.title) || 'quiz'}.proquiz.json`, pkg };
 }
 
 export const browserApi = store && {
@@ -140,14 +155,18 @@ export const browserApi = store && {
   // The same file names as the laptop's downloads; every export counts as a backup (the reminder, decision 9).
   exportDownload: async (id = null) => {
     if (id) {
-      const pkg = await store.exportPackage(id);
-      if (!pkg) throw notFound();
-      downloadJson(`${slug(pkg.set.title) || 'quiz'}.proquiz.json`, pkg);
+      const { name, pkg } = await exportOne(id);
+      downloadJson(name, pkg);
     } else {
       const pkg = await store.exportAll();
       downloadJson(`proquiz-all-${pkg.exported.slice(0, 10)}.proquiz.json`, pkg);
     }
     await store.markExported();
+  },
+  // One quiz's .proquiz.json as { name, blob }, for the Share window. Not counted as a backup until it is sent.
+  exportFile: async (id) => {
+    const { name, pkg } = await exportOne(id);
+    return { name, blob: new Blob([JSON.stringify(pkg)], { type: 'application/json' }) };
   },
   fileUrl: (name) => store.url(name),
   lang: async () => {

@@ -19,8 +19,11 @@ import { logoKind } from '/lib/mime.js';
 import { MAX_LOGO, NO_BRAND } from '/lib/brand-core.js';
 import { myRoom, makeRoom } from './myroom.js';
 import { usedFiles, validateSet } from '/lib/validate.js';
+import { shownQuizzes, SAMPLES, TWIN } from '/lib/store-core.js';
 import { api, store } from './quizapi.js';
 import { refreshBackup } from './backup.js';
+import { shareRow } from './share.js';
+import { keepAwake } from './wake.js';
 
 // A team's avatar (mascot or player face) in a list, or nothing for a team without one.
 const face = (team) => avatarEl(team?.avatar);
@@ -51,7 +54,8 @@ let connected = new Set();
 let info = null;
 let displays = 0; // TV screens open; when there are none, this laptop plays the sounds
 let tvs = 0; // separate TV screens (not the one shown inside this page)
-let peek = false; // single-screen mode: showing the host view (with the answers) instead of the TV view
+let peek = null; // single-screen mode: showing the host view (with the answers) instead of the TV view; null = not decided yet (renderGame())
+let inHand = false; // this game is hosted from a phone-sized screen with no TV: the host view is the normal one there
 let soundSeq = null;
 let resume = null; // a saved game the host can continue
 let latency = {}; // fair buzzing: teamId → the phone's measured delay (ms)
@@ -147,6 +151,9 @@ function stopped(reason = null) {
 $('#stopped-again').addEventListener('click', () => location.reload());
 
 function showUnlock() {
+  // (A phone has no keys to press and nothing to click.)
+  $('#sound-unlock').dataset.t = narrowScreen.matches ? 'tapForSoundPhone' : 'tapForSound';
+  $('#sound-unlock').textContent = t($('#sound-unlock').dataset.t);
   $('#sound-unlock').hidden = !(view?.settings.sound || view?.settings.music) || displays > 0 || audioReady();
 }
 // With no TV screen open, this laptop plays the background music too.
@@ -157,6 +164,10 @@ for (const type of ['pointerdown', 'keydown']) {
     setTimeout(showUnlock, 100);
   });
 }
+
+// The host's screen stays on during the evening (a phone would lock in the middle of a question). Browsers only
+// allow this after a tap; wake.js asks again by itself when the page is shown again.
+document.addEventListener('pointerdown', keepAwake);
 
 const cmd = (action) => net.send({ type: 'cmd', action });
 
@@ -268,6 +279,8 @@ function renderQr() {
     $('#qr').dataset.url = '';
     $('#url').textContent = t('noNetwork');
   }
+  $('#join-hint').hidden = narrowScreen.matches; // a phone-sized window has no Open TV screen button, so no window to drag
+  renderTvNeed();
   $('#tv-url').textContent = info.tvUrl ? t('tvElsewhereHint', { url: shortUrl(info.tvUrl) }) : '';
   $('#tv-url').hidden = !info.tvUrl;
   // Over the internet: the PIN, and the TV page for players who can't see the TV.
@@ -276,6 +289,15 @@ function renderQr() {
   $('#remote-pin').textContent = pin ? t('remotePinShow', { pin }) : '';
   $('#remote-tv').hidden = !ready;
   $('#remote-tv').textContent = ready ? t('remoteTvLink', { url: `${shortUrl(remote.url)}/display` }) : '';
+  // Sharing: the internet address when that is what players use, else the Wi-Fi one with "same Wi-Fi" in the words.
+  // Nothing while the internet address is still on its way, or with no network.
+  const wifi = !ready;
+  const tvLink = ready ? `${remote.url.replace(/\/$/, '')}/display` : info.tvUrl;
+  renderShare({
+    join: url && !waiting ? { url, text: withPin(t(wifi ? 'shareJoinWifi' : 'shareJoin', { url }), pin) } : null,
+    tv: tvLink && !waiting ? { url: tvLink, text: t(wifi ? 'shareTvWifi' : 'shareTv', { url: tvLink }) } : null,
+    wifi: wifi && !waiting && Boolean(url),
+  });
   // Not ready yet (or not working): say so where the code will be.
   $('#join-wait').hidden = !waiting;
   if (waiting) {
@@ -287,7 +309,17 @@ function renderQr() {
   }
 }
 
+// Hosting from a phone-sized screen with no TV open: honest words about the TV, above the TV link. A Quick quiz
+// that shows its questions on the phones needs none; anything else must reach the players some other way.
+function renderTvNeed() {
+  const show = narrowScreen.matches && tvs === 0 && view?.phase === 'lobby';
+  $('#tv-need').hidden = !show;
+  if (show) $('#tv-need').textContent = t(quick() && view.settings.quickPhoneText ? 'tvNotNeeded' : 'tvNeeded');
+}
+
 // The website version's join card: the room code big, the QR code to the room, and where the TV page is.
+const narrowScreen = matchMedia('(max-width: 640px)');
+narrowScreen.addEventListener('change', () => renderQr());
 function renderRoomCard() {
   $('.join-card').classList.remove('waiting');
   $('#join-label').textContent = t('roomCodeTitle');
@@ -302,7 +334,9 @@ function renderRoomCard() {
   const hint = $('#join-hint');
   hint.removeAttribute('data-t'); // its text has the site in it, so translatePage() must leave it alone
   hint.textContent = t('joinWithCode', { site: shortUrl(location.origin) });
-  $('#tv-url').textContent = t('tvHostedHint', { url: shortUrl(info.tvUrl ?? '') });
+  renderTvNeed();
+  // (On a phone-sized screen the bar has no Open TV screen button, so the hint doesn't point at it.)
+  $('#tv-url').textContent = t(narrowScreen.matches ? 'tvHostedHintPhone' : 'tvHostedHint', { url: shortUrl(info.tvUrl ?? '') });
   $('#tv-url').hidden = !info.tvUrl;
   $('#hosted-hint').hidden = false;
   // Anyone with the code can open the phone page, so the PIN (if set) counts here; the TV page never shows it.
@@ -311,6 +345,30 @@ function renderRoomCard() {
   $('#remote-pin').textContent = pin ? t('remotePinShow', { pin }) : '';
   $('#remote-tv').hidden = true;
   $('#join-wait').hidden = true;
+  renderShare({
+    join: url ? { url, text: withPin(t('shareJoinCode', { url, code: info.code ?? '' }), pin) } : null,
+    tv: info.tvUrl ? { url: info.tvUrl, text: t('shareTv', { url: info.tvUrl }) } : null,
+    wifi: false,
+  });
+}
+
+// The join card's share buttons (share.js): Share (where the browser has a share sheet), WhatsApp and Copy link for
+// the players' link, and a smaller Share TV link / Copy TV link under the TV hint. The words carry the link (one
+// message in a chat), the room code on the website, and the PIN when one is set; the TV words never have the PIN.
+// Built again only when the link, the words or the language change, so a "Copied" stays on its button.
+const withPin = (text, pin) => (pin ? `${text} ${t('remotePinShow', { pin })}` : text);
+function renderShare({ join, tv, wifi }) {
+  const lang = view?.settings.lang ?? '';
+  const put = (el, data, opts = {}) => {
+    const key = data ? `${lang}|${data.url}|${data.text}` : '';
+    el.hidden = !data;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.replaceChildren(...(data ? [shareRow({ ...data, ...opts })] : []));
+  };
+  put($('#join-share'), join);
+  put($('#tv-share'), tv, { whatsapp: false, shareLabel: t('shareTvShare'), copyLabel: t('shareTvCopy') });
+  $('#join-share-hint').hidden = !(join && wifi);
 }
 
 // ----- how players join: on this Wi-Fi, or over the internet -----
@@ -798,6 +856,13 @@ $('#settings').addEventListener('change', (e) => {
     }
   }
   cmd({ type: 'settings', settings: { [el.name]: value } });
+  // The host changed the language with a sample quiz of the other language chosen and nobody has joined yet: the
+  // same sample in the new language is chosen instead (only from this click, never from a `state` message).
+  if (el.name === 'lang' && view.phase === 'lobby' && !view.teams.length && TWIN[view.setId] && !(SAMPLES[value] ?? []).includes(view.setId)) {
+    const twin = TWIN[view.setId];
+    if (HOSTED) chooseQuiz(twin, { quiet: true });
+    else net.send({ type: 'chooseSet', id: twin });
+  }
 });
 
 // Start: on the website the quiz's pictures and clips go into the room first (they may be gone after a restart).
@@ -905,9 +970,34 @@ async function loadQuizzes() {
   } catch {
     return;
   }
+  quizzesLoaded = true;
   renderSetPicker();
+  renderWelcome();
   if (HOSTED) refreshBackup(); // the website's backup reminder follows the list
 }
+// The lobby's welcome: until the host has a quiz of their own (archived ones count), a banner with three ways to
+// make one. × hides it for good (localStorage `proquiz.welcomeDone`).
+const WELCOME_DONE = 'proquiz.welcomeDone';
+let quizzesLoaded = false;
+let welcomeClosed = false;
+function renderWelcome() {
+  let done = welcomeClosed;
+  try {
+    done ||= localStorage.getItem(WELCOME_DONE) === '1';
+  } catch {
+    // no storage: only this visit's ×
+  }
+  $('#welcome').hidden = done || !quizzesLoaded || quizList.some((q) => !q.builtIn);
+}
+$('#welcome-close').addEventListener('click', () => {
+  welcomeClosed = true;
+  try {
+    localStorage.setItem(WELCOME_DONE, '1');
+  } catch {
+    // no storage: hidden until the next load
+  }
+  $('#welcome').hidden = true;
+});
 // The website: the host's browser sends the quiz itself to the room (its files first, web-plan.md §3).
 async function chooseQuiz(id, { quiet = false } = {}) {
   let found;
@@ -981,7 +1071,8 @@ function renderSetPicker() {
   renderQuizAbout();
   if (!view || sel === document.activeElement) return;
   // Quizzes put away in the editor (archived) are left out, unless one of them is the quiz chosen right now.
-  const opts = quizList.filter((q) => !q.archived || q.id === view.setId).map((q) => {
+  // Of the built-in samples only the pair in the page's language is offered (plus the chosen quiz, always).
+  const opts = shownQuizzes(quizList, view.settings.lang, view.setId).filter((q) => !q.archived || q.id === view.setId).map((q) => {
     const title = q.kind === 'quick' ? `${q.title} · ${t('quickTag')}` : q.title; // a Quick quiz gets a small tag
     // A quiz with problems can't be played; on the website neither can one whose files don't fit a room.
     const why = q.problems ? t('needsFixing') : q.ok === false ? t('quizTooBig') : null;
@@ -1095,7 +1186,8 @@ function controls() {
         add('', `🧊 ${tm.name}`, { type: 'freeze', teamId: tm.id }, `team-btn${view.q.frozen === tm.id ? ' on' : ''}`, tm);
       }
     }
-    if (p === 'finalJudge') {
+    // (Hosting from a phone, the host view has these buttons on each team's row already.)
+    if (p === 'finalJudge' && !(inHand && peek)) {
       for (const tm of view.teams) {
         const v = view.final.judged[tm.id];
         add('', `✓ ${tm.name}`, { type: 'judgeFinal', teamId: tm.id, correct: v === true ? null : true }, `team-btn${v === true ? ' on' : ''}`, tm);
@@ -1105,7 +1197,7 @@ function controls() {
     add('h', peek ? t('tvViewBtn') : t('hostViewBtn'), () => {
       peek = !peek;
       render();
-    });
+    }, 'view-switch');
   }
   if (view.media) {
     add('p', view.media.playing ? t('clipPause') : t('clipPlay'), { type: 'mediaToggle' });
@@ -1484,12 +1576,34 @@ function renderOver() {
   );
 }
 
+// On a phone-sized screen the scores are one short strip above the controls, so the question and the answer get
+// the room; this button (hidden on a wider screen) opens the whole list with its buttons, and closes it again.
+let scoresOpen = false;
+function sideToggle(label) {
+  return h(
+    'button',
+    {
+      class: 'side-toggle',
+      type: 'button',
+      'aria-expanded': String(scoresOpen),
+      onclick: (e) => {
+        scoresOpen = !scoresOpen;
+        e.currentTarget.setAttribute('aria-expanded', String(scoresOpen));
+        e.currentTarget.closest('.host-side').classList.toggle('open', scoresOpen);
+      },
+    },
+    h('span', {}, label),
+    h('span', { class: 'side-toggle-mark', 'aria-hidden': 'true' }),
+  );
+}
+
 function renderScores() {
   const q = view.q;
   return h(
     'aside',
-    { class: 'host-side' },
+    { class: `host-side${scoresOpen ? ' open' : ''}` },
     h('h2', {}, t('teams')),
+    sideToggle(t('teams')),
     view.teams.map((team) =>
       h(
         'div',
@@ -1579,7 +1693,7 @@ function quickStatus() {
   const q = view.q;
   const p = view.phase;
   const answered = Object.keys(q.answers).filter((id) => view.teams.some((tm) => tm.id === id)).length;
-  if (p === 'ready') return h('p', { class: 'host-status' }, t(view.deadline == null ? 'quickHostReadyWait' : 'quickHostReady'));
+  if (p === 'ready') return h('p', { class: 'host-status' }, t(handheld() ? (view.deadline == null ? 'quickHandReadyWait' : 'quickHandReady') : view.deadline == null ? 'quickHostReadyWait' : 'quickHostReady'));
   if (p === 'open') return h('p', { class: 'host-status' }, t('quickAnswered', { n: answered, total: view.teams.length }));
   const right = q.nRight ?? [].concat(q.correct ?? []).reduce((n, i) => n + (q.counts?.[i] ?? 0), 0); // everyone who got it right
   const gotKey = q.type === 'order' ? 'quickGotOrder' : q.type === 'multi' ? 'quickGotAll' : 'quickGotIt';
@@ -1587,7 +1701,7 @@ function quickStatus() {
     ? h('span', { class: 'fastest' }, `⚡ ${fastestTitle(view.pos)}`, h('span', { class: 'plate', style: teamStyle(q.fastest) }, face(q.fastest), q.fastest.name), secondsText(q.fastest.ms))
     : null;
   if (p === 'result') return h('p', { class: 'host-status' }, q.points === 0 ? t('quickSurvey') : right ? t(gotKey, { n: right, total: view.teams.length }) : t('quickNobodyRight'), fastest);
-  return h('p', { class: 'host-status' }, t('quickHostRanks'));
+  return h('p', { class: 'host-status' }, t(handheld() ? 'quickHandRanks' : 'quickHostRanks'));
 }
 
 const rankLine = (e) => h('li', { class: 'plate', style: teamStyle(e) }, h('span', {}, `${e.rank}. `, face(e), e.name), h('span', {}, e.delta ? h('small', { class: 'gain' }, `+${pts(e.delta)} `) : null, pts(e.score)));
@@ -1602,7 +1716,7 @@ function renderQuickHost() {
       { class: 'host-q host-over' },
       quickWhere(),
       h('h2', {}, sec.name),
-      h('p', { class: 'board-hint' }, `${t('quickNQuestions', { n: sec.questions.length })}. ${t('quickHostSection')}`),
+      h('p', { class: 'board-hint' }, handheld() ? t('quickNQuestions', { n: sec.questions.length }) : `${t('quickNQuestions', { n: sec.questions.length })}. ${t('quickHostSection')}`),
       view.standings.some((e) => e.score > 0) ? h('ol', { class: 'rank-list' }, view.standings.slice(0, 10).map(rankLine)) : null,
     );
   }
@@ -1629,8 +1743,9 @@ function renderQuickScores() {
   const p = view.phase;
   return h(
     'aside',
-    { class: 'host-side quick-side' },
+    { class: `host-side quick-side${scoresOpen ? ' open' : ''}` },
     h('h2', {}, `${t('players')} (${view.teams.length})`),
+    sideToggle(`${t('players')} (${view.teams.length})`),
     view.standings.map((e) => {
       const answered = q && p === 'open' && q.answers[e.id];
       const gain = q?.gained && ['result', 'ranks'].includes(p) ? q.gained[e.id] : undefined;
@@ -1666,7 +1781,12 @@ async function adjust(team) {
 
 // Single-screen mode: no separate TV screen is open, so this page shows the TV view (answers hidden),
 // with the controls underneath. H switches to the host view and back.
+// On a phone-sized screen it is the other way round: the phone is in the host's hand, so the game starts in the
+// host view (with the answers, and without the red warning), and the button switches to the TV view for
+// mirroring. Decided once when the game (or the page) starts; turning the phone sideways changes nothing.
 const singleScreen = () => Boolean(view) && view.phase !== 'lobby' && tvs === 0;
+// Hosting with the phone in the hand and no TV: the host's lines don't point at a TV that isn't there.
+const handheld = () => inHand && singleScreen();
 let stage = null; // the TV view, kept between updates (moving an iframe would reload it)
 
 function renderStage() {
@@ -1678,13 +1798,18 @@ function renderStage() {
 }
 
 function renderGame() {
+  if (singleScreen() && peek === null) {
+    inHand = narrowScreen.matches;
+    peek = inHand;
+  }
   const tvView = singleScreen() && !peek;
-  if (singleScreen()) renderStage();
+  // (The TV view is only loaded once it is asked for: a phone that stays in the host view never needs it.)
+  if (singleScreen() && (tvView || stage)) renderStage();
   else if (stage) {
     stage.remove(); // a separate TV screen took over: this page goes back to being the host view
     stage = null;
-    peek = false;
   }
+  if (!singleScreen()) peek = null; // (decided again if the TV goes away)
   if (stage) stage.hidden = !tvView;
   let hostArea = $('#game > .host-game');
   if (tvView) {
@@ -1700,7 +1825,7 @@ function renderGame() {
   else if (view.q) main = renderQuestion();
   else if (p === 'over') main = renderOver();
   else main = renderFinal();
-  const note = singleScreen() ? h('p', { class: 'peek-note' }, t('peekNote')) : null;
+  const note = singleScreen() && !inHand ? h('p', { class: 'peek-note' }, t('peekNote')) : null;
   const area = h('div', { class: 'host-game' }, h('main', { class: 'host-main' }, note, main), quick() ? renderQuickScores() : renderScores(), renderControls());
   if (hostArea) hostArea.replaceWith(area);
   else $('#game').prepend(area);
@@ -1733,7 +1858,10 @@ function render() {
   $('#lobby').hidden = !inLobby;
   $('#game').hidden = inLobby;
   $('#menu-btn').hidden = inLobby;
+  $('#my-quizzes').hidden = !inLobby;
   if (inLobby) {
+    peek = null; // the next game decides again which view this screen starts in
+    scoresOpen = false;
     renderUpdate();
     renderResume();
     renderTeams();

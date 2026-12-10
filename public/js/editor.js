@@ -8,6 +8,9 @@ import { $, h, fill, setGlass, savedGlass, shapeSvg, optionStyle, setBrand, ask,
 import { KINDS } from '/lib/crazy.js';
 import { ICONS } from './specials.js';
 import { api } from './quizapi.js';
+import { shownQuizzes } from '/lib/store-core.js';
+import { copyText, canShare, share, shareRow } from './share.js';
+import { encodeShare, decodeShare, shareUrl, ShareError, WEBSITE } from '/lib/sharelink.js';
 import { HOSTED } from './env.js';
 import { refreshBackup } from './backup.js';
 
@@ -189,8 +192,10 @@ function renderList() {
         archiveIcon(q.archived),
       ),
     );
-  const archived = quizzes.filter((q) => q.archived);
-  fill($('#quiz-list'), ...quizzes.filter((q) => !q.archived).map(row));
+  // Of the built-in samples only the pair in the page's language is listed (plus the quiz that is open, always).
+  const shown = shownQuizzes(quizzes, getLang(), currentId);
+  const archived = shown.filter((q) => q.archived);
+  fill($('#quiz-list'), ...shown.filter((q) => !q.archived).map(row));
   const box = $('#quiz-archived');
   box.hidden = archived.length === 0;
   box.querySelector('summary').textContent = t('edArchived', { n: archived.length });
@@ -370,6 +375,7 @@ $('#import-file').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
+  if ($('#import-dialog').open) $('#import-dialog').close();
   try {
     const { id, count } = await api.importFile(await file.text());
     await loadList();
@@ -381,10 +387,166 @@ $('#import-file').addEventListener('change', async (e) => {
   }
 });
 
+// "Open a quiz someone sent you": a .proquiz.json file (the hidden file field above), or a quiz link pasted here
+// (lib/sharelink.js). A link's quiz goes through the same import as a file, so it is checked and tidied the same way.
+function openImport() {
+  const dialog = $('#import-dialog');
+  const link = h('textarea', { name: 'link', rows: 3, autocomplete: 'off', spellcheck: 'false', placeholder: 'https://…/quiz#…' });
+  const add = h('button', { class: 'btn btn-primary import-add', type: 'button' }, t('importAdd'));
+  add.addEventListener('click', async () => {
+    add.disabled = true;
+    try {
+      const { pkg, left } = await decodeShare(link.value);
+      const { id } = await api.importFile(JSON.stringify(pkg));
+      dialog.close();
+      await loadList();
+      await select(id);
+      foldList();
+      if (left.length) tell({ title: t('importDoneTitle'), text: t('importNoMedia', { n: left.length }) });
+    } catch (err) {
+      const text = err instanceof ShareError ? t(err.code) : t(err.code === 'quiz-too-new' ? 'share-too-new' : 'share-bad');
+      tell({ title: t('dlgLinkTitle'), text });
+    } finally {
+      add.disabled = false;
+    }
+  });
+  fill(
+    $('#import-form'),
+    dialogHead(dialog, t('importTitle')),
+    h('p', { class: 'muted' }, t('importFileText')),
+    h('div', { class: 'share-row' }, h('button', { class: 'btn btn-primary import-choose', type: 'button', onclick: () => $('#import-file').click() }, t('importChoose'))),
+    h('label', { class: 'field import-link' }, h('span', {}, t('importLinkLabel')), link),
+    h('div', { class: 'share-row' }, add),
+    h('div', { class: 'ed-dialog-actions' }, h('button', { class: 'btn btn-quiet', value: 'cancel' }, t('aiCancel'))),
+  );
+  dialog.showModal();
+}
+$('#import-quiz').addEventListener('click', openImport);
+
+// Where a question that lost its picture or clip sits (an entry of `left` from lib/sharelink.js), in words.
+function leftWhere(x) {
+  if (quick()) return t('edWhereQuick', { cat: set.sections?.[x.s]?.name?.trim() || t('edSection', { n: x.s + 1 }), n: x.i + 1 });
+  if (x.r === 'final') return t('edFinal');
+  const cat = catsOf(x.r)[x.c];
+  const text = `${cat?.name?.trim() || t('edCategory', { n: x.c + 1 })} · ${pts(cat?.questions[x.i]?.value ?? '')}`;
+  return x.r === 2 ? `${t('edRound2')}: ${text}` : text;
+}
+
+// Share the open quiz: as a link (the whole quiz without its pictures and clips, packed into the address; nothing
+// is stored anywhere) or as its file (everything). Both are made when the window opens, never inside a tap, since
+// a browser only opens its share sheet straight from a tap.
+const SHOWN_LEFT = 8;
+let shareSeq = 0;
+async function shareQuiz() {
+  if (!set || builtIn) return;
+  await saveNow();
+  const seq = ++shareSeq;
+  const id = currentId;
+  const title = set.title?.trim() || t('edNewQuizTitle');
+  const dialog = $('#share-dialog');
+  let link = null;
+  try {
+    link = await encodeShare(set);
+  } catch (err) {
+    if (!(err instanceof ShareError)) throw err; // too big for a link
+  }
+  const hasFiles = usedFiles(set).length > 0;
+  const left = link?.left ?? [];
+  const note =
+    link && hasFiles
+      ? h(
+          'div',
+          { class: 'share-note' },
+          h('p', {}, t('shareTextOnly')),
+          left.length ? h('p', {}, t('shareLeft', { n: left.length })) : null,
+          left.length
+            ? h('ul', {}, ...left.slice(0, SHOWN_LEFT).map((x) => h('li', {}, leftWhere(x))), left.length > SHOWN_LEFT ? h('li', { class: 'muted' }, t('shareLeftMore', { n: left.length - SHOWN_LEFT })) : null)
+            : null,
+          h('p', {}, t('shareUseFile')),
+        )
+      : null;
+  const fileRow = h(
+    'div',
+    { class: 'share-row share-file-row' },
+    h('button', { class: 'btn share-download', type: 'button', onclick: async () => (await api.exportDownload(id), refreshBackup()) }, t('shareDownload')),
+  );
+  fill(
+    $('#share-form'),
+    dialogHead(dialog, t('shareTitle', { title })),
+    h('h3', {}, t('shareLinkHead')),
+    ...(link
+      ? [
+          h('p', { class: 'muted' }, t('shareLinkIntro')),
+          note,
+          shareRow({ text: t('shareMessage', { title }), url: shareUrl(HOSTED ? location.origin : WEBSITE, link.fragment), title }),
+          HOSTED ? null : h('p', { class: 'muted share-small' }, t('shareOpensOn', { site: WEBSITE.replace(/^https?:\/\//, '') })),
+          h('p', { class: 'muted share-small' }, t('shareAnyone')),
+        ]
+      : [h('p', { class: 'share-note share-too-big' }, t('share-too-big'))]),
+    h('h3', {}, t('shareFileHead')),
+    h('p', { class: 'muted' }, t('shareFileIntro')),
+    fileRow,
+    h('div', { class: 'ed-dialog-actions' }, h('button', { class: 'btn btn-primary', value: 'cancel' }, t('edDone'))),
+  );
+  dialog.showModal();
+  // The file is only built where the browser has a share sheet at all, and offered when it takes this kind of file.
+  if (!canShare()) return;
+  try {
+    const { name, blob } = await api.exportFile(id);
+    const file = new File([blob], name, { type: 'application/json' });
+    if (seq !== shareSeq || !dialog.open || !canShare({ files: [file] })) return;
+    fileRow.prepend(h('button', { class: 'btn btn-primary share-file', type: 'button', onclick: () => share({ files: [file], title }) }, t('shareFile')));
+  } catch {
+    // no file to share: Download is still there
+  }
+}
+
+// ----- the welcome: nothing of the host's own yet -----
+
+// Small line drawings for the three welcome cards: a pencil, a spark, a tray with an arrow into it.
+const WELCOME_ICONS = {
+  write: ['M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z', 'M14.5 6.5l3 3'],
+  ai: ['M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z', 'M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z'],
+  import: ['M12 3v10', 'M8 9l4 4 4-4', 'M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4'],
+};
+const welcomeIcon = (name) =>
+  svgEl('svg', { viewBox: '0 0 24 24', class: 'ed-welcome-icon', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, ...WELCOME_ICONS[name].map((d) => svgEl('path', { d })));
+
+// Instead of opening a read-only sample by itself: three ways to make a quiz, as three big cards. The samples stay
+// in the list. Shown when the host has no quiz of their own and the address names none (and after the last own
+// quiz was deleted).
+function renderWelcome() {
+  currentId = null;
+  set = null;
+  builtIn = false;
+  problems = [];
+  history.replaceState(null, '', location.pathname + location.search);
+  renderList();
+  $('.ed-layout').classList.add('welcoming'); // a narrow window shows the welcome above the list
+  const card = (name, title, hint, onclick) => h('button', { class: `ed-kind ed-welcome-card ed-welcome-${name}`, type: 'button', onclick }, welcomeIcon(name), h('b', {}, title), h('span', {}, hint));
+  fill(
+    $('#ed-main'),
+    h(
+      'div',
+      { class: 'ed-welcome' },
+      h('h2', {}, t('welcomeTitle')),
+      h(
+        'div',
+        { class: 'ed-kinds ed-welcome-ways' },
+        card('write', t('welcomeWrite'), t('welcomeWriteHint'), newQuiz),
+        card('ai', t('welcomeAi'), t('welcomeAiHint'), openAiDialog),
+        card('import', t('welcomeImport'), t('welcomeImportHint'), openImport),
+      ),
+      h('p', { class: 'muted ed-welcome-sample' }, t('welcomeSample')),
+    ),
+  );
+}
+
 // ----- the quiz -----
 
 function renderMain() {
   const main = $('#ed-main');
+  $('.ed-layout').classList.remove('welcoming');
   fill(main, 
     builtIn
       ? h(
@@ -430,6 +592,7 @@ function renderMain() {
       ),
       h('span', { id: 'ed-status', class: 'ed-status' }),
       h('span', { class: 'spacer' }),
+      builtIn ? null : h('button', { class: 'btn ed-share', type: 'button', onclick: shareQuiz }, t('shareShare')),
       h('button', { class: 'btn', type: 'button', onclick: async () => (await api.exportDownload(currentId), refreshBackup()) }, t('edExport')),
       builtIn
         ? null
@@ -446,7 +609,9 @@ function renderMain() {
                 currentId = null;
                 set = null;
                 await loadList();
-                select(quizzes[0].id);
+                // That was the last quiz of the host's own: the welcome again (three ways to make one).
+                if (quizzes.some((q) => !q.builtIn)) select(shownQuizzes(quizzes, getLang())[0].id);
+                else renderWelcome();
               },
             },
             t('edDelete'),
@@ -809,12 +974,7 @@ function openTranslateAiDialog(code, done) {
   const reply = h('textarea', { id: 'ai-reply', rows: 6, placeholder: t('aiReplyPlaceholder'), oninput: () => (error.textContent = '') });
   const error = h('p', { id: 'ai-error', class: 'ed-media-status bad', role: 'alert' });
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(request.value);
-    } catch {
-      request.select();
-      document.execCommand('copy');
-    }
+    await copyText(request.value);
     copied.textContent = t('aiCopied');
     setTimeout(() => (copied.textContent = ''), 2000);
   }
@@ -2540,12 +2700,7 @@ function openAiDialog() {
   };
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(request.value);
-    } catch {
-      request.select();
-      document.execCommand('copy');
-    }
+    await copyText(request.value);
     copied.textContent = t('aiCopied');
     setTimeout(() => (copied.textContent = ''), 2000);
   }
@@ -2733,12 +2888,7 @@ function openFillDialog() {
   }
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(request.value);
-    } catch {
-      request.select();
-      document.execCommand('copy');
-    }
+    await copyText(request.value);
     copied.textContent = t('aiCopied');
     setTimeout(() => (copied.textContent = ''), 2000);
   }
@@ -2809,13 +2959,20 @@ window.addEventListener('beforeunload', () => saveTimer && saveNow());
   translatePage();
   await loadList();
   const wanted = location.hash.slice(1);
-  const first = quizzes.find((q) => q.id === wanted) ?? quizzes.find((q) => !q.builtIn) ?? quizzes[0];
+  // The quiz the address names, else the newest of the host's own. With neither: the welcome (three ways to make a
+  // quiz), not a read-only sample opened by itself.
+  const first = quizzes.find((q) => q.id === wanted) ?? quizzes.find((q) => !q.builtIn);
   if (first) await select(first.id);
+  else renderWelcome();
   // The lobby's New quiz button opens /editor?new: straight to "What kind of quiz?" (the address is tidied first,
   // so a reload doesn't ask again).
-  if (new URLSearchParams(location.search).has('new')) {
+  // /editor?import opens "Open a quiz someone sent you" and /editor?ai "Make a quiz with AI" the same way.
+  const asked = new URLSearchParams(location.search);
+  if (asked.has('new') || asked.has('import') || asked.has('ai')) {
     history.replaceState(null, '', location.pathname + location.hash);
-    newQuiz();
+    if (asked.has('new')) newQuiz();
+    else if (asked.has('ai')) openAiDialog();
+    else openImport();
   }
 })();
 

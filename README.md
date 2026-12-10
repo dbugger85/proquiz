@@ -103,7 +103,7 @@ Download the zip for your computer from the [latest release](https://github.com/
 ## Before the night
 
 1. Start ProQuiz. Your browser opens the **host screen**.
-2. Click **New quiz** next to the quiz picker (or **Edit**, then **New quiz** in the editor) and choose **Board quiz** or **Quick quiz** (see below), or open one of the samples. Four sample quizzes are included: a board quiz and a Quick quiz, each in English and Norwegian. The editor saves by itself, and a list tells you what's missing.
+2. Click **New quiz** next to the quiz picker (or **Edit**, then **New quiz** in the editor) and choose **Board quiz** or **Quick quiz** (see below), or open one of the samples. Two sample quizzes are included, a board quiz and a Quick quiz, in English or Norwegian (they follow the language you choose). The editor saves by itself, and a list tells you what's missing.
 3. Try it once with two phones, so you know how it feels.
 
 ### Every quiz
@@ -165,6 +165,14 @@ For a quick quiz the request asks the AI to say the kind of every question: pick
 Download the file, then click **Import** in the editor:
 - [Barnequiz 2 (5–9 år)](examples/barnequiz-2.proquiz.json): a Norwegian board quiz for children aged 5 to 9, about animals, food, fairy tales, numbers, Norway and the world, and nature and space, with six pictures.
 - [Lynquiz for barn (6–9 år)](examples/lynquiz-barn.proquiz.json): a Norwegian Quick quiz for children aged 6 to 9, in four sections (animals, fairy tales and cartoons, numbers and shapes, Norway and the world), with four pictures and a double-points last question.
+
+### Share a quiz
+
+Click **Share** next to one of your quizzes in the editor to send it to someone.
+
+- **Send a link:** the whole quiz is packed into the link itself, so nothing is stored anywhere. Share it from your phone's share menu, with the **WhatsApp** button, or with **Copy link**. Whoever opens it sees "You got a quiz" and taps **Add to my quizzes**. Pictures and sound clips don't fit in a link, so a quiz that has them is sent as a text-only copy, and ProQuiz lists the questions that had one. Anyone with the link can read the questions and the answers.
+- **Send the file:** the file has everything, pictures and clips too. **Share the file** where your phone allows it, otherwise **Download the file** and attach it yourself.
+- **Got a quiz from someone?** Open the link, or click **Import** in the editor and choose the file or paste the link.
 
 ## On the night
 
@@ -315,6 +323,14 @@ ProQuiz also runs as a website, so nobody has to download anything: open it in a
 - A picture or clip can be at most 8 MB, and a quiz's pictures and clips together at most 48 MB. Big photos are shrunk when you add them, so this rarely matters.
 - Everyone is "elsewhere" on the web, so the same tips apply as under [Playing with people elsewhere](#playing-with-people-elsewhere): a short delay, evened out by ProQuiz; a **PIN** if the room code might get around; players see the board on the TV page. Your own music files aren't available on the website (the built-in music is).
 - If the host's browser is closed, the room stays open for half an hour; the game is kept in your browser, so opening the host page again offers **Continue the last game?** just like on the laptop.
+
+### Host from your phone
+
+On the web you can host from a phone or a tablet as well as a laptop: open the website, tap **Host a game**, and share the join link with the **Share**, **WhatsApp** or **Copy link** buttons under the room code. The phone stays awake while you host, and you can pop over to another app for a moment; the game waits for you.
+
+- **A Quick quiz needs no TV:** everyone sees the questions on their own phone. Your phone shows the question, the right answer and the buttons.
+- **A board quiz** still has to reach the players. Read the questions aloud from your phone, or open the TV link on any screen with a browser (a TV, a laptop, a tablet): **Share TV link** sends it there, or type the room code on the front page of that screen and press **Show on a TV**.
+- **Mirroring your phone to a TV** (AirPlay, Cast screen, Smart View) works too: tap **TV view** on the host screen first, so the answers stay hidden. Tap **Host view** to get your own view back.
 
 ## If something goes wrong
 

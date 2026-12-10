@@ -6,10 +6,21 @@ import { t, setLang, guessLang, translatePage } from './i18n.js';
 import { $ } from './ui.js';
 
 const LANG_KEY = 'proquiz.lang';
+const input = $('#code');
+const error = $('#code-error');
+
+// The message under the code field (a text key), or none. Kept as its key so a language switch translates it too.
+let errorKey = null;
+function say(key) {
+  errorKey = key;
+  error.hidden = !key;
+  error.textContent = key ? t(key) : '';
+}
 
 function useLang(code) {
   setLang(code);
   translatePage();
+  say(errorKey);
   document.title = 'ProQuiz';
   for (const id of ['en', 'no']) $(`#lang-${id}`).classList.toggle('on', code === id);
   try {
@@ -28,15 +39,9 @@ useLang(saved === 'no' || saved === 'en' ? saved : guessLang());
 $('#lang-en').addEventListener('click', () => useLang('en'));
 $('#lang-no').addEventListener('click', () => useLang('no'));
 
-const input = $('#code');
-const error = $('#code-error');
-
 // Sent back here from a /r/… address that wasn't a code.
 const params = new URLSearchParams(location.search);
-if (params.has('bad')) {
-  error.textContent = t('homeBadCode');
-  error.hidden = false;
-}
+if (params.has('bad')) say('homeBadCode');
 if (params.get('code')) input.value = params.get('code');
 
 // What is typed shows as the code will be: upper case, no spaces.
@@ -44,15 +49,14 @@ input.addEventListener('input', () => {
   const at = input.selectionStart;
   input.value = input.value.toUpperCase().replace(/\s/g, '');
   input.setSelectionRange(at, at);
-  error.hidden = true;
+  say(null);
 });
 
 // The code, or null with the message shown.
 function codeOrSay() {
   const code = normalizeCode(input.value);
   if (code) return code;
-  error.textContent = t(input.value.trim() ? 'homeBadCode' : 'homeNoCode');
-  error.hidden = false;
+  say(input.value.trim() ? 'homeBadCode' : 'homeNoCode');
   input.focus();
   return null;
 }

@@ -7840,3 +7840,485 @@ button.accent:focus-visible span {
 .ed-media-size.bad {
   color: var(--bad);
 }
+
+/* The Share / WhatsApp / Copy link buttons (public/js/share.js). */
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* The editor's small windows: Share a quiz, and "Open a quiz someone sent you" (editor.js) */
+.ed-small-dialog {
+  width: min(600px, calc(100vw - 2rem));
+}
+.ed-small-dialog form {
+  gap: 0.75rem;
+}
+.ed-small-dialog h3 {
+  margin: 0.5rem 0 0;
+}
+.ed-small-dialog p {
+  margin: 0;
+}
+.ed-small-dialog .share-row .btn {
+  min-height: 48px;
+}
+.share-small {
+  font-size: 0.9rem;
+}
+/* What a link leaves out: the questions that had a picture or a clip */
+.share-note {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--r-m);
+  border: 1px solid rgb(255 207 92 / 0.4); /* the warning yellow of .ai-warn */
+  background: rgb(255 207 92 / 0.08);
+}
+.share-note ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.import-link textarea {
+  min-height: 96px;
+  word-break: break-all;
+}
+@media (max-width: 480px) {
+  .ed-small-dialog .share-row .btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* The website's "You got a quiz" page (quiz.html, quiz.js): the front page's shell with one card */
+.quiz-card h1 {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0;
+}
+.quiz-card h2 {
+  font-size: 1.9rem;
+  line-height: 1.15;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.quiz-card .quiz-meta {
+  color: var(--ink);
+  font-weight: 700;
+}
+.quiz-card .quiz-names {
+  overflow-wrap: anywhere;
+}
+.quiz-card .share-note p {
+  color: var(--ink);
+}
+.quiz-card .home-actions .btn {
+  text-align: center;
+}
+.quiz-card .home-actions .btn:only-child {
+  grid-column: 1 / -1;
+}
+.quiz-card .quiz-laptop {
+  font-size: 0.9rem;
+}
+.home-head a.wordmark {
+  color: inherit;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+}
+
+/* ---------- Finding your way: the front page's two buttons, My quizzes, the lobby's and the editor's welcome ---------- */
+
+.home-host .home-actions .btn {
+  align-self: stretch;
+  text-align: center;
+}
+/* A narrow window: the bar stays one row. Keys goes (no keyboard there) and so does Open TV screen (the join
+   card's TV link with its share buttons stands in for it); My quizzes stays. */
+@media (max-width: 640px) {
+  .host-bar #help-btn,
+  .host-bar #open-display {
+    display: none;
+  }
+}
+@media (hover: none) {
+  .host-bar #help-btn {
+    display: none;
+  }
+}
+/* The lobby's "Make your own quiz" banner: the update banner's shape in the accent colour, three ways and a × */
+.welcome-banner {
+  border-color: rgb(var(--light-rgb) / 0.45);
+  background: linear-gradient(90deg, rgb(var(--light-rgb) / 0.2), rgb(var(--light-rgb) / 0.08));
+  padding-left: 1.25rem;
+}
+.welcome-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.welcome-ways .btn {
+  text-align: center;
+}
+@media (max-width: 640px) {
+  .welcome-banner {
+    position: relative;
+    padding: 0.9rem 1rem 1rem;
+  }
+  .welcome-banner .update-text {
+    flex-basis: 100%;
+    padding-right: 48px; /* the × sits in the corner */
+  }
+  .welcome-banner .update-close {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+  }
+  .welcome-ways {
+    flex: 1 1 100%;
+  }
+  .welcome-ways .btn {
+    flex: 1 1 100%;
+  }
+}
+/* The editor with nothing of the host's own: three big cards (the "What kind of quiz?" card look) */
+.ed-welcome {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 860px;
+  margin: 1.5rem auto 0;
+  width: 100%;
+}
+.ed-main .ed-welcome h2 {
+  font-size: 1.7rem;
+  text-align: center;
+}
+.ed-welcome-ways {
+  grid-template-columns: repeat(3, 1fr);
+}
+.ed-welcome-card {
+  padding: 1.4rem 1rem 1.5rem;
+}
+.ed-welcome-icon {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 0.5rem;
+  color: rgb(var(--light-3-rgb));
+}
+.ed-welcome-sample {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+}
+@media (max-width: 800px) {
+  /* The welcome comes first, the list of quizzes (the samples) under it. */
+  .ed-layout.welcoming {
+    display: flex;
+    flex-direction: column;
+  }
+  .ed-layout.welcoming > * {
+    flex: none;
+  }
+  .ed-layout.welcoming .ed-main {
+    order: -1;
+    padding-bottom: 1.5rem;
+  }
+  .ed-layout.welcoming .ed-side {
+    border-bottom: 0;
+    border-top: 1px solid var(--edge);
+  }
+  .ed-welcome {
+    margin-top: 0.5rem;
+  }
+  .ed-welcome-ways {
+    grid-template-columns: 1fr;
+  }
+  .ed-welcome-card {
+    grid-template-columns: 44px 1fr;
+    column-gap: 0.9rem;
+    justify-items: start;
+    align-items: center;
+    text-align: left;
+    padding: 0.9rem 1rem;
+  }
+  .ed-welcome-icon {
+    grid-row: 1 / 3;
+    margin-bottom: 0;
+  }
+}
+
+/* ---------- The lobby's join card: Share / WhatsApp / Copy link for the players' link and the TV link ---------- */
+
+.join-share {
+  margin-top: 0.75rem;
+}
+.join-share[hidden] {
+  display: none;
+}
+.join-share .share-row {
+  gap: 0.5rem;
+}
+.join-share .share-row .btn {
+  flex: 1 1 auto;
+  min-height: 48px;
+  padding: 0 1rem;
+  font-size: 0.95rem;
+  text-align: center;
+}
+.tv-share .share-row .btn {
+  font-size: 0.88rem;
+}
+.join-card .share-wifi-hint {
+  margin-top: 0.5rem;
+}
+
+/* ---------- Hosting from a phone: the game on a narrow screen ---------- */
+
+.side-toggle {
+  display: none;
+}
+.tv-need {
+  margin: 0.9rem 0 0;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--r-m);
+  border: 1px solid rgb(var(--light-rgb) / 0.45);
+  background: rgb(var(--light-rgb) / 0.14);
+  font-weight: 700;
+  line-height: 1.35;
+}
+.tv-need[hidden] {
+  display: none;
+}
+/* No keyboard, so no key hints on the buttons. */
+@media (hover: none) {
+  .controls kbd {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  /* One column that is exactly the window under the bar: the question (it scrolls if it must), a strip with the
+     scores, and the controls always at the bottom, clear of the phone's own bar down there. */
+  .host > #game {
+    overflow: hidden;
+  }
+  .host-game,
+  .stage-area {
+    height: auto;
+    flex: 1;
+    min-height: 0;
+  }
+  .host-game {
+    display: flex;
+    flex-direction: column;
+  }
+  .host-main {
+    flex: 1;
+    min-height: 0;
+    padding: 1rem;
+  }
+  .controls {
+    flex: none;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    padding-bottom: calc(0.6rem + env(safe-area-inset-bottom, 0px));
+  }
+  .controls .btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0 0.6rem;
+    font-size: 0.88rem;
+    justify-content: center;
+    text-align: center;
+  }
+  /* The main button (Space on a laptop) is the whole width; Correct and Wrong share a row. */
+  .controls .btn-primary {
+    flex-basis: 100%;
+    min-height: 56px;
+    font-size: 1.1rem;
+  }
+  .controls .btn-good,
+  .controls .btn-bad {
+    flex: 1 1 40%;
+    min-height: 56px;
+    font-size: 1.1rem;
+  }
+  .controls .push {
+    margin-left: 0;
+  }
+  .controls .team-btn {
+    min-height: 48px;
+    flex-basis: 40%;
+  }
+
+  /* The scores: a strip to swipe sideways; the button opens the whole list, with its buttons thumb-sized. */
+  .host-side {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.75rem;
+    border-left: 0;
+    border-top: 1px solid var(--edge);
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .host-side h2 {
+    display: none;
+  }
+  .side-toggle {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 48px;
+    padding: 0 0.9rem;
+    border: 1px solid var(--edge);
+    border-radius: var(--pill);
+    background: var(--glass);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 700;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  .side-toggle-mark {
+    width: 0.5em;
+    height: 0.5em;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    rotate: -135deg;
+    translate: 0 0.15em;
+  }
+  .host-side.open .side-toggle-mark {
+    rotate: 45deg;
+    translate: 0 -0.15em;
+  }
+  .host-side:not(.open) .score-row {
+    flex: none;
+    display: flex;
+    gap: 0.5rem;
+    max-width: 62vw;
+    min-height: 40px;
+    padding: 0.3rem 0.75rem;
+  }
+  .host-side:not(.open) .score-row .tools {
+    display: none;
+  }
+  .host-side:not(.open) .score-row .name {
+    font-size: 0.85rem;
+  }
+  .host-side:not(.open) .score-row .pts {
+    font-size: 1.05rem;
+  }
+  .host-side:not(.open) .score-row.buzzed {
+    outline-offset: -3px;
+  }
+  .host-side.open {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    max-height: 60vh;
+    max-height: 60dvh;
+    padding: 0.6rem 0.75rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .host-side.open .side-toggle {
+    align-self: flex-start;
+  }
+  .host-side.open .score-row {
+    flex: none;
+  }
+  .host-side.open .score-row .tools button,
+  .quick-side.open .score-row .tools button {
+    min-height: 48px;
+    padding: 0 1rem;
+    font-size: 0.9rem;
+  }
+  .host-side.open .picker-tag {
+    padding: 0.5rem 0.9rem;
+  }
+
+  /* The question, the answer and what goes with them, in phone sizes. */
+  .host-q .question {
+    font-size: 1.35rem;
+    margin-bottom: 0.9rem;
+  }
+  .host-q .answer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.6rem;
+    font-size: 1.2rem;
+    margin-bottom: 1rem;
+  }
+  .host-status {
+    flex-wrap: wrap;
+    font-size: 1.1rem;
+  }
+  .host-status .fastest {
+    flex-wrap: wrap;
+    gap: 0.3rem 0.6rem;
+    white-space: nowrap;
+  }
+  .rank-list li {
+    font-size: 1.05rem;
+    padding: 0.65rem 0.9rem;
+  }
+  .host-over h2 {
+    font-size: 1.6rem;
+  }
+  .host-opts {
+    grid-template-columns: 1fr;
+    gap: 0.45rem;
+  }
+  .host-opt {
+    min-height: 48px;
+    font-size: 1rem;
+  }
+  .host-board {
+    gap: 4px;
+  }
+  .host-board .col {
+    gap: 4px;
+    min-width: 0;
+  }
+  .host-board .cat {
+    font-size: 0.66rem;
+    min-height: 2.6rem;
+    padding: 0.15rem 0;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .host-board .tile {
+    min-height: 52px;
+    padding: 0;
+    font-size: 1rem;
+  }
+  .final-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.4rem 0.75rem;
+    padding: 0.7rem 0.8rem 0.8rem 1rem;
+  }
+  .final-row .said,
+  .final-row .verdict {
+    grid-column: 1 / -1;
+  }
+  .final-row .verdict .btn {
+    flex: 1;
+    min-height: 48px;
+  }
+  /* "Tap anywhere to turn on the sound" stays clear of the controls. */
+  .host ~ .sound-unlock {
+    top: 4.5rem;
+    bottom: auto;
+    width: max-content;
+    max-width: calc(100vw - 2rem);
+  }
+}

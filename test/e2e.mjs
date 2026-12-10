@@ -119,7 +119,95 @@ try {
   const tv = await open('/display', { width: 1920, height: 1080 }, 'tv');
   await host.waitForSelector('#lobby:not([hidden])');
   await tv.waitForSelector('#lobby:not([hidden])');
+  // ----- Finding your way: nothing of the host's own yet, so the lobby shows three ways to make a quiz -----
+  const tooSmall = (page, sel) => page.$$eval(sel, (els) => els.filter((el) => el.getClientRects().length && (el.getBoundingClientRect().height < 48 || el.getBoundingClientRect().width < 48)).map((el) => el.id || el.textContent));
+  await host.waitForSelector('#welcome:not([hidden])');
+  assert.match(await host.textContent('#welcome'), /Make your own quiz/);
+  assert.deepEqual(await host.$$eval('#welcome a', (els) => els.map((el) => [el.textContent, el.getAttribute('href')])), [
+    ['Write it yourself', '/editor?new'],
+    ['Let an AI write it', '/editor?ai'],
+    ['Open a quiz someone sent you', '/editor?import'],
+  ]);
+  // My quizzes in the top bar (the lobby only), next to Keys and Open TV screen.
+  assert.equal(await host.textContent('#my-quizzes'), 'My quizzes');
+  assert.equal(await host.getAttribute('#my-quizzes', 'href'), '/editor');
+  assert.equal(await host.isVisible('#help-btn'), true);
+  assert.equal(await host.isVisible('#open-display'), true);
+  assert.deepEqual(await tooSmall(host, '#welcome a, #welcome button, .host-bar .btn, .join-card .btn'), [], '48px targets');
   await shot(host, 'host-1-empty');
+  await shot(host, 'host-welcome');
+
+  // ----- Share the join link and the TV link (on this Wi-Fi) -----
+  if (srv.info.phoneUrl) {
+    await host.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+    await host.bringToFront();
+    await host.waitForSelector('#join-share .share-row');
+    // This browser has no share sheet: WhatsApp and Copy link only. The words say it only works on the same Wi-Fi.
+    assert.equal(await host.locator('#join-share .share-native').count(), 0);
+    const joinWords = decodeURIComponent((await host.getAttribute('#join-share a.share-whatsapp', 'href')).replace('https://wa.me/?text=', ''));
+    assert.equal(joinWords, `Join my quiz on ProQuiz: ${srv.info.phoneUrl} (works only on the same Wi-Fi as me)`);
+    assert.match(await host.textContent('#join-share-hint'), /only works for phones on the same Wi-Fi/);
+    assert.equal(await host.isVisible('#join-share-hint'), true);
+    await host.click('#join-share .share-copy');
+    await host.waitForFunction(() => document.querySelector('#join-share .share-copy').textContent === 'Copied');
+    assert.equal(await host.evaluate(() => navigator.clipboard.readText()), srv.info.phoneUrl);
+    // The TV link: a smaller row, no WhatsApp.
+    assert.deepEqual(await host.$$eval('#tv-share .btn', (els) => els.map((el) => el.textContent)), ['Copy TV link']);
+    await host.click('#tv-share .share-copy');
+    await host.waitForFunction(() => document.querySelector('#tv-share .share-copy').textContent === 'Copied');
+    assert.equal(await host.evaluate(() => navigator.clipboard.readText()), srv.info.tvUrl);
+    // A state update (a setting changed) leaves the buttons as they are: "Copied" stays for its two seconds.
+    srv.hub.dispatch({ type: 'settings', settings: { buzzSeconds: 11 } });
+    await host.waitForFunction(() => document.querySelector('input[name=buzzSeconds]').value === '11');
+    assert.equal(await host.textContent('#tv-share .share-copy'), 'Copied');
+    srv.hub.dispatch({ type: 'settings', settings: { buzzSeconds: 10 } });
+    await host.waitForFunction(() => document.querySelector('#tv-share .share-copy').textContent === 'Copy TV link');
+    // A browser with a share sheet (pretended): Share sends the words with the link inside, as one message.
+    const shareCtx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    await shareCtx.addInitScript(() => {
+      window.__shared = [];
+      navigator.share = async (data) => void window.__shared.push({ ...data });
+    });
+    const sharer = await shareCtx.newPage();
+    sharer.on('pageerror', (e) => errors.push(`host share: ${e.message}`));
+    await sharer.goto(`${base}/host`);
+    await sharer.waitForSelector('#join-share .share-native');
+    assert.deepEqual(await sharer.$$eval('#join-share .btn', (els) => els.map((el) => el.textContent)), ['Share', 'WhatsApp', 'Copy link']);
+    assert.deepEqual(await sharer.$$eval('#tv-share .btn', (els) => els.map((el) => el.textContent)), ['Share TV link', 'Copy TV link']);
+    await sharer.click('#join-share .share-native');
+    await sharer.click('#tv-share .share-native');
+    await sharer.waitForFunction(() => window.__shared.length === 2);
+    assert.deepEqual(await sharer.evaluate(() => window.__shared), [
+      { text: joinWords },
+      { text: `Open this on the TV or a big screen to show the quiz: ${srv.info.tvUrl} (works only on the same Wi-Fi as me)` },
+    ]);
+    assert.deepEqual(await tooSmall(sharer, '.join-card .btn'), []);
+    await shareCtx.close();
+  } else {
+    assert.equal(await host.isHidden('#join-share'), true, 'no network: nothing to share');
+  }
+
+  // × hides the welcome, and it stays hidden after a reload.
+  await host.click('#welcome-close');
+  assert.equal(await host.isHidden('#welcome'), true);
+  await host.reload();
+  await host.waitForSelector('#lobby:not([hidden])');
+  await host.waitForFunction(() => document.querySelectorAll('#set-picker option').length === 2); // the list is in
+  assert.equal(await host.isHidden('#welcome'), true);
+  assert.equal(await host.evaluate(() => localStorage.getItem('proquiz.welcomeDone')), '1');
+  // One sample per kind of quiz: the pair in the page's language. With nobody joined, switching the language swaps
+  // the chosen sample for its twin (and back), so the Norwegian host never has the English sample chosen.
+  {
+    const picks = () => host.$$eval('#set-picker option', (els) => els.map((el) => el.value));
+    await host.waitForFunction(() => document.querySelectorAll('#set-picker option').length === 2);
+    assert.deepEqual(await picks(), ['sample', 'quick-sample']);
+    await pickPill(host, 'lang', 'no');
+    await host.waitForFunction(() => document.querySelector('#set-picker').value === 'eksempel' && document.querySelectorAll('#set-picker option').length === 2);
+    assert.deepEqual(await picks(), ['eksempel', 'lynquiz']);
+    await pickPill(host, 'lang', 'en');
+    await host.waitForFunction(() => document.querySelector('#set-picker').value === 'sample' && document.querySelectorAll('#set-picker option').length === 2);
+    assert.deepEqual(await picks(), ['sample', 'quick-sample']);
+  }
   await shot(tv, 'tv-0-sound-hint');
   // The sample quiz has Norwegian translations. For this test it gets Thai too, on the Capitals 200 question and the
   // final, so a phone can pick a language the bundled fonts don't have letters for.
@@ -322,6 +410,15 @@ try {
   );
   assert.deepEqual(wide, [], 'nothing sticks out sideways');
   assert.ok((await narrow.evaluate(() => document.querySelector('.host-bar').offsetHeight)) < 80, 'the bar stays one row');
+  // On a phone the bar has My quizzes; Keys (no keyboard) and Open TV screen (the join card's TV link instead) go.
+  assert.equal(await narrow.isVisible('#my-quizzes'), true);
+  assert.equal(await narrow.isVisible('#help-btn'), false);
+  assert.equal(await narrow.isVisible('#open-display'), false);
+  // The welcome (this browser never closed it) and the share buttons at a phone's width.
+  await narrow.waitForSelector('#welcome:not([hidden])');
+  assert.deepEqual(await tooSmall(narrow, '#welcome a, #welcome button, .host-bar .btn, .join-card .btn'), []);
+  if (srv.info.tvUrl) assert.equal(await narrow.isVisible('#tv-share .share-copy'), true, 'the TV link can be shared from a phone');
+  await shot(narrow, 'host-welcome-phone');
   await barStaysOnTop(narrow, await scrollArea(narrow, 1400));
   await narrow.waitForTimeout(300);
   await shot(narrow, 'host-narrow-sticky');
@@ -759,8 +856,41 @@ try {
   // (The refused .txt upload below makes the browser log one "400 Bad Request"; that one is expected.)
   ed.on('console', (m) => m.type() === 'error' && !/status of 400/.test(m.text()) && errors.push(`editor: ${m.text()}`));
   noBrowserDialogs(ed, 'editor');
-  await ed.goto(`${base}/editor`);
-  await ed.waitForSelector('.ed-note'); // only the built-in sample so far: it's read-only
+  // Nothing of the host's own yet: the editor shows three ways to make a quiz, not a sample opened by itself.
+  // /editor?ai (the lobby welcome's "Let an AI write it") opens the AI window on top of it.
+  await ed.goto(`${base}/editor?ai`);
+  await ed.waitForSelector('#ai-dialog[open]');
+  assert.equal(await ed.evaluate(() => location.search), '', 'the ?ai is tidied away from the address');
+  await ed.click('#ai-form .ed-dialog-close');
+  await ed.waitForSelector('#ai-dialog:not([open])', { state: 'attached' });
+  await ed.waitForSelector('.ed-welcome');
+  assert.equal(await ed.locator('.ed-note').count(), 0);
+  assert.equal(await ed.locator('#quiz-list .ed-item.on').count(), 0, 'no quiz is open');
+  assert.deepEqual(await ed.$$eval('.ed-welcome-card b', (els) => els.map((el) => el.textContent)), ['Write it yourself', 'Let an AI write it', 'Open a quiz someone sent you']);
+  assert.match(await ed.textContent('.ed-welcome-ai'), /No account needed here/);
+  assert.match(await ed.textContent('.ed-welcome'), /Or look at a sample quiz in the list/);
+  assert.deepEqual(await tooSmall(ed, '.ed-welcome-card'), []);
+  await shot(ed, 'editor-welcome');
+  await ed.setViewportSize({ width: 390, height: 844 });
+  assert.deepEqual(await tooSmall(ed, '.ed-welcome-card'), []);
+  assert.ok(await ed.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'nothing wider than the window');
+  await ed.locator('.ed-welcome').scrollIntoViewIfNeeded();
+  await shot(ed, 'editor-welcome-phone');
+  await ed.setViewportSize({ width: 1366, height: 768 });
+  // Each card opens its window.
+  await ed.click('.ed-welcome-ai');
+  await ed.waitForSelector('#ai-dialog[open]');
+  await ed.click('#ai-form .ed-dialog-close');
+  await ed.click('.ed-welcome-import');
+  await ed.waitForSelector('#import-dialog[open]');
+  await ed.click('#import-form .ed-dialog-close');
+  await ed.click('.ed-welcome-write');
+  await ed.waitForSelector('.ed-kind-modal[open]');
+  await ed.keyboard.press('Escape');
+  await ed.waitForSelector('.ed-kind-modal', { state: 'detached' });
+  // The samples stay in the list.
+  await ed.click('#quiz-list .ed-item:has-text("Sample quiz")');
+  await ed.waitForSelector('.ed-note'); // the built-in sample is read-only
   await shot(ed, 'editor-1-sample');
 
   await ed.click('#new-quiz'); // "What kind of quiz?"
@@ -1149,6 +1279,122 @@ try {
   assert.ok(Object.keys(all.files).includes(about.cover), 'the cover is in the file');
   assert.ok(Object.keys(all.files).includes(saved.categories[0].questions[0].audio), 'the clip is in the file');
 
+  // ----- Share a quiz (a link or the file) and Import (a file or a pasted link) -----
+  await ed.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await ed.bringToFront();
+  await ed.click('#quiz-list .ed-item:has-text("Musikkquiz")');
+  await ed.waitForFunction(() => document.querySelector('.ed-name input')?.value === 'Musikkquiz');
+  await ed.click('.ed-head .ed-share');
+  await ed.waitForSelector('#share-dialog[open] .share-row');
+  assert.match(await ed.textContent('#share-form .ed-dialog-head'), /Share “Musikkquiz”/);
+  // It has a picture and a clip: the link is a text-only copy, and the question that used them is named.
+  assert.match(await ed.textContent('#share-form .share-note'), /Pictures and sound clips do not fit in a link, so this is a text-only copy/);
+  assert.match(await ed.textContent('#share-form .share-note'), /may not make sense without it \(1\):/);
+  assert.deepEqual(await ed.$$eval('#share-form .share-note li', (els) => els.map((el) => el.textContent)), ['Songs · 100']);
+  assert.match(await ed.textContent('#share-form'), /The link opens on proquiz\.dbugger85\.workers\.dev/);
+  assert.match(await ed.textContent('#share-form'), /Anyone with the link can read the questions and the answers/);
+  // This browser has no share sheet: no Share button and no Share the file, only WhatsApp, Copy link and Download.
+  assert.equal(await ed.locator('#share-form .share-native').count(), 0);
+  assert.equal(await ed.locator('#share-form .share-file').count(), 0);
+  const waText = decodeURIComponent((await ed.getAttribute('#share-form a.share-whatsapp', 'href')).replace('https://wa.me/?text=', ''));
+  assert.match(await ed.getAttribute('#share-form a.share-whatsapp', 'href'), /^https:\/\/wa\.me\/\?text=/);
+  assert.match(waText, /^Here is a quiz for ProQuiz: Musikkquiz https:\/\/proquiz\.dbugger85\.workers\.dev\/quiz#d1\.[\w-]+$/);
+  await ed.click('#share-form .share-copy');
+  await ed.waitForFunction(() => document.querySelector('#share-form .share-copy').textContent === 'Copied');
+  const quizLink = await ed.evaluate(() => navigator.clipboard.readText());
+  assert.match(quizLink, /^https:\/\/proquiz\.dbugger85\.workers\.dev\/quiz#d1\.[\w-]+$/);
+  assert.ok(waText.endsWith(quizLink));
+  const smallTargets = (page, sel) => page.$$eval(sel, (els) => els.filter((el) => el.getBoundingClientRect().height < 48 || el.getBoundingClientRect().width < 48).map((el) => el.textContent));
+  assert.deepEqual(await smallTargets(ed, '#share-form .btn, #share-form .ed-dialog-close'), [], '48px targets in the Share window');
+  await ed.mouse.move(0, 0);
+  await ed.waitForTimeout(250);
+  await shot(ed, 'editor-share');
+  await ed.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await ed.evaluate(() => document.querySelector('#share-form').scrollWidth <= document.querySelector('#share-form').clientWidth), 'nothing wider than the window');
+  assert.deepEqual(await smallTargets(ed, '#share-form .btn, #share-form .ed-dialog-close'), []);
+  await shot(ed, 'editor-share-phone');
+  await ed.setViewportSize({ width: 1366, height: 768 });
+  // Download the file: today's export, with the picture and the clip inside.
+  const [shareDl] = await Promise.all([ed.waitForEvent('download'), ed.click('#share-form .share-download')]);
+  assert.equal(shareDl.suggestedFilename(), 'musikkquiz.proquiz.json');
+  assert.ok(Object.keys(JSON.parse(readFileSync(await shareDl.path(), 'utf8')).files).includes(saved.categories[0].questions[0].audio));
+  await ed.click('#share-form .ed-dialog-actions button');
+  await ed.waitForSelector('#share-dialog:not([open])', { state: 'attached' });
+  // A built-in sample has no Share button.
+  await ed.click('#quiz-list .ed-item:has-text("Sample quiz")');
+  await ed.waitForSelector('.ed-name input[disabled]');
+  assert.equal(await ed.locator('.ed-head .ed-share').count(), 0);
+
+  // A browser with a share sheet (pretended here): Share sends the words and the link as one message, and Share
+  // the file hands over the .proquiz.json. /editor?import opens "Open a quiz someone sent you".
+  const sheetCtx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  await sheetCtx.addInitScript(() => {
+    window.__shared = [];
+    navigator.canShare = (data) => !data.files || data.files.every((f) => f.type === 'application/json');
+    navigator.share = async (data) => void window.__shared.push({ text: data.text, title: data.title, files: data.files?.map((f) => ({ name: f.name, type: f.type, size: f.size })) });
+  });
+  const sheet = await sheetCtx.newPage();
+  sheet.on('pageerror', (e) => errors.push(`editor share: ${e.message}`));
+  sheet.on('console', (m) => m.type() === 'error' && errors.push(`editor share: ${m.text()}`));
+  noBrowserDialogs(sheet, 'editor share');
+  await sheet.goto(`${base}/editor?import#${mine.id}`);
+  await sheet.waitForSelector('#import-dialog[open]');
+  assert.equal(await sheet.evaluate(() => location.search), '', 'the ?import is tidied away from the address');
+  await sheet.click('#import-form .ed-dialog-close');
+  await sheet.click('.ed-head .ed-share');
+  await sheet.waitForSelector('#share-form .share-native');
+  await sheet.waitForSelector('#share-form .share-file');
+  await sheet.click('#share-form .share-native');
+  await sheet.click('#share-form .share-file');
+  await sheet.waitForFunction(() => window.__shared.length === 2);
+  const sharedCalls = await sheet.evaluate(() => window.__shared);
+  assert.equal(sharedCalls[0].text, `Here is a quiz for ProQuiz: Musikkquiz ${quizLink}`);
+  assert.equal(sharedCalls[0].files, undefined);
+  assert.equal(sharedCalls[1].files.length, 1);
+  assert.equal(sharedCalls[1].files[0].name, 'musikkquiz.proquiz.json');
+  assert.equal(sharedCalls[1].files[0].type, 'application/json');
+  assert.ok(sharedCalls[1].files[0].size > 1000);
+  await sheetCtx.close();
+
+  // Import: the button opens a small window with Choose a file and a field for a pasted quiz link.
+  await ed.click('#import-quiz');
+  await ed.waitForSelector('#import-dialog[open]');
+  assert.match(await ed.textContent('#import-form'), /Open a quiz someone sent you[\s\S]*Choose a file[\s\S]*or paste a quiz link/);
+  assert.deepEqual(await smallTargets(ed, '#import-form .btn, #import-form .ed-dialog-close'), []);
+  // Something that is no quiz link: a friendly message, and the window stays.
+  await ed.fill('#import-form textarea[name=link]', 'https://example.com/not-a-quiz');
+  await ed.click('#import-form .import-add');
+  await ed.waitForSelector(MODAL);
+  assert.match(await ed.textContent(MODAL), /Can’t open that link[\s\S]*This quiz link does not work/);
+  await answerModal(ed);
+  // The copied link, with the line breaks a chat may add: a new quiz with the same questions and no pictures.
+  await ed.fill('#import-form textarea[name=link]', `  ${quizLink.slice(0, 80)}\n${quizLink.slice(80)}\n`);
+  await ed.waitForTimeout(250);
+  await shot(ed, 'editor-import');
+  const setsBefore = (await (await fetch(`${base}/api/sets`)).json()).map((x) => x.id);
+  await ed.click('#import-form .import-add');
+  await ed.waitForSelector(MODAL);
+  assert.match(await ed.textContent(MODAL), /Added[\s\S]*This quiz came without its pictures and clips\. Questions that had one: 1/);
+  await answerModal(ed);
+  assert.equal(await ed.$('#import-dialog[open]'), null);
+  await ed.waitForFunction(() => document.querySelector('.ed-name input')?.value === 'Musikkquiz');
+  const linkedId = await ed.evaluate(() => location.hash.slice(1));
+  assert.ok(!setsBefore.includes(linkedId), 'a new quiz was made');
+  const linked = (await (await fetch(`${base}/api/sets/${linkedId}`)).json()).set;
+  const original = (await (await fetch(`${base}/api/sets/${mine.id}`)).json()).set;
+  assert.equal(linked.categories[0].questions[0].question, 'Name this tune');
+  assert.equal(linked.categories[0].questions[0].answer, 'Twinkle, Twinkle');
+  for (const k of ['image', 'audio', 'audioStart', 'unveil']) assert.equal(linked.categories[0].questions[0][k], undefined, `${k} is not in a link`);
+  const words = (set) => set.categories.map((c) => [c.name, c.questions.map((q) => [q.value, q.question, q.answer])]);
+  assert.deepEqual(words(linked), words(original));
+  assert.deepEqual(linked.translations, original.translations);
+  // The file field is still in the page (the Choose a file button presses it); the copy is deleted again.
+  assert.equal(await ed.locator('#import-file').count(), 1);
+  await ed.click('.ed-head button:has-text("Delete")');
+  await answerModal(ed);
+  await ed.waitForFunction((id) => location.hash.slice(1) !== id, linkedId);
+  assert.equal((await fetch(`${base}/api/sets/${linkedId}`)).status, 404);
+
   // Keyboard help.
   await host.keyboard.press('?');
   await host.waitForSelector('#help:not([hidden]) .help-card');
@@ -1197,6 +1443,10 @@ try {
   await lobby.waitForSelector('#lobby:not([hidden])');
   await lobby.waitForSelector('#new-set');
   assert.equal(await lobby.textContent('#new-set'), 'New quiz');
+  // The host has quizzes of their own now: no welcome (this browser never closed it).
+  await lobby.waitForFunction(() => document.querySelectorAll('#set-picker option').length > 2);
+  assert.equal(await lobby.isHidden('#welcome'), true);
+  assert.equal(await lobby.evaluate(() => localStorage.getItem('proquiz.welcomeDone')), null);
   await shot(lobby, 'host-lobby-new-quiz');
   const quizzesBefore = (await fetch(`${base}/api/sets`).then((r) => r.json())).length;
   await lobby.click('#new-set');

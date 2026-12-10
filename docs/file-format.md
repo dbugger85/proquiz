@@ -71,6 +71,16 @@ A quiz with `translations` but no `languages` is saved without them.
 
 `sets` has every quiz the host made (the built-in samples are left out). `archived: true` marks a quiz that was put away in the editor; the import puts it away again. A file shared by several quizzes is in `files` once. Importing one of these imports every quiz and says how many.
 
+## Quiz links
+
+A quiz can also travel as a link (`lib/sharelink.js`): `https://<site>/quiz#d1.<data>`. Everything after the `#` stays in the browser and is never sent to a server.
+
+- `d` means the data is packed (deflate-raw), `j` means plain; `1` is the link version. The data is base64url.
+- Inside is the JSON text of `{ "proquiz": 1, "set": {…}, "left": […] }`: a one-quiz file as above, without `files`. It is read through the same import as a file, so a link from a newer ProQuiz is refused the same way.
+- Pictures and sound clips do not fit in a link. The quiz in a link is a text-only copy: no `image`, `answerImage`, `audio`, `audioStart`, `audioLength`, `unveil`, `unveilStyle`, `cover` or `credits`. Translations stay.
+- `left` (optional) lists the questions that had a picture or clip to go with the question: `{ "r": 1, "c": 0, "i": 2 }` (round, category, question) or `{ "r": "final" }` for a board quiz, `{ "s": 0, "i": 3 }` (section, question) for a Quick quiz.
+- A link is made only up to 12,000 characters; longer quizzes are shared as a file. Reading accepts up to 64,000 characters and at most 600 KB of unpacked text.
+
 ## Versions
 
 - **Adding an optional field keeps `proquiz` at 1.** An older ProQuiz just ignores what it doesn't know (`clean()` in `store.js` drops unknown fields when the quiz is saved).
