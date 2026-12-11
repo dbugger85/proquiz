@@ -2,7 +2,7 @@
 
 A party quiz for the people in the room. A laptop runs the game, a TV shows it, and everyone plays on their own phone. ProQuiz has **two ways to play**: pick the one that suits your crowd.
 
-**Two ways to run it:** play straight in the browser at **[proquiz.dbugger85.workers.dev](https://proquiz.dbugger85.workers.dev)** (nothing to install, see [ProQuiz on the web](#proquiz-on-the-web)), or [download the program](#get-it) for your laptop (works without internet).
+**Two ways to run it:** play straight in the browser at the ProQuiz website (nothing to install, see [ProQuiz on the web](#proquiz-on-the-web)), or [download the program](#get-it) for your laptop (works without internet).
 
 | Board quiz | Quick quiz |
 |---|---|
@@ -83,7 +83,7 @@ A party quiz for the people in the room. A laptop runs the game, a TV shows it, 
 
 ## Get it
 
-**No download needed:** open **[proquiz.dbugger85.workers.dev](https://proquiz.dbugger85.workers.dev)** in a browser and host from there. The program below is for playing without internet, over the room's Wi-Fi.
+**No download needed:** open the ProQuiz website in a browser and host from there. The program below is for playing without internet, over the room's Wi-Fi.
 
 Download the zip for your computer from the [latest release](https://github.com/dbugger85/proquiz/releases/latest) and unzip it. There's nothing to install. Each zip has a "START HERE" note.
 
@@ -183,7 +183,7 @@ Download the file, then click **Import** in the editor:
 
 Click **Share** next to one of your quizzes in the editor to send it to someone.
 
-- **Make a short link:** press **Make a short link** and you get a short address like `proquiz.dbugger85.workers.dev/q/K7M2XQ4R`, with the quiz's pictures and sound clips. Share it from your phone's share menu, with the **WhatsApp** button, or with **Copy link**. Whoever opens it sees "You got a quiz" and taps **Add to my quizzes**.
+- **Make a short link:** press **Make a short link** and you get a short address like `<site>/q/K7M2XQ4R`, with the quiz's pictures and sound clips. Share it from your phone's share menu, with the **WhatsApp** button, or with **Copy link**. Whoever opens it sees "You got a quiz" and taps **Add to my quizzes**.
   - The quiz is kept on the ProQuiz website for 90 days, and every time someone opens the link it is kept longer. Nothing is sent before you press the button. **Stop sharing this link** removes it at once.
   - Anyone with the link can read the questions and the answers. There is no list of shared quizzes and no search.
   - One quiz can have up to 24 MB of pictures and sound (8 MB per file); big photos are made smaller for the link, and your own quiz is not changed. A bigger quiz gets a short link without its pictures, or goes as a file.
@@ -346,7 +346,7 @@ ProQuiz remembers the choice. Next time, the internet address is made again when
 
 ## ProQuiz on the web
 
-ProQuiz also runs as a website, so nobody has to download anything: open it in a browser on the laptop, and everyone else types a six-letter **room code** on their phone (or scans the QR code). The TV page is opened with the same code. It works the same as the program on the laptop, with the same quizzes, the same two ways to play and the same editor. The address is **[proquiz.dbugger85.workers.dev](https://proquiz.dbugger85.workers.dev)**.
+ProQuiz also runs as a website, so nobody has to download anything: open it in a browser on the laptop, and everyone else types a six-letter **room code** on their phone (or scans the QR code). The TV page is opened with the same code. It works the same as the program on the laptop, with the same quizzes, the same two ways to play and the same editor. The address is the ProQuiz website.
 
 **Good to know:**
 - **Your quizzes stay in your browser.** There are no accounts: the quizzes you make, their pictures and clips, and your logo and colours are kept by the browser on the computer you host from, and the website keeps nothing about you. The one thing it stores is a quiz you make a **short link** for (see [Share a quiz](#share-a-quiz)). Open the editor in the same browser next time and they are there. Another computer, or another browser, starts empty.

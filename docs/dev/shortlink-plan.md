@@ -8,7 +8,7 @@ Status: **built 2026-12-11 (Steps 1–5; Steps 1–4 pushed, Step 5 not committe
 
 **What you get**
 
-- **A short link.** Share gets a button **Make a short link**. The link looks like `proquiz.dbugger85.workers.dev/q/K7M2XQ4R` instead of thousands of characters.
+- **A short link.** Share gets a button **Make a short link**. The link looks like `<site>/q/K7M2XQ4R` instead of thousands of characters.
 - **Pictures and sound come along.** Whoever opens the link gets the whole quiz: cover, pictures, slowly appearing pictures and sound clips. Big photos are made smaller for the link (as the website already does); your own quiz is not changed.
 - **Kept for 90 days, and opening it keeps it alive.** A link that nobody opens for about three months stops working, and the page then says "This link has expired".
 - **Playing alone gets the pictures too.** "Play it yourself" from a short link plays every question, with pictures and sound.

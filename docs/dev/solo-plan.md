@@ -190,7 +190,7 @@ The steps run one after the other, one build agent each. Each ends with its test
 - A field "Your name (your friend sees it)", optional, at most 20 characters, remembered in `localStorage` as `proquiz.aloneName`.
 - Under it the heading **Challenge a friend** and `shareRow({ text, url, title })`.
 - The link is made with `encodeShare(set, { left, challenge })` as soon as the end screen shows, and again shortly after the name changes. The row is drawn only when the link is ready, because a share sheet opens only straight from a tap.
-- The address is `playUrl(HOSTED ? location.origin : WEBSITE, fragment)`. On the laptop the "opens on proquiz.dbugger85.workers.dev" line is shown, as in the Share window.
+- The address is `playUrl(HOSTED ? location.origin : WEBSITE, fragment)`. On the laptop the "opens on <site>" line is shown, as in the Share window.
 - The message: "I got {right} of {of} on {title}. Can you beat me?" / "Jeg fikk {right} av {of} på {title}. Klarer du å slå meg?". The link's `challenge.name` is the typed name.
 - If the link cannot be made (too long, or an old browser), the result shows without the row, with one line saying why.
 

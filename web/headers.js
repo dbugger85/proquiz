@@ -20,6 +20,8 @@ export const SECURITY_HEADERS = {
   'Content-Security-Policy': CSP,
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
+  // A site for the owner and friends, not for search engines (owner, 2026-12-11).
+  'X-Robots-Tag': 'noindex, nofollow',
 };
 
 // A shared quiz's pages and files (/q/<code>, /p/<code>, docs/dev/shortlink-plan.md) are for whoever got the
