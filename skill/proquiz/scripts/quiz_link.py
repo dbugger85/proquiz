@@ -18,6 +18,7 @@ import json
 import re
 import sys
 import traceback
+import unicodedata
 import webbrowser
 import zlib
 from pathlib import Path
@@ -79,6 +80,36 @@ def is_quick(quiz):
     return same(get(quiz, "kind"), "quick")
 
 
+# ----- spelling questions: the letters of a word (lettersOf() in lib/spelling.js) -----
+
+
+def letters_of(text):
+    """The letters of a text as a list: NFC, upper case, then every letter or digit with the marks that belong to it.
+
+    The same as lettersOf() in lib/spelling.js (/[\\p{L}\\p{N}]\\p{M}*/gu): spaces, hyphens and other signs are left
+    out, and nothing is folded (Å is not A).
+    """
+    if not isinstance(text, str):
+        return []
+    text = unicodedata.normalize("NFC", unicodedata.normalize("NFC", text).upper())
+    out = []
+    open_letter = False  # the last character was a letter or digit, or one of its marks
+    for ch in text:
+        kind = unicodedata.category(ch)[0]
+        if kind in "LN":
+            out.append(ch)
+            open_letter = True
+        elif kind == "M" and open_letter:
+            out[-1] += ch
+        else:
+            open_letter = False
+    return out
+
+
+def is_spelling(q):
+    return includes(LIMITS["spellTypes"], get(q, "type"))
+
+
 # ----- strip: what a link cannot carry -----
 
 
@@ -127,12 +158,20 @@ def answer_text(x):
 
 
 def convert_quick(quiz, problems):
-    """"answer" becomes "correct", "any" becomes a pick-one question, "multi" always gets a list."""
+    """"answer" becomes "correct", "any" becomes a pick-one question, "multi" always gets a list.
+
+    A spelling question ("anagram", "gaps", "spell") keeps its "answer": it is the word to spell.
+    """
     for c, sec in enumerate(as_list(quiz.get("sections"))):
         for i, q in enumerate(as_list(get(sec, "questions"))):
             if not isinstance(q, dict):
                 continue
             kind = q.get("type")
+            if is_spelling(q):
+                # A word to spell: "answer" is the word itself and stays. It has no options and no marks.
+                q.pop("options", None)
+                q.pop("correct", None)
+                continue
             if same(kind, "any") or same(kind, "choice"):
                 del q["type"]  # both are a pick-one question, which the file stores without a type
             options = as_list(q.get("options"))
@@ -149,7 +188,7 @@ def convert_quick(quiz, problems):
                 q.pop("answer", None)
                 q.pop("correct", None)
                 continue
-            if q.get("answer") is not None:
+            if q.get("answer") is not None and options:
                 given = q.pop("answer")
                 q.pop("correct", None)  # "answer" wins
                 wanted = given if isinstance(given, list) else [given]
@@ -290,29 +329,50 @@ def check_quick(sections, add):
             if not is_text(get(q, "question")):
                 add("no-question", c, i)
             options = as_list(get(q, "options"))
-            if len(options) < 2 or len(options) > LIMITS["maxOptions"] or not all(is_text(o) for o in options):
-                add("bad-options", c, i)
             kind = get(q, "type")
             if kind is None or same(kind, ""):
                 kind = "choice"
-            if not includes(LIMITS["questionTypes"], kind):
-                add("bad-type", c, i)
-            if same(kind, "order"):
-                if len(options) < LIMITS["minOrderOptions"]:
-                    add("order-options", c, i)
+            if is_spelling(q):
+                # A word to spell: no options and no marks ("accept" is tidied by ProQuiz, never reported).
+                word = get(q, "answer")
+                if not is_text(word):
+                    add("no-answer", c, i)
+                else:
+                    letters = letters_of(word)
+                    counted = not same(kind, "spell")  # shown as tiles: enough to be a puzzle, few enough to fit
+                    if (
+                        len(letters) == 0
+                        or js_len(word) > LIMITS["maxSpellAnswer"]
+                        or (counted and not LIMITS["minLetters"] <= len(letters) <= LIMITS["maxLetters"])
+                        or (same(kind, "anagram") and len(set(letters)) < 2)
+                    ):
+                        add("bad-letters", c, i)
             else:
-                correct = get(q, "correct")
-                marked = correct if isinstance(correct, list) else [correct]
-                in_range = lambda n: is_int(n) and 0 <= n < len(options)
-                if len(marked) == 0 or not all(in_range(n) for n in marked) or len(set(marked)) != len(marked):
-                    add("bad-correct", c, i)
-                elif same(kind, "choice") and len(options) >= 2 and len(marked) >= len(options):
-                    add("all-correct", c, i)
+                check_options(q, kind, options, add, c, i)
             if not seconds_ok(get(q, "seconds")):
                 add("bad-seconds", c, i)
             points = get(q, "points")
             if points is not None and not includes(LIMITS["quickPoints"], points):
                 add("bad-points", c, i)
+
+
+def check_options(q, kind, options, add, c, i):
+    """A question with options: checkOptions() in lib/validate.js."""
+    if len(options) < 2 or len(options) > LIMITS["maxOptions"] or not all(is_text(o) for o in options):
+        add("bad-options", c, i)
+    if not includes(LIMITS["questionTypes"], kind):
+        add("bad-type", c, i)
+    if same(kind, "order"):
+        if len(options) < LIMITS["minOrderOptions"]:
+            add("order-options", c, i)
+    else:
+        correct = get(q, "correct")
+        marked = correct if isinstance(correct, list) else [correct]
+        in_range = lambda n: is_int(n) and 0 <= n < len(options)
+        if len(marked) == 0 or not all(in_range(n) for n in marked) or len(set(marked)) != len(marked):
+            add("bad-correct", c, i)
+        elif same(kind, "choice") and len(options) >= 2 and len(marked) >= len(options):
+            add("all-correct", c, i)
 
 
 # ----- stricter extras: what ProQuiz would cut or drop without a word -----
@@ -429,7 +489,9 @@ def make_notes(quiz, notes):
                 question = get(q, "question")
                 if isinstance(question, str) and js_len(trim(question)) > LIMITS["softQuickQuestion"]:
                     notes.append({"code": "long-question", "c": c, "i": i, "max": LIMITS["softQuickQuestion"]})
-                if len(options) > 2 and not same(get(q, "type"), "order"):
+                if is_spelling(q):
+                    answer(get(q, "answer"))
+                elif len(options) > 2 and not same(get(q, "type"), "order"):
                     for n in right_indices(q):
                         if n < len(options):
                             answer(options[n])
@@ -570,7 +632,7 @@ def sentence(p, quick=False):
         "too-many-questions": "a category has at most %d questions" % L["maxQuestions"],
         "bad-value": '"value" must be a whole number above 0 (100, 200, …)',
         "no-question": 'the "question" text is missing',
-        "no-answer": 'the "answer" text is missing',
+        "no-answer": 'the "answer" text is missing' + (" (the word to spell, as a text in quotes)" if quick else ""),
         "bad-special": '"special" must be one of %s, or left out' % ", ".join(L["specials"]),
         "no-final-category": 'The final needs a "category"',
         "no-final-question": 'The final needs a "question"',
@@ -581,7 +643,9 @@ def sentence(p, quick=False):
         "bad-seconds": '"seconds" must be a whole number from %d to %d, or left out' % (L["minSeconds"], L["maxSeconds"]),
         "too-many-section-questions": "a section has at most %d questions" % L["maxSectionQuestions"],
         "bad-options": '"options" must be 2 to %d texts, none of them empty' % L["maxOptions"],
-        "bad-type": '"type" must be "choice", "multi", "order" or "any"',
+        "bad-type": '"type" must be "choice", "multi", "order" or "any" (or, for a spelling question, "anagram", "gaps" or "spell")',
+        "bad-letters": 'the "answer" of a spelling question cannot be used: an "anagram" or "gaps" answer needs %d to %d letters (an anagram at least two different ones), and any spelling answer needs a letter or a digit and is at most %d characters'
+        % (L["minLetters"], L["maxLetters"], L["maxSpellAnswer"]),
         "order-options": 'an "order" question needs at least %d options' % L["minOrderOptions"],
         "bad-correct": 'no right option is marked. Give "answer": the right option, copied exactly from "options" (a list of them for "multi" and "any")',
         "all-correct": 'every option is marked right, so nobody could be wrong. Use "multi", or make some options wrong',
@@ -619,7 +683,13 @@ def summary_lines(quiz):
             for i, q in enumerate(as_list(get(sec, "questions"))):
                 options = as_list(get(q, "options"))
                 kind = get(q, "type")
-                if same(kind, "order"):
+                if is_spelling(q):
+                    how = {"anagram": "anagram: the letters mixed up", "gaps": "missing letters", "spell": "typed"}.get(kind, kind)
+                    also = [a for a in as_list(get(q, "accept")) if is_text(a)]
+                    answer = "%s (%s, %d letters)" % (get(q, "answer"), how, len(letters_of(get(q, "answer"))))
+                    if also:
+                        answer += ", also counts: " + " / ".join(also)
+                elif same(kind, "order"):
                     answer = "in this order: " + " > ".join(str(o) for o in options)
                 else:
                     right = [str(options[n]) for n in right_indices(q) if n < len(options)]

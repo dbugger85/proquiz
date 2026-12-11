@@ -49,8 +49,20 @@
   "questionTypes": [
     "choice",
     "multi",
-    "order"
+    "order",
+    "anagram",
+    "gaps",
+    "spell"
   ],
+  "spellTypes": [
+    "anagram",
+    "gaps",
+    "spell"
+  ],
+  "minLetters": 3,
+  "maxLetters": 20,
+  "maxSpellAnswer": 40,
+  "maxAccept": 5,
   "minOrderOptions": 3,
   "softOption": 60,
   "softQuickQuestion": 120,

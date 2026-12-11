@@ -20,9 +20,9 @@ Files in this skill's folder:
    - Size, when the user names none: a board of 5 categories with 5 questions each and a final, or a Quick quiz of 3 sections with 5 questions each. A round 2 only when asked for.
    - Difficulty: medium, unless the user says otherwise or names the players (children, experts and so on). The levels are in `format.md`.
    - Language: the language the user writes in, unless they ask for another. Set `"lang"` to its code.
-2. **Read `format.md`** and write the quiz as JSON to a file, for example `quiz.json` in your working folder (not inside the skill's folder). Follow its rules to the letter. In a Quick quiz every question has a `"type"`, and `"answer"` is copied exactly from `"options"`.
+2. **Read `format.md`** and write the quiz as JSON to a file, for example `quiz.json` in your working folder (not inside the skill's folder). Follow its rules to the letter. In a Quick quiz every question has a `"type"`, and `"answer"` is copied exactly from `"options"` (a spelling question, see below, has the word as `"answer"` and no `"options"`).
 3. **Run the script** with the path of this skill's folder: `python3 <skill folder>/scripts/quiz_link.py quiz.json`
-4. **If it lists problems**, fix the JSON and run it again until it prints a link. For a Quick quiz it also prints the right answer of every question: read them through and correct any wrong mark.
+4. **If it lists problems**, fix the JSON and run it again until it prints a link. For a Quick quiz it also prints the right answer of every question: read them through and correct any wrong mark or misspelled word.
 5. **Answer** with: the quiz's title, one line about what is in it, the link, and a reminder to check every answer before playing, because an AI can get facts wrong. Mention anything the script listed under "Worth a look" that the user should know.
 
 ## The link
@@ -35,7 +35,17 @@ Files in this skill's folder:
 ## When a link won't do
 
 - **The quiz is too big for a link** (the script says so), or **the user says the link is broken**: run `python3 <skill folder>/scripts/quiz_link.py quiz.json --file <title>.proquiz.json` and give the user that file. They open it in ProQuiz with **Make a quiz > Import**.
-- **You cannot run code here** (code execution is turned off): say so plainly. Then give the quiz as JSON in a code block, in the stored form (in a Quick quiz `"correct"` with the position of the right option counting from 0, not `"answer"`), and tell the user to save it as a `.json` file and open it with **Make a quiz > Import**. Suggest turning on code execution in Claude's settings to get a link next time.
+- **You cannot run code here** (code execution is turned off): say so plainly. Then give the quiz as JSON in a code block, in the stored form (in a Quick quiz `"correct"` with the position of the right option counting from 0, not `"answer"`; a spelling question keeps its `"answer"`), and tell the user to save it as a `.json` file and open it with **Make a quiz > Import**. Suggest turning on code execution in Claude's settings to get a link next time.
+
+## Spelling questions (only when asked)
+
+A Quick quiz can also have questions where the players spell a word on their phone: an **anagram** (the letters mixed up), **missing letters** (the word with holes) and **type the answer** (no letters given).
+
+- Use them **only when the user asks**: for spelling questions, anagrams, missing letters, "type the answer" or a spelling quiz. Otherwise every question of a Quick quiz has options.
+- When asked without a number, make about 1 in 4 questions a spelling question, or all of them when the user wants a spelling quiz.
+- The types are `"anagram"`, `"gaps"` and `"spell"`. `"answer"` is the word itself and there are no `"options"`. The rules and an example are in `format.md` under "Spelling questions".
+- A spelling question makes the quiz a Quick quiz. A board quiz has none: its answers are said out loud.
+- Check the spelling of every answer letter by letter. A misspelled answer marks every player who spells it right as wrong.
 
 ## Changing or fixing a quiz
 

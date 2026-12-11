@@ -2,7 +2,7 @@
 
 Status: **approved 2026-12-10** with all seven recommended answers (tap letter tiles, all three kinds, one try, no accent folding, the game picks the hidden letters, a plain typing field when phones get no question text, AI adds spelling questions only when asked). Being built. Owner's words: "add anagrams and other spelling questions as a question type for quick quiz" and "For anagrams, it should fade out each letter used when player types".
 
-**Progress:** Step 1 (rules and file format, no screens) built 2026-12-10: `npm test` (378), `e2e:quick`, `e2e:play` and `e2e:board` pass. Step 2 (phone and Play alone) built 2026-12-11: `npm test` (400), `e2e:quick`, `e2e:play` and `e2e:board` pass. Step 3 (TV and host) built 2026-12-11: `npm test` (400), `e2e:quick` and `e2e:single` pass. Step 4 (editor and samples) built 2026-12-11: `npm test` (400), `e2e:quick`, `e2e:board`, `e2e:play`, `e2e:single`, `e2e:brand` and `e2e:remote` pass. Not committed. Next: Step 5 (AI and the Claude skill). Build notes, with every deviation and the exact shapes the next steps need, are at the end of this file.
+**Progress:** Step 1 (rules and file format, no screens) built 2026-12-10: `npm test` (378), `e2e:quick`, `e2e:play` and `e2e:board` pass. Step 2 (phone and Play alone) built 2026-12-11: `npm test` (400), `e2e:quick`, `e2e:play` and `e2e:board` pass. Step 3 (TV and host) built 2026-12-11: `npm test` (400), `e2e:quick` and `e2e:single` pass. Step 4 (editor and samples) built 2026-12-11: `npm test` (400), `e2e:quick`, `e2e:board`, `e2e:play`, `e2e:single`, `e2e:brand` and `e2e:remote` pass. Step 5 (AI and the Claude skill) built 2026-12-11: `npm test` (406), `e2e:quick` and `e2e:board` pass, and `npm run skill` was run (the owner must upload the new `dist/proquiz-skill.zip` to claude.ai). Steps 1–4 are pushed; step 5 is not committed. Next: Step 6 (finish). Build notes, with every deviation and the exact shapes the next steps need, are at the end of this file.
 
 ## For the owner, in plain language
 
@@ -232,3 +232,30 @@ How it plays:
 - Seen, not changed: the section card's button says "+ Add a question" (the owner's rule is no plus on buttons).
 
 **Tests added:** the block "A word to spell" and the sample's anagram (read-only dialog; played as question 6 on the TV, an English phone and a Norwegian phone) in `test/e2e-quick.mjs` (`quick-editor-anagram.png`, `-1280`, `-390`, `quick-editor-anagram-bad.png`, `quick-editor-gaps.png`, `quick-editor-spell.png`, `quick-editor-sections-spelling.png`, `quick-tv-sample-anagram.png`, `quick-phone-sample-anagram-norwegian.png`); the anagram check in `quick.test.js` "the sample quick quizzes are valid".
+
+### Step 5 (2026-12-11): AI and the Claude skill
+
+**Built:** the spelling rules and example (`spellingRules()`, `EXAMPLE_SPELLING`, `quickRules(…, { spelling })`), the readers (`readSpelling()`, `TYPE_NAMES`), the gaps, sketch, fill, summary, duplicates and translate parts in `lib/aiquiz.js`; the tick "Spelling questions too" in `openAiDialog()` and the note's and fill window's lines in `editor.js` (5 texts in `i18n.js`: `aiSpelling`, `aiKindAnagram`, `aiKindGaps`, `aiKindSpell`, `aiGapWord`); `lib/quizguide.js` (the section "Spelling questions" in `format.md`, five more entries in `limits.json`); `quiz_link.py` (`letters_of()`, `is_spelling()`, `convert_quick()`, `check_quick()` with `check_options()`, the sentences, the summary, the same-answer note); SKILL.md's section "Spelling questions (only when asked)". How it works is in `ai.md` "Spelling questions (only when asked)".
+
+**Deviations from the plan, and choices it left open:**
+
+1. **How many:** with the tick the request asks for "about 1 in 4 questions, at least one in every section, all three kinds over the quiz". The skill says the same when the user names no number, and all of them for "a spelling quiz".
+2. **The rules are a list of their own** (`spellingRules()`), not more lines in `quickRules()`: the main rules stay word for word as they were (only the first rule's list of types grows, and only with the tick), so a request without the tick is unchanged.
+3. **Other spellings:** the AI may write `"accept"` (at most 5), and a list as `"answer"` is read as the word plus other spellings. The plan only named `"answer"`.
+4. **"Fill the gaps" has no tick.** The spelling rules are in the request whenever the quiz already has a spelling question, and a new question (fill up to N) may be a spelling question only in a section that already has them. A quiz without any is asked exactly as before.
+5. **A picture or clip question with its word and no text is complete** for the fill (the ordinary kinds count such a question as skipped); one without its word is skipped.
+6. **An untyped text answer without options is `spell` in ProQuiz's reader only.** The skill's script does not guess: it must give what `validateSet()` gives for the same file (`bad-options`, `bad-correct`), and Claude always writes the type. Its `answer` is now left alone when a question has no options at all (before: `answer-not-option`).
+7. **The script drops stray `options` and `correct`** from a spelling question (ProQuiz's `clean()` would too), and a number as the word is `no-answer` ("as a text in quotes"), as in `validateSet()`.
+8. **One sentence for `bad-letters`** in the script (it names all three limits); the editor has three.
+9. **The summary's spelling counts are only there when the quiz has such a question** (`summary.anagram` is `undefined`, not 0, in a quiz without), so older callers and tests see the same object as before.
+10. **A translated word is not checked for its letters** anywhere (not by `validateSet()`, so not by the script): a translation of two letters still plays.
+
+**What step 6 (finish) must know:**
+
+- `npm run skill` was run: `skill/proquiz/format.md` and `limits.json` are regenerated, the zip is in `dist/proquiz-skill.zip` and the skill is installed in `~/.claude/skills/proquiz/`. **Tell the owner to upload the new zip to claude.ai** (Customize > Skills). Run it again if a rule, an example or a limit changes.
+- Not run in this step: the full `npm run e2e`, `npm run test:web`, `npm run e2e:web`. The by-hand list in claude-plan.md could get one line: ask Claude for "a quiz with anagrams" and check the link opens with the words.
+- The release notes should say: older versions drop the answers of spelling questions on import (step 1), and the skill must be uploaded again.
+- Seen, not changed: `EXAMPLE_SPELLING`'s anagram is the same question as the samples' (Elephant); the section card's button still says "+ Add a question".
+- `README`, `PLAN.md`, `history.md`, `CLAUDE.md` (the AI paragraph could name the spelling tick) are untouched.
+
+**Tests added:** five "spelling: …" tests in `test/aiquiz.test.js`; in `test/skill.test.js` the letter-counting test, the `bad-letters` copies in `broken()`, four fixture cases in `test/fixtures/skill-cases.json` (good with `words`, two letter traps, the untyped answer) and the summary lines; the tick and two spelling questions in the AI reply in `test/e2e-quick.mjs` (`quick-editor-ai-dialog-spelling.png`).

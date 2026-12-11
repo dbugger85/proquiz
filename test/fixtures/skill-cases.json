@@ -2349,5 +2349,346 @@
     "https://example.com"
    ]
   }
+ },
+ {
+  "name": "quick with spelling questions: the word stays as \"answer\", with its other spellings and its translation",
+  "good": true,
+  "quiz": {
+   "kind": "quick",
+   "title": "Spelling",
+   "lang": "en",
+   "languages": [
+    "no"
+   ],
+   "sections": [
+    {
+     "name": "Words",
+     "questions": [
+      {
+       "question": "Which animal says moo?",
+       "type": "choice",
+       "options": [
+        "Horse",
+        "Cow",
+        "Sheep",
+        "Pig"
+       ],
+       "answer": "Cow"
+      },
+      {
+       "question": "A big grey animal with a trunk.",
+       "type": "anagram",
+       "answer": "Elephant",
+       "translations": {
+        "no": {
+         "question": "Et stort, grått dyr med snabel.",
+         "answer": "Elefant"
+        }
+       }
+      },
+      {
+       "question": "A red berry picked in summer, in Norwegian.",
+       "type": "gaps",
+       "answer": "Jordbær"
+      },
+      {
+       "question": "Which kind of music made Elvis famous?",
+       "type": "spell",
+       "answer": "Rock 'n' roll",
+       "accept": [
+        "Rock and roll"
+       ]
+      },
+      {
+       "question": "A word to spell that came with options.",
+       "type": "anagram",
+       "answer": "Blåbærsyltetøy",
+       "options": [
+        "STRAYOPTION",
+        "Blåbærsyltetøy"
+       ],
+       "correct": 1,
+       "seconds": 45,
+       "points": 2000
+      }
+     ]
+    }
+   ]
+  },
+  "correct": [
+   [
+    1,
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "words": {
+   "0-1": {
+    "type": "anagram",
+    "answer": "Elephant",
+    "translations": {
+     "no": {
+      "question": "Et stort, grått dyr med snabel.",
+      "answer": "Elefant"
+     }
+    }
+   },
+   "0-2": {
+    "type": "gaps",
+    "answer": "Jordbær"
+   },
+   "0-3": {
+    "type": "spell",
+    "answer": "Rock 'n' roll",
+    "accept": [
+     "Rock and roll"
+    ]
+   },
+   "0-4": {
+    "type": "anagram",
+    "answer": "Blåbærsyltetøy"
+   }
+  },
+  "absent": [
+   "STRAYOPTION"
+  ]
+ },
+ {
+  "name": "trap: letters are counted as JavaScript counts them (æøå, marks written apart, ß and ﬁ in upper case, digits, Thai, 40 characters)",
+  "good": true,
+  "sameAsJs": true,
+  "quiz": {
+   "kind": "quick",
+   "title": "Spelling",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Words",
+     "questions": [
+      {
+       "question": "A clue.",
+       "type": "gaps",
+       "answer": "æøå"
+      },
+      {
+       "question": "A clue.",
+       "type": "anagram",
+       "answer": "éåé"
+      },
+      {
+       "question": "A clue.",
+       "type": "anagram",
+       "answer": "ße"
+      },
+      {
+       "question": "A clue.",
+       "type": "gaps",
+       "answer": "ﬁx"
+      },
+      {
+       "question": "A clue.",
+       "type": "anagram",
+       "answer": "R2-D2"
+      },
+      {
+       "question": "A clue.",
+       "type": "gaps",
+       "answer": "กำลัง"
+      },
+      {
+       "question": "A clue.",
+       "type": "anagram",
+       "answer": "abcde fghij-klmno pqrst"
+      },
+      {
+       "question": "A clue.",
+       "type": "spell",
+       "answer": "7"
+      },
+      {
+       "question": "A clue.",
+       "type": "spell",
+       "answer": "a👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍b"
+      },
+      {
+       "question": "A clue.",
+       "type": "gaps",
+       "answer": "́abc"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "trap: bad letters (too few, too many, all the same, none, over 40 characters, Hindi marks are not letters, a number is not a text)",
+  "sameAsJs": true,
+  "quiz": {
+   "kind": "quick",
+   "title": "Spelling",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Words",
+     "questions": [
+      {
+       "question": "A clue.",
+       "type": "anagram",
+       "answer": "ab"
+      },
+      {
+       "question": "A clue.",
+       "type": "gaps",
+       "answer": "é é"
+      },
+      {
+       "question": "A clue.",
+       "type": "anagram",
+       "answer": "åÅå"
+      },
+      {
+       "question": "A clue.",
+       "type": "anagram",
+       "answer": "ééÉ"
+      },
+      {
+       "question": "A clue.",
+       "type": "gaps",
+       "answer": "abcdefghijklmnopqrstu"
+      },
+      {
+       "question": "A clue.",
+       "type": "spell",
+       "answer": "?! -"
+      },
+      {
+       "question": "A clue.",
+       "type": "spell",
+       "answer": "a👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍"
+      },
+      {
+       "question": "A clue.",
+       "type": "spell",
+       "answer": "abc                                      "
+      },
+      {
+       "question": "A clue.",
+       "type": "gaps",
+       "answer": "हिंदी"
+      },
+      {
+       "question": "A clue.",
+       "type": "spell",
+       "answer": 1984
+      },
+      {
+       "question": "No word at all.",
+       "type": "gaps"
+      },
+      {
+       "question": "A clue.",
+       "type": "anagram",
+       "answer": "👍👍👍"
+      }
+     ]
+    }
+   ]
+  },
+  "problems": [
+   {
+    "code": "bad-letters",
+    "c": 0,
+    "i": 0
+   },
+   {
+    "code": "bad-letters",
+    "c": 0,
+    "i": 1
+   },
+   {
+    "code": "bad-letters",
+    "c": 0,
+    "i": 2
+   },
+   {
+    "code": "bad-letters",
+    "c": 0,
+    "i": 3
+   },
+   {
+    "code": "bad-letters",
+    "c": 0,
+    "i": 4
+   },
+   {
+    "code": "bad-letters",
+    "c": 0,
+    "i": 5
+   },
+   {
+    "code": "bad-letters",
+    "c": 0,
+    "i": 6
+   },
+   {
+    "code": "bad-letters",
+    "c": 0,
+    "i": 7
+   },
+   {
+    "code": "bad-letters",
+    "c": 0,
+    "i": 8
+   },
+   {
+    "code": "no-answer",
+    "c": 0,
+    "i": 9
+   },
+   {
+    "code": "no-answer",
+    "c": 0,
+    "i": 10
+   },
+   {
+    "code": "bad-letters",
+    "c": 0,
+    "i": 11
+   }
+  ]
+ },
+ {
+  "name": "a text answer without options and without a spelling type is not a word to spell",
+  "sameAsJs": true,
+  "quiz": {
+   "kind": "quick",
+   "title": "Spelling",
+   "lang": "en",
+   "sections": [
+    {
+     "name": "Words",
+     "questions": [
+      {
+       "question": "What is the capital of France?",
+       "answer": "Paris"
+      }
+     ]
+    }
+   ]
+  },
+  "problems": [
+   {
+    "code": "bad-options",
+    "c": 0,
+    "i": 0
+   },
+   {
+    "code": "bad-correct",
+    "c": 0,
+    "i": 0
+   }
+  ]
  }
 ]

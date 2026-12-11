@@ -77,6 +77,46 @@ Rules for the questions and options of a Quick quiz:
 - Only use facts you are sure are true. If you are unsure, choose another question.
 - Text only: no pictures, sounds or links.
 
+## Spelling questions
+
+**Only when the user asks for them** (spelling questions, anagrams, missing letters, "type the answer", a spelling quiz). Never add one on your own: without such a request every question of a Quick quiz has options. When asked, these three types may be used next to the others, or for the whole quiz:
+
+- A spelling question has a "type" of "anagram", "gaps" or "spell", an "answer" (the word to spell, as one text) and NO "options".
+- "anagram": the players get the letters of the answer mixed up and build the word. The question is a clue to the word ("A big grey animal with a trunk."). The game mixes the letters itself.
+- "gaps": the players see the answer with about half of its letters missing and fill them in. The question is a clue to the word. The game chooses which letters to hide.
+- "spell": the players get no letters and type the answer on their phone. The question is an ordinary question with one clear answer.
+- An "anagram" or "gaps" answer has 3 to 20 letters (5 to 10 is best): one word or a short name, and an anagram needs at least two different letters. A "spell" answer is at most 40 characters, and short: 1 to 3 words.
+- Every letter must be exact (é is not e, å is not a), while capital letters, spaces and hyphens do not matter. So choose answers with one well-known spelling, written out in letters, in the language of the quiz.
+- "accept" (optional, at most 5) is a list of other spellings that also count, for example "answer": "Colour", "accept": ["Color"]. Leave it out when there is only one spelling.
+- The answer must not appear in the question.
+- The game mixes the letters and gives a spelling question at least 30 seconds. Write nothing for that.
+- In a translation, a spelling question is `{ "question", "answer" }`: the word in that language, which is mixed up by itself.
+
+```json
+{
+  "kind": "quick",
+  "title": "Friday quick quiz",
+  "lang": "en",
+  "sections": [
+    {
+      "name": "Animals",
+      "questions": [
+        { "question": "Which animal says moo?", "type": "choice", "options": ["Horse", "Cow", "Sheep", "Pig"], "answer": "Cow" },
+        { "question": "A big grey animal with a trunk.", "type": "anagram", "answer": "Elephant" },
+        { "question": "The yellow fruit that monkeys love.", "type": "gaps", "answer": "Banana" }
+      ]
+    },
+    {
+      "name": "Space and time",
+      "questions": [
+        { "question": "True or false: the Sun is a star.", "type": "choice", "options": ["True", "False"], "answer": "True" },
+        { "question": "Which planet is known as the Red Planet?", "type": "spell", "answer": "Mars" }
+      ]
+    }
+  ]
+}
+```
+
 ## A link at the end
 
 Only when the user asks for one (a sign-up page, a website, a thank you): `"endLink": { "url": "https://example.com/sign-up", "text": "Sign up for the next quiz" }` on the quiz itself, in either kind of quiz. When the game is over, the TV shows it as a QR code and every phone gets a button. "url" must start with https:// or http:// and have no spaces (at most 300 characters); "text" is optional (at most 80 characters). Never make up an address: use the one the user gave.
@@ -116,7 +156,7 @@ Only when the user asks for one (a sign-up page, a website, a thank you): `"endL
 ```
 
 - The quiz itself: `{ "title", "description" }`. A category or a section: `{ "name" }`. A board question: `{ "question", "answer" }`. The final: `{ "category", "question", "answer" }`.
-- A Quick question: `{ "question", "options": […] }`, with the translated options in the same order as the question's own "options".
+- A Quick question: `{ "question", "options": […] }`, with the translated options in the same order as the question's own "options". A spelling question: `{ "question", "answer" }`.
 - Every key of a "translations" object must be a code listed in "languages".
 
 ## Limits
@@ -127,6 +167,7 @@ The script refuses a quiz that breaks one of these. Lengths are in characters.
 - A category name, a section name and the final's category: at most 40.
 - A question: at most 300. A board answer: at most 120.
 - A Quick question has 2 to 4 options (an "order" question at least 3), each at most 80 characters and none empty.
+- A spelling answer ("anagram", "gaps"): 3 to 20 letters. Any spelling answer: at least one letter or digit and at most 40 characters. "accept": at most 5 texts.
 - The script also mentions, without refusing, an option over 60 characters, a Quick question over 120 characters and an answer that is used twice.
 - The whole link holds at most 12,000 characters after the #. A quiz that is too big for a link (very many questions, or several translations) is handed over as a file instead: run the script with `--file`.
 

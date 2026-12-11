@@ -45,6 +45,9 @@ function aiSummaryLines(note) {
     sum.any && t('aiKindAny', { n: sum.any }),
     sum.multi && t('aiKindMulti', { n: sum.multi }),
     sum.order && t('aiKindOrder', { n: sum.order }),
+    sum.anagram && t('aiKindAnagram', { n: sum.anagram }),
+    sum.gaps && t('aiKindGaps', { n: sum.gaps }),
+    sum.spell && t('aiKindSpell', { n: sum.spell }),
   ].filter(Boolean);
   const where = (x) => t('edWhereQuick', { cat: set?.sections?.[x.c]?.name?.trim() || t('edSection', { n: x.c + 1 }), n: x.i + 1 });
   return [
@@ -3010,7 +3013,7 @@ function openSongDialog({ query = '', onPick }) {
 
 // ----- making a quiz with AI (copy and paste, ProQuiz itself stays offline) -----
 
-const aiOpts = { kind: 'board', topics: '', examples: '', difficulty: 'medium', categories: 5, rows: 5, final: true, round2: false, round2Topics: '', sections: 3, perSection: 5, lang: null };
+const aiOpts = { kind: 'board', topics: '', examples: '', difficulty: 'medium', categories: 5, rows: 5, final: true, round2: false, round2Topics: '', sections: 3, perSection: 5, spelling: false, lang: null };
 
 function openAiDialog() {
   const dialog = $('#ai-dialog');
@@ -3095,6 +3098,8 @@ function openAiDialog() {
     { class: 'ai-part', hidden: !isQuickKind() },
     field(t('aiSections'), choice('sections', QUICK_SECTIONS.map((n) => [n, String(n)]))),
     field(t('aiPerSection'), choice('perSection', QUICK_PER_SECTION.map((n) => [n, String(n)]))),
+    // Spelling questions (anagram, missing letters, type the answer) are only asked for with this tick.
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'spelling', checked: aiOpts.spelling, onchange: (e) => update('spelling', e.target.checked) }), h('span', {}, t('aiSpelling'))),
   );
 
   async function fillBoard() {
@@ -3233,6 +3238,7 @@ function openFillDialog() {
           count('question') && t('aiGapBoth', { n: count('question') }),
           count('options') && t('aiGapOptions', { n: count('options') }),
           count('correct') && t('aiGapCorrect', { n: count('correct') }),
+          count('answer') && t('aiGapWord', { n: count('answer') }),
           gaps.names.length && t('aiGapSection', { n: gaps.names.length }),
           gaps.extra && t('aiGapAdd', { n: gaps.extra }),
         ]

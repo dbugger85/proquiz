@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { formatGuide, limits, TRUE_FALSE, SOFT_OPTION, SOFT_QUICK_QUESTION } from '../lib/quizguide.js';
-import { RULES, quickRules, parseReply, LEVELS } from '../lib/aiquiz.js';
+import { RULES, quickRules, spellingRules, parseReply, LEVELS } from '../lib/aiquiz.js';
+import { lettersOf } from '../lib/spelling.js';
 import { decodeShare, textOnly, isShareLink, WEBSITE, MAX_SHARE_CHARS, LINK_VERSION } from '../lib/sharelink.js';
 import { packageSets, BUILT_IN } from '../lib/store-core.js';
 import { validateSet, usedFiles, isSpelling, MAX_CATEGORIES, MAX_SECTION_QUESTIONS } from '../lib/validate.js';
@@ -21,11 +22,7 @@ const read = (rel) => JSON.parse(readFileSync(path(rel), 'utf8'));
 const SKILL = '../skill/proquiz/';
 const SCRIPT = path(`${SKILL}scripts/quiz_link.py`);
 const BUILD = path('../scripts/skill-build.mjs');
-// Until step 5 of docs/dev/spelling-plan.md the skill's script does not know the spelling kinds (limits().questionTypes
-// in lib/quizguide.js leaves them out), so the samples are checked here without their anagram. Step 5 removes
-// `known()` again and adds the `bad-letters` cases.
-const known = (set) => (set.kind === 'quick' ? { ...set, sections: set.sections.map((sec) => ({ ...sec, questions: sec.questions.filter((q) => !isSpelling(q)) })) } : set);
-const QUIZZES = [...BUILT_IN.map((id) => [id, known(read(`../sets/${id}.json`))]), ...['barnequiz-2', 'lynquiz-barn'].map((n) => [n, read(`../examples/${n}.proquiz.json`).set])];
+const QUIZZES = [...BUILT_IN.map((id) => [id, read(`../sets/${id}.json`)]), ...['barnequiz-2', 'lynquiz-barn'].map((n) => [n, read(`../examples/${n}.proquiz.json`).set])];
 const CASES = read('fixtures/skill-cases.json');
 const has = (cmd, arg) => spawnSync(cmd, [arg]).status === 0;
 const PYTHON = has('python3', '--version');
@@ -79,7 +76,7 @@ function broken(quiz) {
     if (p.at(-1) === 'special') change(p, '= "banana"', (o, k) => (o[k] = 'banana'));
     // A Quick question: every way its right answer and its type can be wrong.
     if (quiz.kind === 'quick' && p.at(-2) === 'questions') {
-      const n = value.options.length;
+      const n = (value.options ?? []).length;
       const all = Array.from({ length: n }, (_, x) => x);
       const q = (what, fn) => change(p, what, (o, k) => fn(o[k]));
       q('correct: one too far', (x) => (x.correct = n));
@@ -93,6 +90,17 @@ function broken(quiz) {
       q('an unknown type', (x) => (x.type = 'banana'));
       q('type choice', (x) => (x.type = 'choice'));
       q('order', (x) => (x.type = 'order'));
+      if (isSpelling(value)) {
+        // A word to spell: every way its letters can be wrong (`bad-letters`), in each of the three kinds.
+        const words = { 'two letters': 'ab', 'three letters': 'æøå', 'the same letter': 'aaaa', 'the same letter in both cases': 'åÅå', 'no letters': '?! -', 'one digit': '7', '21 letters': 'abcdefghijklmnopqrstu', '20 letters in three words': 'abcde fghij-klmno pqrst', '41 characters': `abc${' '.repeat(38)}`, '40 characters': `abc ${'-'.repeat(33)} de`, 'marks written apart': 'e\u0301e\u0301a\u030a', 'a number': 1984 };
+        for (const type of ['anagram', 'gaps', 'spell']) for (const [what, answer] of Object.entries(words)) q(`${type}: ${what}`, (x) => Object.assign(x, { type, answer }));
+        q('options and a mark on a word to spell', (x) => Object.assign(x, { options: ['A', ''], correct: 7 }));
+        q('other spellings that are not texts', (x) => (x.accept = [5, null, '']));
+        continue;
+      }
+      q('a word to spell', (x) => Object.assign(x, { type: 'anagram', answer: 'Elephant' }));
+      q('a word to spell with too few letters', (x) => Object.assign(x, { type: 'gaps', answer: 'ab' }));
+      q('a word to spell without its word', (x) => (x.type = 'spell'));
       q('order with two options', (x) => Object.assign(x, { type: 'order', options: x.options.slice(0, 2) }));
       q('one option', (x) => (x.options = x.options.slice(0, 1)));
       q('five options', (x) => (x.options = [...x.options, 'E', 'F'].slice(0, 5)));
@@ -178,7 +186,10 @@ test('skill: format.md and limits.json are fresh (run `npm run skill` after chan
 
 test('skill: format.md has every rule, level, language and limit', () => {
   const lines = formatGuide().split('\n');
-  for (const rule of [...RULES, ...quickRules(TRUE_FALSE)]) assert.ok(lines.includes(rule), rule);
+  for (const rule of [...RULES, ...quickRules(TRUE_FALSE), ...spellingRules()]) assert.ok(lines.includes(rule), rule);
+  // The spelling kinds are only for when the user asks: the main rules never name them, their own section says so.
+  assert.doesNotMatch(quickRules(TRUE_FALSE).join('\n'), /anagram|gaps|spell/);
+  assert.match(formatGuide(), /## Spelling questions\n\n\*\*Only when the user asks for them\*\*/);
   for (const level of Object.values(LEVELS)) assert.ok(formatGuide().includes(level), level);
   for (const l of LANGUAGES) assert.ok(formatGuide().includes(`\`${l.code}\` ${l.name}`), l.code);
   for (const key of [...limits().media, ...limits().dropped]) assert.ok(formatGuide().includes(`"${key}"`), key);
@@ -188,8 +199,9 @@ test('skill: format.md has every rule, level, language and limit', () => {
   assert.ok(rules.includes(`at most ${SOFT_QUICK_QUESTION} characters`));
   // Every example in it is a quiz the script's rules accept.
   const blocks = [...formatGuide().matchAll(/```json\n([\s\S]*?)\n```/g)].map((m) => m[1]).filter((b) => !b.includes('…'));
-  assert.equal(blocks.length, 4);
+  assert.equal(blocks.length, 5);
   for (const b of blocks) assert.deepEqual(parseReply(b).problems, []);
+  assert.deepEqual(blocks.map((b) => parseReply(b).summary).filter(Boolean).map((s) => (s.anagram ?? 0) + (s.gaps ?? 0) + (s.spell ?? 0)), [3, 0, 0]);
 });
 
 test('skill: SKILL.md has the name and a description short enough for claude.ai', () => {
@@ -200,6 +212,8 @@ test('skill: SKILL.md has the name and a description short enough for claude.ai'
   const description = /^description: (.*)$/m.exec(front[1])[1];
   assert.ok(description.length > 20 && description.length <= 200, `${description.length} characters`);
   for (const file of ['format.md', 'scripts/quiz_link.py', '--file', '--open']) assert.ok(text.includes(file), file);
+  assert.match(text, /## Spelling questions \(only when asked\)/);
+  for (const type of ['"anagram"', '"gaps"', '"spell"']) assert.ok(text.includes(type), type);
 });
 
 // ----- 2. links -----
@@ -222,6 +236,12 @@ test('skill: the good fixture cases give a link that opens', { skip }, async () 
     assert.deepEqual(r.notes.map((x) => x.code).sort(), [...(c.notes ?? [])].sort(), c.name);
     for (const word of c.absent ?? []) assert.ok(!JSON.stringify(got).includes(word) && !JSON.stringify(r.set).includes(word), `${c.name}: ${word}`);
     if (c.correct) assert.deepEqual(got.sections.map((s) => s.questions.map((q) => q.correct ?? null)), c.correct, c.name);
+    // A word to spell is still there as "answer" (never turned into a mark), with its other spellings.
+    for (const [at, want] of Object.entries(c.words ?? {})) {
+      const [s, i] = at.split('-').map(Number);
+      const { type, answer, accept, options, correct, translations } = got.sections[s].questions[i];
+      assert.deepEqual({ type, answer, accept, options, correct, translations }, { accept: undefined, options: undefined, correct: undefined, translations: undefined, ...want }, `${c.name}: ${at}`);
+    }
     for (const [at, options] of Object.entries(c.options ?? {})) {
       const [s, i] = at.split('-').map(Number);
       assert.deepEqual(got.sections[s].questions[i].options, options, c.name);
@@ -247,9 +267,27 @@ test('skill: the checks agree with validateSet() on broken copies of every sampl
   }
   assert.ok(bad > mutants.length / 3, `${bad} of ${mutants.length} copies have a problem`);
   // Every text rule of validateSet() was hit at least once. A new problem code needs a new way to break a quiz here.
-  const all = ['no-title', 'bad-description', 'bad-end-link', 'no-categories', 'too-many-categories', 'no-category-name', 'no-questions', 'too-many-questions', 'bad-value', 'no-question', 'no-answer', 'bad-special', 'no-final-category', 'no-final-question', 'no-final-answer', 'no-sections', 'too-many-sections', 'no-section-name', 'bad-seconds', 'too-many-section-questions', 'bad-options', 'bad-type', 'order-options', 'bad-correct', 'all-correct', 'bad-points'];
+  const all = ['no-title', 'bad-description', 'bad-end-link', 'no-categories', 'too-many-categories', 'no-category-name', 'no-questions', 'too-many-questions', 'bad-value', 'no-question', 'no-answer', 'bad-special', 'no-final-category', 'no-final-question', 'no-final-answer', 'no-sections', 'too-many-sections', 'no-section-name', 'bad-seconds', 'too-many-section-questions', 'bad-options', 'bad-type', 'order-options', 'bad-correct', 'all-correct', 'bad-points', 'bad-letters'];
   assert.deepEqual([...codes].sort(), [...all].sort());
   assert.ok(MAX_CATEGORIES < 31);
+});
+
+test('skill: the script counts the letters of a word exactly as lettersOf() does', { skip }, () => {
+  // Norwegian letters, marks written apart or together, letters that grow in upper case (ß, the ﬁ ligature), digits
+  // and other numbers, Thai and Hindi marks, a mark with no letter in front, emoji, and signs that are left out.
+  const words = ['Elephant', 'blåbærsyltetøy', 'ÆØÅ æøå', 'e\u0301 E\u0301 é É', 'a\u030a\u0301', 'Stra\u00dfe', '\ufb01x', '\u01c6', "Rock 'n' roll", 'R2-D2', '\u2167 \u00bd \u2460 \u0663', '\u0e01\u0e33\u0e25\u0e31\u0e07', '\u0939\u093f\u0902\u0926\u0940', '\u0301abc', 'ab \u0301c', 'a\u200db', '\ud83d\udc4d ok \ud83d\udc68\u200d\ud83d\udc69', '?! -_', '', 'i\u0307 \u0130 \u0131', '\u03c3\u03c2 \u1e9e', 'd\u0323\u0307 \u1e0d\u0307', '\u1100\u1161\u11a8 \uac01', '\u00aa \u02b0 \u2082'];
+  const file = join(tmp, 'words.json');
+  writeFileSync(file, JSON.stringify(words));
+  const code = 'import json, sys; sys.path.insert(0, sys.argv[1]); import quiz_link; print(json.dumps([quiz_link.letters_of(w) for w in json.load(open(sys.argv[2], encoding="utf-8"))]))';
+  const run = spawnSync('python3', ['-B', '-c', code, path(`${SKILL}scripts`), file], { encoding: 'utf8' }); // -B: no __pycache__ left in the skill's folder
+  assert.equal(run.status, 0, run.stderr);
+  const got = JSON.parse(run.stdout);
+  for (const [n, w] of words.entries()) assert.deepEqual(got[n], lettersOf(w), JSON.stringify(w));
+  assert.deepEqual(got[1].length, 14);
+  assert.deepEqual(got[3], ['É', 'É', 'É', 'É']);
+  assert.deepEqual(got[6], ['F', 'I', 'X']);
+  assert.deepEqual(got[12].length, 2); // Hindi: two letters, each with its marks
+  assert.deepEqual([got[17], got[18]], [[], []]);
 });
 
 // ----- 4. the "answer" form -----
@@ -321,6 +359,12 @@ test('skill: the command prints the link on its own line, reads stdin, and write
   assert.match(plain.stdout, /1\.3 .* -> Whale \+ Bat \(all of them\)\n/);
   assert.match(plain.stdout, /2\.2 .* -> Venus \/ Mercury \(any one counts\)\n/);
   assert.match(plain.stdout, /2\.3 .* -> in this order: Pyramids of Giza > Colosseum > Eiffel Tower > Sydney Opera House\n/);
+  // A word to spell is listed with its kind, its number of letters and the other spellings that count.
+  const spelled = py(['-'], JSON.stringify(CASES.find((c) => c.words).quiz));
+  assert.equal(spelled.status, 0, spelled.stdout + spelled.stderr);
+  assert.match(spelled.stdout, /1\.2 .* -> Elephant \(anagram: the letters mixed up, 8 letters\)\n/);
+  assert.match(spelled.stdout, /1\.3 .* -> Jordbær \(missing letters, 7 letters\)\n/);
+  assert.match(spelled.stdout, /1\.4 .* -> Rock 'n' roll \(typed, 9 letters\), also counts: Rock and roll\n/);
 
   const json = py(['-', '--json'], JSON.stringify(quick));
   assert.equal(json.status, 0, json.stderr);

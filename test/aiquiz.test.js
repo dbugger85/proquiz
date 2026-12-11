@@ -1,7 +1,8 @@
 // Making a quiz with AI: the request text, and reading messy pasted answers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRequest, parseReply, repairJson, splitTopics, AiQuizError, AI_ERRORS, DIFFICULTIES, gapsOf, guessLanguage, buildFillRequest, parseFill, quickGapsOf, suggestedTarget, isTrueFalse, summarizeQuick, looksLikeOrder, looksLikeMulti } from '../lib/aiquiz.js';
+import { buildRequest, parseReply, repairJson, splitTopics, AiQuizError, AI_ERRORS, DIFFICULTIES, gapsOf, guessLanguage, buildFillRequest, parseFill, quickGapsOf, suggestedTarget, isTrueFalse, summarizeQuick, looksLikeOrder, looksLikeMulti, quickRules, spellingRules } from '../lib/aiquiz.js';
+import { readFileSync } from 'node:fs';
 import { validateSet } from '../lib/validate.js';
 import { STRINGS } from '../public/js/i18n.js';
 
@@ -925,4 +926,220 @@ test('translate: the reply fills only the empty slots by id, never overwrites, a
   assert.throws(() => parseTranslation('no json here', set, 'no'), (e) => e.code === 'no-json');
   assert.throws(() => parseTranslation('{"translations": [}', set, 'no'), (e) => e.code === 'broken-json');
   assert.throws(() => parseTranslation('[1, 2]', set, 'no'), (e) => e.code === 'nothing-filled');
+});
+
+// ----- spelling questions (anagram, missing letters, type the answer): only when asked -----
+
+const block = (text) => JSON.parse(text.match(/```json\n([\s\S]*?)\n```/)[1]);
+const sample = (name) => JSON.parse(readFileSync(new URL(`../sets/${name}.json`, import.meta.url), 'utf8'));
+
+test('spelling: the request names the three kinds only when spelling questions are asked for', () => {
+  const plain = buildRequest({ kind: 'quick', lang: 'en' });
+  assert.doesNotMatch(plain, /anagram|"gaps"|"spell"|SPELLING/i);
+  assert.match(plain, /"type": "choice", "multi", "order" or "any"\./);
+  assert.ok(block(plain).sections.every((s) => s.questions.every((q) => Array.isArray(q.options))));
+  for (const rule of spellingRules()) assert.ok(!plain.includes(rule));
+  assert.deepEqual(quickRules('x'), quickRules('x', { spelling: false }));
+  assert.equal(quickRules('x').length, quickRules('x', { spelling: true }).length);
+
+  for (const lang of ['en', 'no']) {
+    const text = buildRequest({ kind: 'quick', lang, spelling: true });
+    assert.match(text, /"type": "choice", "multi", "order", "any", "anagram", "gaps" or "spell"\./);
+    assert.match(text, /\nSPELLING QUESTIONS\n- About 1 in 4 questions is a spelling question/);
+    for (const rule of spellingRules()) assert.ok(text.includes(rule), rule);
+    assert.match(text, /3 to 20 letters/);
+    assert.match(text, /at most 40 characters/);
+    // The format example has one of each kind, each on one line, with the word as "answer" and no options.
+    const example = block(text);
+    const spelled = example.sections.flatMap((s) => s.questions).filter((q) => ['anagram', 'gaps', 'spell'].includes(q.type));
+    assert.deepEqual(spelled.map((q) => q.type), ['anagram', 'gaps', 'spell']);
+    for (const q of spelled) assert.deepEqual(Object.keys(q), ['question', 'type', 'answer']);
+    assert.match(text, /\n {8}\{ "question": ".*", "type": "anagram", "answer": "Ele(ph|f)ant" \},?\n/);
+    // … and reads back as a quiz without problems.
+    const made = parseReply(text.match(/```json\n([\s\S]*?)\n```/)[0]);
+    assert.deepEqual(made.problems, []);
+    assert.deepEqual([made.summary.anagram, made.summary.gaps, made.summary.spell], [1, 1, 1]);
+  }
+  // A board quiz never hears about them.
+  assert.doesNotMatch(buildRequest({ spelling: true }), /anagram|SPELLING/i);
+});
+
+test('spelling: a reply\'s spelling questions keep their word as "answer", with no options', () => {
+  const reply = {
+    title: 'Words',
+    sections: [
+      {
+        name: 'Animals',
+        questions: [
+          { question: 'A big grey animal with a trunk.', type: 'anagram', answer: 'Elephant' },
+          { question: 'A yellow fruit.', type: 'Missing letters', answer: '  Banana ', accept: ['Bananas', 'banana', 'BANANAS', '', 5, 'Banan', 'Banane', 'Banaan', 'Plátano', 'Banaani'] },
+          { question: 'Which colour is the sky?', type: 'spell', answer: ['Colour', 'Color'], options: ['Red', 'Blue'], scramble: 'RUOLOC', seconds: 99 },
+          { question: 'What is the capital of France?', answer: 'Paris' },
+          { question: 'Which year did the wall fall?', answer: 1989 },
+          { question: 'A word that is far too long.', kind: 'scrambled', word: 'x'.repeat(60) },
+          { question: 'No word given.', type: 'gaps' },
+          { question: 'An ordinary one.', options: ['A', 'B', 'C', 'D'], answer: 'B' },
+          { question: 'No options and no answer.' },
+        ],
+      },
+    ],
+  };
+  const { set, problems, summary, duplicates } = parseReply(JSON.stringify(reply));
+  const [anagram, gaps, spell, guessed, year, long, empty, plain, nothing] = set.sections[0].questions;
+  assert.deepEqual(anagram, { question: 'A big grey animal with a trunk.', type: 'anagram', answer: 'Elephant' });
+  // Other names for the kinds; other spellings: at most 5, none twice (by letters) and never the word itself.
+  assert.deepEqual(gaps, { question: 'A yellow fruit.', type: 'gaps', answer: 'Banana', accept: ['Bananas', '5', 'Banan', 'Banane', 'Banaan'] });
+  // A list as the answer: the first is the word, the rest also count. Options, a shuffle and other fields are dropped.
+  assert.deepEqual(spell, { question: 'Which colour is the sky?', type: 'spell', answer: 'Colour', accept: ['Color'] });
+  // No type, no options and a text (or a bare number) as the answer: "type the answer".
+  assert.deepEqual(guessed, { question: 'What is the capital of France?', type: 'spell', answer: 'Paris' });
+  assert.deepEqual(year, { question: 'Which year did the wall fall?', type: 'spell', answer: '1989' });
+  assert.equal(long.type, 'anagram');
+  assert.equal(long.answer.length, 40);
+  assert.deepEqual(empty, { question: 'No word given.', type: 'gaps', answer: '' });
+  assert.deepEqual(plain, { question: 'An ordinary one.', options: ['A', 'B', 'C', 'D'], correct: 1 });
+  assert.deepEqual(nothing, { question: 'No options and no answer.', options: [] });
+  assert.deepEqual(problems.map((p) => `${p.code} ${p.i}`).sort(), ['bad-correct 8', 'bad-letters 5', 'bad-options 8', 'no-answer 6']);
+  assert.deepEqual({ ...summary, suspects: 0 }, { questions: 9, choice: 2, multi: 0, order: 0, any: 0, anagram: 2, gaps: 2, spell: 3, suspects: 0 });
+  assert.deepEqual(duplicates, []);
+  // The same word twice is listed, also against an ordinary question's right option.
+  const twice = parseReply(JSON.stringify({ sections: [{ name: 'A', questions: [{ question: 'One', type: 'spell', answer: 'The Nile' }, { question: 'Two', type: 'anagram', answer: 'Nile' }, { question: 'Three', options: ['Nile', 'Amazon', 'Volga', 'Seine'], answer: 'Nile' }] }] }));
+  assert.deepEqual(twice.duplicates, ['The Nile']);
+});
+
+test('spelling: the samples\' anagram is complete, and a spelling question\'s gaps are its text and its word, never options', () => {
+  for (const name of ['quick-sample', 'lynquiz']) {
+    const set = sample(name);
+    assert.equal(set.sections[0].questions[5].type, 'anagram');
+    assert.ok(!gapsOf(set).questions.some((g) => g.c === 0 && g.i === 5), name);
+    assert.ok(['en', 'no'].includes(guessLanguage(set)));
+  }
+  const set = {
+    v: 1,
+    kind: 'quick',
+    title: 'Words',
+    sections: [
+      {
+        name: 'Animals',
+        questions: [
+          { question: 'A big grey animal with a trunk.', type: 'anagram', answer: 'Elephant' },
+          { question: 'A yellow fruit.', type: 'gaps', answer: '' },
+          { question: '', type: 'spell', answer: 'Paris' },
+          { question: '', type: 'anagram', answer: '' },
+          { question: '', type: 'spell', answer: 'Japan', image: 'flag.png' },
+          { question: '', type: 'spell', answer: '', audio: 'song.mp3' },
+          { question: 'Which animal says moo?', options: ['Horse', 'Cow', 'Sheep', 'Pig'], correct: 1 },
+        ],
+      },
+    ],
+  };
+  const gaps = quickGapsOf(set);
+  assert.deepEqual(gaps.questions, [
+    { c: 0, i: 1, need: ['answer'] },
+    { c: 0, i: 2, need: ['question'] },
+    { c: 0, i: 3, need: ['question', 'answer'] },
+  ]);
+  assert.equal(gaps.skipped, 1, 'a clip without its word can\'t be filled; a picture with its word is complete');
+  assert.equal(gaps.count, 3);
+
+  const text = buildFillRequest(set);
+  const sketch = block(text).sections[0].questions;
+  assert.deepEqual(sketch.slice(0, 6), [
+    { question: 'A big grey animal with a trunk.', type: 'anagram', answer: 'Elephant' },
+    { question: 'A yellow fruit.', type: 'gaps', answer: '' },
+    { question: '', type: 'spell', answer: 'Paris' },
+    { question: '', type: 'anagram', answer: '' },
+    { question: '[picture]', type: 'spell', answer: 'Japan' },
+    { question: '[sound clip]', type: 'spell', answer: '[keep]' },
+  ]);
+  assert.match(text, /\n {8}\{ "question": "A yellow fruit\.", "type": "gaps", "answer": "" \},\n/);
+  assert.match(text, /- 3 spelling questions \(questions of the type "anagram", "gaps" or "spell"\) have a "" to fill/);
+  assert.match(text, /never give a spelling question "options"/);
+  assert.doesNotMatch(text, /empty questions? needs? a question, its "type"/, 'the empty anagram is not counted as an empty question with options');
+  assert.match(text, /\nSPELLING QUESTIONS\n/);
+  for (const rule of spellingRules()) assert.ok(text.includes(rule), rule);
+  // New questions may be spelling questions only where the section has them.
+  assert.match(buildFillRequest(set, { target: 9 }), /A new question may be a spelling question only in a section that already has spelling questions/);
+  // A quiz without spelling questions is asked exactly as before.
+  const plain = buildFillRequest({ v: 1, kind: 'quick', title: 'T', sections: [{ name: 'A', questions: [{ question: 'Q?', options: ['A', 'B'], correct: 0 }, { question: '', options: [] }] }] }, { target: 4 });
+  assert.doesNotMatch(plain, /spelling|anagram/i);
+});
+
+test('spelling: a fill gives a spelling question its word or its text, never options, and adds new ones', () => {
+  const set = {
+    v: 1,
+    kind: 'quick',
+    title: 'Words',
+    sections: [
+      {
+        name: 'Animals',
+        questions: [
+          { question: 'A big grey animal with a trunk.', type: 'anagram', answer: 'Elephant', scramble: 'NAPHELET', accept: ['Elefant'] },
+          { question: 'A yellow fruit.', type: 'gaps', answer: '' },
+          { question: '', type: 'spell', answer: 'Paris' },
+          { question: '', type: 'anagram', answer: '' },
+          { question: 'A red fruit.', type: 'spell', answer: '' },
+        ],
+      },
+    ],
+  };
+  const reply = {
+    title: 'Words',
+    sections: [
+      {
+        name: 'Animals',
+        questions: [
+          { question: 'CHANGED', type: 'spell', answer: 'Mammoth', options: ['A', 'B', 'C', 'D'] },
+          { question: 'CHANGED', type: 'choice', options: ['Banana', 'Apple', 'Pear', 'Plum'], answer: 'Banana' },
+          { question: 'What is the capital of France?', type: 'spell', answer: 'Lyon' },
+          { question: 'An animal that barks.', type: 'anagram', answer: 'Dog' },
+          { question: 'A red fruit.', type: 'spell', answer: '[keep]' },
+          { question: 'A striped horse.', type: 'gaps', answer: 'Zebra' },
+          { question: 'What do bees make?', answer: 'Honey' },
+          { question: 'Which animal says moo?', type: 'choice', options: ['Horse', 'Cow', 'Sheep', 'Pig'], answer: 'Cow' },
+          { question: 'No word.', type: 'anagram' },
+          { question: 'Never reached.', type: 'spell', answer: 'Lost' },
+        ],
+      },
+    ],
+  };
+  const out = parseFill(JSON.stringify(reply), set, { target: 10 });
+  const q = out.set.sections[0].questions;
+  assert.deepEqual(q[0], set.sections[0].questions[0], 'a complete question is never touched');
+  assert.deepEqual(q[1], { question: 'A yellow fruit.', type: 'gaps', answer: 'Banana' }, 'the word from the reply, the kind and the text kept, no options');
+  assert.deepEqual(q[2], { question: 'What is the capital of France?', type: 'spell', answer: 'Paris' }, 'the word that was there stays');
+  assert.deepEqual(q[3], { question: 'An animal that barks.', type: 'anagram', answer: 'Dog' });
+  assert.deepEqual(q[4], set.sections[0].questions[4], '"[keep]" is not a word');
+  assert.deepEqual(q.slice(5), [
+    { question: 'A striped horse.', type: 'gaps', answer: 'Zebra' },
+    { question: 'What do bees make?', type: 'spell', answer: 'Honey' },
+    { question: 'Which animal says moo?', options: ['Horse', 'Cow', 'Sheep', 'Pig'], correct: 1 },
+  ], 'new questions are added until the first one that can\'t be used');
+  assert.ok(q.every((x) => !['anagram', 'gaps', 'spell'].includes(x.type) || !('options' in x || 'correct' in x)));
+  assert.deepEqual(out.filled, ['0-1', '0-2', '0-3', '0-5', '0-6', '0-7']);
+  assert.equal(out.added, 3);
+  assert.deepEqual({ ...out.summary, suspects: 0 }, { questions: 6, choice: 1, multi: 0, order: 0, any: 0, anagram: 1, gaps: 2, spell: 2, suspects: 0 });
+  assert.deepEqual(quickGapsOf(out.set).questions, [{ c: 0, i: 4, need: ['answer'] }]);
+  assert.deepEqual(validateSet(out.set).map((p) => p.code), ['no-answer']);
+  assert.equal(set.sections[0].questions[1].answer, '', 'the quiz given is not changed');
+});
+
+test('spelling: translate asks for the word by its "sa" id and fills it, cut to a word\'s length', () => {
+  const set = sample('quick-sample');
+  delete set.sections[0].questions[5].translations;
+  const text = buildTranslateRequest(set, 'no');
+  assert.deepEqual(block(text).translations, [
+    { id: 'sq0-5', text: 'A big grey animal with a trunk.' },
+    { id: 'sa0-5', text: 'Elephant' },
+  ]);
+  assert.match(text, /Ids that start with "sa" are words the players spell letter by letter/);
+  assert.doesNotMatch(text, /answer options shown on buttons|\(and "f-a"\)/);
+  const out = parseTranslation(`{"translations":[{"id":"sq0-5","text":"Et stort, grått dyr med snabel."},{"id":"sa0-5","text":"Elefant${'x'.repeat(60)}"}]}`, set, 'no');
+  const tr = out.set.sections[0].questions[5].translations.no;
+  assert.equal(tr.question, 'Et stort, grått dyr med snabel.');
+  assert.equal(tr.answer.length, 40);
+  assert.ok(tr.answer.startsWith('Elefant'));
+  assert.equal(out.left, 0);
+  // A board quiz's answers are asked for as before.
+  assert.match(buildTranslateRequest(forTranslation(), 'no'), /start with "a" \(and "f-a"\) are answers/);
 });

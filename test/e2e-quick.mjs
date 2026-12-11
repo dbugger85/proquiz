@@ -1087,6 +1087,22 @@ try {
   assert.match(request, /Norwegian \(bokmål\)/);
   assert.equal(await ed.textContent('.ai-fill'), 'Make the quiz');
   await shot(ed, 'quick-editor-ai-request');
+  // Spelling questions are only asked for with the tick (off to begin with), and only a Quick quiz has it.
+  assert.doesNotMatch(request, /anagram|SPELLING/i);
+  assert.equal(await ed.isChecked('#ai-form input[name=spelling]'), false);
+  assert.equal(await ed.textContent('#ai-form label.check:has(input[name=spelling])'), 'Spelling questions too (anagrams, missing letters, type the answer)');
+  assert.ok(await ed.$eval('#ai-form label.check:has(input[name=spelling])', (el) => el.getBoundingClientRect().height >= 48));
+  await ed.check('#ai-form input[name=spelling]');
+  const spellingRequest = await ed.inputValue('#ai-request');
+  assert.match(spellingRequest, /SPELLING QUESTIONS\n- About 1 in 4 questions is a spelling question/);
+  assert.match(spellingRequest, /"type": "anagram", "answer": "Elefant"/);
+  await ed.evaluate(() => document.querySelector('#ai-form input[name=spelling]').scrollIntoView({ block: 'center' }));
+  await shot(ed, 'quick-editor-ai-dialog-spelling');
+  await ed.selectOption('#ai-form select[name=kind]', 'board');
+  assert.equal(await ed.locator('#ai-form input[name=spelling]').isHidden(), true);
+  assert.doesNotMatch(await ed.inputValue('#ai-request'), /anagram|SPELLING/i);
+  await ed.selectOption('#ai-form select[name=kind]', 'quick');
+  assert.equal(await ed.isChecked('#ai-form input[name=spelling]'), true);
   // The reply is shaped like the owner's first real one (2026-10-11): no "type" on any question, a "tick all" question
   // with a list answer, a "put in order" question with the first option as its answer, and one that sounds like
   // "tick all" but has one answer (that one stays pick one and is flagged).
@@ -1111,6 +1127,8 @@ try {
           q('Hvilket band ga ut Abbey Road?', ['Queen', 'ABBA', 'Oasis', 'The Beatles'], 'The Beatles'),
           q('Hvilke av disse bandene er norske?', ['a-ha', 'ABBA', 'Röyksopp', 'Oasis'], ['a-ha', 'Röyksopp']),
           q('Hvilke av disse artistene er svenske?', ['Sigrid', 'Zara Larsson', 'Aurora', 'Karpe'], 'Zara Larsson'),
+          { question: 'Instrumentet med 88 tangenter.', type: 'anagram', answer: 'Piano' },
+          { question: 'Hva heter hovedstaden i Norge?', answer: 'Oslo' },
         ],
       },
     ],
@@ -1123,7 +1141,7 @@ try {
   assert.match(await ed.textContent('.ed-qrow[data-c="1"][data-i="0"]'), /Michael Jackson/);
   assert.match(await ed.textContent('#ed-problems'), /Everything is ready to play/);
   // The note says what was read, and flags the one to check.
-  assert.equal(await ed.textContent('.ai-summary'), 'Read 9 questions: 7 pick one, 1 tick all that are right, 1 put in order.');
+  assert.equal(await ed.textContent('.ai-summary'), 'Read 11 questions: 7 pick one, 1 tick all that are right, 1 put in order, 1 unscramble the letters, 1 type the answer.');
   assert.deepEqual(await ed.$$eval('.ai-suspect', (els) => els.map((el) => el.textContent)), ['Musikk, question 5: the question sounds like “tick all that are right”, but it was read as “pick one”. Check its kind.']);
   assert.match(await ed.textContent('.ed-qrow[data-c="0"][data-i="3"]'), /In order/);
   assert.match(await ed.textContent('.ed-qrow[data-c="1"][data-i="3"]'), /Tick all/);
@@ -1134,6 +1152,10 @@ try {
   assert.deepEqual(madeSet.sections[0].questions[3], { question: 'Sorter disse Disney-filmene fra eldst til nyest.', type: 'order', options: ['Snøhvit og de syv dvergene', 'Den lille havfruen', 'Løvenes konge', 'Frost'] });
   assert.deepEqual(madeSet.sections[1].questions[3], { question: 'Hvilke av disse bandene er norske?', type: 'multi', options: ['a-ha', 'ABBA', 'Röyksopp', 'Oasis'], correct: [0, 2] });
   assert.deepEqual(madeSet.sections[1].questions[4], { question: 'Hvilke av disse artistene er svenske?', options: ['Sigrid', 'Zara Larsson', 'Aurora', 'Karpe'], correct: 1 });
+  // A word to spell keeps its word and gets no options; without a type and without options it is "type the answer".
+  assert.deepEqual(madeSet.sections[1].questions[5], { question: 'Instrumentet med 88 tangenter.', type: 'anagram', answer: 'Piano' });
+  assert.deepEqual(madeSet.sections[1].questions[6], { question: 'Hva heter hovedstaden i Norge?', type: 'spell', answer: 'Oslo' });
+  assert.match(await ed.textContent('.ed-qrow[data-c="1"][data-i="5"]'), /Piano/);
   await ed.evaluate(() => scrollTo(0, 0));
   await shot(ed, 'quick-editor-ai-made');
 
