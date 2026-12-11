@@ -1,6 +1,6 @@
 # A top list for Play alone: plan
 
-Status: **built 2026-12-11, not committed, not released, not deployed.** The owner asked for it the same day, right after short links (2.8.0) gave the website somewhere to keep things: "Now that we have storage, save the leaderboard at the end as well. Maybe ask for name in the start?" How it works is in `web.md` ("The top list"); this file is the decision record.
+Status: **built 2026-12-11, released as v2.9.0 the same day.** The owner asked for it the same day, right after short links (2.8.0) gave the website somewhere to keep things: "Now that we have storage, save the leaderboard at the end as well. Maybe ask for name in the start?" How it works is in `web.md` ("The top list"); this file is the decision record.
 
 ## For the owner, in plain words
 

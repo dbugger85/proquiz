@@ -168,10 +168,11 @@ For a quick quiz the request asks the AI to say the kind of every question: pick
 
 ### Ask Claude for a quiz (the ProQuiz skill)
 
-With the ProQuiz skill, you just ask Claude, for example "make me a Quick quiz about the 80s, 15 questions". Claude writes the quiz, checks it with ProQuiz's own rules and answers with a quiz link. Tap the link and press **Add to my quizzes**, or send it to someone. Board quizzes, Quick quizzes (including put-in-order questions, and anagrams and other spelling questions when you ask for them) and translations all work; pictures and sound you add in the editor afterwards. **Check every answer: AI can get facts wrong.**
+With the ProQuiz skill, you just ask Claude, for example "make me a Quick quiz about the 80s, 15 questions". If you don't say which kind, Claude first asks: a board quiz (Jeopardy-style) or a Quick quiz. Claude writes the quiz, checks it with ProQuiz's own rules and answers with a quiz link. Tap the link and press **Add to my quizzes**, or send it to someone. Board quizzes, Quick quizzes (including put-in-order questions, and anagrams and other spelling questions when you ask for them) and translations all work; pictures and sound you add in the editor afterwards. **Check every answer: AI can get facts wrong.**
 
+- **Send it to friends to play:** open Claude's link and tap **Share with friends** on the "You got a quiz" page (a Quick quiz). You get a short link they can only play, with a top list. Claude can't make that link itself: its code can't reach the ProQuiz website.
 - **Claude Code:** from a copy of this repository, run `npm run skill`. It installs the skill for you.
-- **claude.ai and the Claude phone app:** `npm run skill` also makes `dist/proquiz-skill.zip`. Upload it once at claude.ai under **Customize → Skills → Add**, and make sure **Code execution** is on (**Settings → Capabilities**). The phone app then has it too.
+- **claude.ai and the Claude phone app:** `npm run skill` also makes `dist/proquiz-skill.zip`. Upload it once at claude.ai under **Settings → Capabilities → Skills → Upload skill**, and make sure **Code execution** is on (**Settings → Capabilities**). The phone app then has it too.
 
 ### Ready-made quizzes to import
 
@@ -194,6 +195,7 @@ Click **Share** next to one of your quizzes in the editor to send it to someone.
 - **Only share what you have the right to share.** Every shared quiz has a small **Report this quiz** button. A quiz that three different people report is hidden ("This quiz is being checked") until the website's owner has looked at it and either keeps it or removes it.
 - **Other ways to send it** (under the short link): the **long link** packs the whole quiz into the link itself, so nothing is stored anywhere and it never expires. Pictures and sound clips don't fit in it, so a quiz that has them is sent as a text-only copy, and ProQuiz lists the questions that had one. It is also what you get when there is no internet.
 - **Send the file:** the file has everything, pictures and clips too. **Share the file** where your phone allows it, otherwise **Download the file** and attach it yourself.
+- **Share with friends** on the "You got a quiz" page: when you open a long link to a Quick quiz (for example one Claude made), this button makes a short link that can only be played, and shows it with **Share**, **WhatsApp** and **Copy link**. Press it again and you get the same link. On a short link's page it shows that link's players' address.
 - **Got a quiz from someone?** Open the link, or click **Import** in the editor and choose the file or paste the link (short or long).
 
 ### Play alone and challenge a friend

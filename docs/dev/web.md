@@ -69,7 +69,7 @@ The store lists all four built-in samples; the picker and the editor show only t
 
 ## Short links (`web/shelf.js`, `web/share.js`, `web/serve.js`, `lib/shortlink.js`, `public/js/shortshare.js`)
 
-**Status: built (2026-12-11), not deployed yet** (`shortlink-plan.md` has the decisions; the editor's Share and Import windows that make and read links are in editor.md "Sharing and Import"). A short link is a quiz kept on the website for 90 days behind an 8-character code, with its pictures and clips. It is the one thing the website stores, and only when somebody asks for a link.
+**Status: live since v2.8.0 (2026-12-11)** (`shortlink-plan.md` has the decisions; the editor's Share and Import windows that make and read links are in editor.md "Sharing and Import"). A short link is a quiz kept on the website for 90 days behind an 8-character code, with its pictures and clips. It is the one thing the website stores, and only when somebody asks for a link.
 
 **Two Durable Object classes**, both with SQLite storage:
 
@@ -110,7 +110,7 @@ Tests: `npm run e2e:web` (`web-short-*.png`): a quiz with a PNG cover and questi
 
 ### The top list (`lib/leaderboard.js`, `web/share.js`, `public/js/play.js`)
 
-**Status: built 2026-12-11, not deployed** (decisions: `leaderboard-plan.md`). Everyone who plays a short link alone (`/p/<CODE>`) under a name is on one list, kept in the quiz's own `Share` object and gone with it. Long links and local mode have no list and send nothing.
+**Status: live since v2.9.0 (2026-12-11)** (decisions: `leaderboard-plan.md`). Everyone who plays a short link alone (`/p/<CODE>`) under a name is on one list, kept in the quiz's own `Share` object and gone with it. Long links and local mode have no list and send nothing.
 
 - **Storage.** A `scores(k, name, ok, points, at)` table in the `Share` object, made with the first score (nothing in `wrangler.toml`). `k` is `scoreKey(device, name)`: the browser's random id (`localStorage proquiz.device`, 32 hex characters, `DEVICE_ID`) and the name in lower case, so one row per name and device. The rows are read once into memory (`this.rows`) and written through. At most `MAX_SCORES` (500); the lowest go first.
 - **`POST /q/<CODE>/scores`** `{ name, right, of, points, device }`, at most 2 KB → 200 `{ top, count, me, of, improved }`. `checkScore()` tidies the name with the challenge's rules (`tidyScoreName()`) and refuses what can't be true for this quiz: `of` must be the playable question count (`scoreLimits()`, the quiz minus `left`), `right` ≤ `of`, and the points within `pointsRange()` (at most the full value of the `right` questions worth the most, at least half the value of those worth the least). 400 `score-bad`, `score-bad-name`, `score-bad-device`; 413 `score-bad`; 404 `score-none` (a board quiz has no list) or `share-gone`; 429 `score-busy` with `Retry-After` after `SCORES_PER_HOUR` (120) requests from one sender to one quiz in an hour, counted in memory from `x-proquiz-ip` (which the Worker sets on every request to a `Share`, writing over whatever came in). **The score is the browser's own word and can be made up**; the checks only keep impossible numbers out.
@@ -123,7 +123,7 @@ Tests: `test/leaderboard.test.js`; `npm run test:web` ("the top list: …", four
 
 ### Reporting a shared quiz (`lib/report.js`, `web/share.js`, `web/shelf.js`, `public/js/report.js`, `web/pages/`)
 
-**Status: built 2026-12-11, not deployed** (decisions: `safety-plan.md`).
+**Status: live since v2.9.0 (2026-12-11)** (decisions: `safety-plan.md`). The owner page needs `SHARE_ADMIN`, not set yet.
 
 - **The line and the button.** `reportBox(code, redraw)` (report.js) is the last thing on the start card of `/q/<CODE>` and `/p/<CODE>`: `p.report-rules` (`shareRules`, also in the editor's Share window as `.share-rules`), the quiet button `.report-open`, and the form that opens in the page (`fieldset.report-why` with three pills, `.report-send` disabled until one is chosen, `.report-cancel`), then `.report-sent`. Its state lives in the module, because the pages redraw their card.
 - **`POST /q/<CODE>/report`** `{ reason: 'explicit' | 'illegal' | 'other' }` → 200 `{ ok: true }` whether it was counted or not; 400 `report-bad`; 429 `report-busy` after 5 requests an hour from one sender to one quiz. One report per sender is kept in `reports(who, reason, at)` (`who` = `sha256(senderOf(IP) + the quiz's key)`, 32 hex; no address is stored), at most 50. Each counted report tells the Shelf (`reported(code, n, hidden, at)`).

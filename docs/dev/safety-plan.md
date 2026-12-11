@@ -1,6 +1,6 @@
 # Report a quiz, and the owner's page: plan
 
-Status: **built 2026-12-11, not committed, not released, not deployed.** Owner-approved the same day, together with the top list (`leaderboard-plan.md`) and the site-wide "not for search engines" header. How it works is in `web.md` ("Reporting a shared quiz"); this file is the decision record.
+Status: **built 2026-12-11, released as v2.9.0 the same day.** `SHARE_ADMIN` still to be set by the owner. Owner-approved the same day, together with the top list (`leaderboard-plan.md`) and the site-wide "not for search engines" header. How it works is in `web.md` ("Reporting a shared quiz"); this file is the decision record.
 
 ## For the owner, in plain words
 

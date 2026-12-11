@@ -2,7 +2,7 @@
 
 Status: **approved 2026-12-10** with all recommended answers (right answers first with points as the tie-break; questions that lost a picture or clip are left out with a note; optional name at the end; one score per link; sound effects without music; no front-page button yet; Try it yourself on the laptop). Built after the skill. Written 2026-12-10 for the owner to review. It builds on the quiz links from `share-plan.md` (Steps 1–6) and must start only after the phone-hosting step there is finished, because it touches the same shared files (`i18n.js`, `style.css`).
 
-**Progress:** all five steps built on 2026-12-10; not committed, released or deployed. This file is now the decision record: how it works is in `web.md` "Play alone" and `quick-quiz.md` "Playing alone", the owner's real-phone checklist is in `PLAN.md`, and the build notes (with every deviation from this plan) are at the end of this file.
+**Progress:** all five steps built on 2026-12-10, released as v2.6.0 the same day. This file is now the decision record: how it works is in `web.md` "Play alone" and `quick-quiz.md` "Playing alone", the owner's real-phone checklist is in `PLAN.md`, and the build notes (with every deviation from this plan) are at the end of this file.
 
 ## For the owner: what you get
 

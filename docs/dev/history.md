@@ -38,7 +38,7 @@ The build log moved out of PLAN.md on 2026-10-11 so that PLAN.md stays short. Ev
   - The host presses Space between every screen; only the "question first, then the answers" wait is automatic (4 s by default, 0 = wait for Space).
   - After each question: how many picked each answer, the fastest right answer with a fun title, then a top 5 with arrows. Each phone shows its place and the gap to the next player. A podium at the end.
   - The editor has **New quick quiz** with section cards and a multiple-choice question dialog, and the AI dialog can make a quick quiz (sections, questions per section, topics, language). Filling empty spots with AI for a quick quiz came on 2026-10-11 (see below).
-  - Two sample quick quizzes (English and Norwegian). The word "Kahoot" is never shown in the game.
+  - Two sample quick quizzes (English and Norwegian). The other quiz app's name is never shown in the game.
 - Players elsewhere, joining over the internet (planned with Fable, decided by the user on 2026-10-10, built after the Quick quiz): a Cloudflare quick tunnel (free, no account) started from the lobby's **Players elsewhere** group. ProQuiz finds `cloudflared` or offers a one-time download of the official program into the ProQuiz folder. A second QR code and address (**From anywhere**) show in the host lobby and on the TV. For safety the tunnel gets its own listener where nobody can be the host or use the editor or `/api/`. An optional 4-digit PIN (off by default) for players joining over the internet, shown in the lobby and on the room's TV. Turning it on in a Quick quiz also turns on the question text on the phones (with a note). Board-quiz players elsewhere open the TV page over the internet (`/display`). Fairness: a higher allowance for slow phones (0.6 s instead of 0.25 s), a longer wait for their buzzes, and in a Quick quiz half the measured round trip is taken off the answer time. Showing board questions on the phones was left out.
 - How players join (decided by the user on 2026-10-10): instead of an on/off button and two QR codes, a lobby setting **Players join: On this Wi-Fi / Over the internet** (saved like other settings). Over the internet, the lobby and the TV show only the internet code (plus the PIN); while it is being made or isn't working they say so and show the Wi-Fi code for now. A saved "over the internet" starts the tunnel when the host opens the lobby, not when ProQuiz starts. A small warning on the host screen if it stops during a game.
 - Several right answers in a Quick quiz (decided by the user on 2026-10-10): a question can mark more than one option right; players still pick one, and any right one counts. Not every option may be right.
@@ -140,7 +140,7 @@ The owner wanted a Quick quiz that can be played alone from a quiz link, and the
 
 **2026-12-10, release notes.** v2.5.0 and v2.6.0 released and the website deployed the same day. The first try at the 2.6.0 GitHub release failed because `dist/web` (left by `web:deploy`) was in `dist/*`; the release command in CLAUDE.md, PLAN.md and update-and-release.md now names the five zips and `SHA256SUMS.txt` instead.
 
-## A link at the end, music when playing alone, Play alone on the front page (owner-approved 2026-12-10) — built 2026-12-10, not released
+## A link at the end, music when playing alone, Play alone on the front page (owner-approved 2026-12-10) — built 2026-12-10, released as v2.7.0
 
 Three additions for 2.7.0, built the same evening as 2.6.0 was released.
 
@@ -150,7 +150,7 @@ Three additions for 2.7.0, built the same evening as 2.6.0 was released.
 - **Left out on purpose:** the link's text is not translated into a quiz's extra languages (it would need a new kind of translation slot in the editor's table, the AI translation and the skill); every phone shows the same text. The host lobby does not mention the link.
 - **For the owner to try on real devices:** scan the QR code from the sofa on the real TV; tap the button on an iPhone and an Android phone (it opens in a new tab); and listen to the music on `/play` on an iPhone (after Start, after switching apps and coming back, and with the speaker button off).
 
-## Your own quizzes played alone with their pictures and sound (owner: "it should", 2026-12-10) — built 2026-12-10, not released
+## Your own quizzes played alone with their pictures and sound (owner: "it should", 2026-12-10) — built 2026-12-10, released as v2.7.1
 
 - **Local mode on `/play`** (`/play#local.<quiz id>`): a quiz saved on the device is played whole, with its cover on the start screen, question pictures, slowly appearing pictures (pixels or blur, the TV's own drawing) and sound clips (trimmed as in a real game, with **Play the sound again**; the background music is quiet for a clip question). The files come from the browser's store on the website (object URLs, let go of afterwards) and from the laptop's own server on the laptop; nothing is sent anywhere. The front page's **Play alone** list and the editor's **Try it yourself** use it, the built-in sample too. A quiz from a link stays text-only, exactly as before.
 - **A fair challenge:** the challenge link is still text-only, so the friend gets only the questions without pictures or sound. `lib/alone.js` now keeps every question's result (`marks`), and the challenge carries the score on only those questions (`resultOn()`); the end screen says so in one line, and says why there is no challenge when every question needs a picture.
@@ -183,9 +183,9 @@ Two features built side by side on 2026-12-11, one build agent per step; the dec
 
 **Tests at the end (2026-12-11):** see the two plans' last notes for the exact numbers.
 
-**Waiting for the owner:** the release and the deploy (website first, never during a game); upload the new skill zip; and the real-device list in `PLAN.md`.
+**Released** as v2.8.0 on 2026-12-11, website deployed first.
 
-## A top list for short links, and Report this quiz (owner-approved 2026-12-11) — built 2026-12-11, not released
+## A top list for short links, and Report this quiz (owner-approved 2026-12-11) — built 2026-12-11, released as v2.9.0
 
 Built in one go after v2.8.0; the decisions are in `leaderboard-plan.md` and `safety-plan.md`, how it works in web.md ("The top list", "Reporting a shared quiz").
 
@@ -201,20 +201,20 @@ Built in one go after v2.8.0; the decisions are in `leaderboard-plan.md` and `sa
 
 **Tests at the end (2026-12-11):** see the hand-over; `test/leaderboard.test.js`, `test/report.test.js`, six new website tests and the new parts of `e2e:web`.
 
-**Waiting for the owner:** set `SHARE_ADMIN`, then the release and the deploy.
+**Released** as v2.9.0 on 2026-12-11. Still waiting for the owner: set `SHARE_ADMIN` (PLAN.md).
 
-## The website's own address (owner, 2026-12-11) — prepared 2026-12-11, not deployed
+## The website's own address (owner, 2026-12-11) — deployed 2026-12-11, in the laptop program since v2.10.0
 
 Microsoft Teams flagged the link to the website as unsafe when the owner shared a quiz (its Safe Links distrusts every `*.workers.dev` address). The owner: "I can use my primetime.re domain", and about the quizzes kept in browsers under the old address: "just redirect everything". The address itself is kept out of the docs (the owner wants it out of GitHub's pages); it is in `WEBSITE` and `wrangler.toml`.
 
 - **The new address:** `WEBSITE` in `lib/sharelink.js` (the laptop's links, and the skill's through `limits.json`), and a Custom Domain route in `wrangler.toml` with `workers_dev = true`, so the first address still answers.
-- **The old address sends pages on** (`web/moved.js`): a 301 to the same path and query for every page at a `*.workers.dev` host; the API, sockets, room files and a shared quiz's data are answered there as before, because laptops with 2.8 and 2.9 still talk to it. The pages were static assets the Worker never saw, so they are now on `run_worker_first` (one Worker request per page load).
+- **The old address sends pages on** (`web/moved.js`): a redirect to the same path and query for every page at a `*.workers.dev` host; the API, sockets, room files and a shared quiz's data are answered there as before, because laptops with 2.8 and 2.9 still talk to it. The pages were static assets the Worker never saw, so they are now on `run_worker_first` (one Worker request per page load).
 - **No transfer feature** (the owner's choice): quizzes made at the old address move with Export all quizzes → Import. The export has to be made before the deploy, because afterwards the old pages can't be opened.
 - **Found while building:** with a route in `wrangler.toml`, `wrangler dev` tells the Worker every request came to that address. `npm run web:dev` and `test/web-dev.mjs` now pass `--local-upstream`, and the old address is tested with a second `wrangler dev` that plays a made-up workers.dev host.
 
 **Tests:** `test/moved.test.js`, one new website test ("the old address"); `npm test`, `test:web`, `e2e:web` and the deploy dry run.
 
-**Waiting for the owner:** the zone active on Cloudflare, the export, the deploy, the skill zip uploaded again, and a release.
+**Going live (2026-12-11):** the owner moved primetime.re's DNS from Domeneshop to Cloudflare (the PrimeTime records kept grey-cloud) and said no quizzes at the old address needed saving. Right after the deploy this laptop's DNS still knew the old nameservers, so the new address didn't resolve here while it did through Google's and Cloudflare's DNS. So that nobody is sent to an address their network can't find yet, the redirect waits for `MOVE_AFTER` (2026-12-12 11:00 UTC, in wrangler.toml) and is a 302, which browsers don't remember. Cloudflare then mailed about an invalid DS record (DNSSEC left over from Domeneshop); none was found at the registry the same day. Released to laptops in v2.10.0.
 
 ## Play links and "Only for playing" (owner, 2026-12-11) — built 2026-12-11, released as v2.10.0
 
@@ -228,7 +228,7 @@ Microsoft Teams flagged the link to the website as unsafe when the owner shared 
 
 **Tests:** `npm test`, `npm run test:web`, `npm run e2e:web`, `npm run e2e:board`, `npm run e2e:play`.
 
-**Waiting for the owner:** a deploy of the website (shares made before it have no flag and work as before; the website must be deployed before a laptop release, or the laptop's tick is ignored by the old website and the window shows both links), and a release.
+**Released** as v2.10.0 on 2026-12-11, website deployed first.
 
 ## Share with friends from a quiz link, and the skill asks which kind (owner, 2026-12-11) — released as v2.10.0
 
