@@ -26,4 +26,4 @@ export const SECURITY_HEADERS = {
 
 // A shared quiz's pages and files (/q/<code>, /p/<code>, docs/dev/shortlink-plan.md) are for whoever got the
 // link, not for search engines.
-export const NOINDEX = { 'X-Robots-Tag': 'noindex' };
+export const NOINDEX = { 'X-Robots-Tag': 'noindex, nofollow' };
