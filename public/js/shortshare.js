@@ -31,7 +31,7 @@ export class ShortError extends Error {
 // an <audio> can point straight at it.
 export const shortFileUrl = (code, name) => `${site()}/q/${code}/files/${encodeURIComponent(name)}`;
 
-export const SHORT_CODES = ['share-gone', 'share-checking', 'share-offline', 'share-busy', 'share-full', 'share-has-problems', 'share-too-big', 'share-too-new', 'share-bad-media', 'share-bad-file', 'share-bad-key'];
+export const SHORT_CODES = ['share-gone', 'share-checking', 'share-offline', 'share-busy', 'share-full', 'share-has-problems', 'share-too-big', 'share-too-new', 'share-bad-media', 'share-bad-file', 'share-bad-key', 'share-play-only'];
 
 async function ask(url) {
   let res;
@@ -55,7 +55,8 @@ async function errorOf(res) {
   }
 }
 
-// The shared quiz: { proquiz, set, left, media, expires }. `code` is the upper-case code (shortCodeOf() in
+// The shared quiz: { proquiz, set, left, media, expires, playOnly }. `playOnly` is true for a link its maker made
+// "Only for playing": the pages then offer no way of adding the quiz, and the editor's Import refuses it. `code` is the upper-case code (shortCodeOf() in
 // lib/shortlink.js gives it). `set` has its files named by their content, `left` is the questions that are left
 // out when it was shared without its pictures ([] mostly), `media` is [{ name, size }]. Reading it also keeps the
 // link alive (the website pushes its end out).
@@ -69,7 +70,7 @@ export async function readShort(code) {
   }
   if (!got || typeof got !== 'object' || !got.set || typeof got.set !== 'object') throw new ShortError('share-offline');
   const media = (Array.isArray(got.media) ? got.media : []).filter((f) => f && typeof f.name === 'string').map((f) => ({ name: f.name, size: Number(f.size) || 0 }));
-  return { proquiz: got.proquiz, set: got.set, left: Array.isArray(got.left) ? got.left : [], media, expires: got.expires };
+  return { proquiz: got.proquiz, set: got.set, left: Array.isArray(got.left) ? got.left : [], media, expires: got.expires, playOnly: got.playOnly === true };
 }
 
 // One of its pictures or clips, as a Blob (for keeping it in this device's quizzes).
@@ -180,14 +181,15 @@ async function send(method, path, { body, headers } = {}) {
 
 const extOf = (name) => String(name).slice(String(name).lastIndexOf('.') + 1).toLowerCase();
 
-// Puts `set` on the website behind a new code, with its pictures and clips, and gives { code, key, expires, plain }
+// Puts `set` on the website behind a new code, with its pictures and clips, and gives { code, key, expires, plain,
+// playOnly } (`playOnly: true` asks for a link that can only be played; the website's answer says whether it is one)
 // once it can be opened (never before: a half-sent quiz can't be read by anyone). `fileBlob(name)` gives one of the
 // quiz's files as a Blob. `set` itself is never changed: a JPG or PNG photo over 1920 px is shrunk into a copy, and
 // every file is sent under its content's name (lib/shortlink.js), in a renamed copy of the quiz.
 //   { tooBig: true }   the pictures and clips are more than a short link takes: nothing was sent. Ask again with
 //                      `plain: true` for a link without them (a text-only copy, like a long link; `left` goes along)
 // `onProgress({ step: 'files' | 'send', done, total })` says how far it is. Throws ShortError.
-export async function makeShort(set, { fileBlob, onProgress = () => {}, plain = false } = {}) {
+export async function makeShort(set, { fileBlob, onProgress = () => {}, plain = false, playOnly = false } = {}) {
   let quiz = clean(set);
   if (validateSet(quiz).length) throw new ShortError('share-has-problems'); // the website would say the same
   let left = [];
@@ -222,7 +224,7 @@ export async function makeShort(set, { fileBlob, onProgress = () => {}, plain = 
     quiz = renameFiles(quiz, renamed);
   }
   const media = [...files].map(([name, blob]) => ({ name, size: blob.size }));
-  const body = JSON.stringify({ proquiz: FORMAT_VERSION, set: quiz, ...(left.length && { left }), media });
+  const body = JSON.stringify({ proquiz: FORMAT_VERSION, set: quiz, ...(left.length && { left }), ...(playOnly && { playOnly: true }), media });
   let made;
   try {
     made = await (await send('POST', '/api/share', { headers: { 'Content-Type': 'application/json' }, body })).json();
@@ -250,7 +252,7 @@ export async function makeShort(set, { fileBlob, onProgress = () => {}, plain = 
     removeShort(made.code, made.key).catch(() => {}); // the half-sent quiz is of no use (the website forgets it anyway)
     throw err;
   }
-  return { code: made.code, key: made.key, expires: Number(made.expires) || 0, plain: Boolean(plain), left };
+  return { code: made.code, key: made.key, expires: Number(made.expires) || 0, plain: Boolean(plain), left, playOnly: made.playOnly === true };
 }
 
 // "Stop sharing this link": gone from the website at once. A link that is gone already counts as removed.
@@ -263,9 +265,9 @@ export async function removeShort(code, key) {
 }
 
 // ----- the links made in this browser -----
-// localStorage `proquiz.shares`: { <quiz id>: { hash, code, key, expires, plain } }, the 50 newest. `hash` is of
+// localStorage `proquiz.shares`: { <quiz id>: { hash, code, key, expires, plain, playOnly } }, the 50 newest. `hash` is of
 // the quiz as it was sent, so an edited quiz gets a new link; `key` is what lets this browser stop sharing it;
-// `plain` marks a link made without the pictures. Only this browser knows them (the website has no list).
+// `plain` marks a link made without the pictures, `playOnly` one that can only be played. Only this browser knows them (the website has no list).
 const SHARES_KEY = 'proquiz.shares';
 const MAX_REMEMBERED = 50;
 
@@ -291,7 +293,7 @@ async function quizHash(set) {
   return hexOf(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(clean(set)))));
 }
 
-// The link made here for this quiz as it is now: { code, key, expires, plain }, or null (none, the quiz was
+// The link made here for this quiz as it is now: { code, key, expires, plain, playOnly }, or null (none, the quiz was
 // changed since, or its time is up). Nothing is asked of the website.
 export async function rememberedShort(id, set, now = Date.now()) {
   const kept = readShares()[id];
@@ -301,11 +303,11 @@ export async function rememberedShort(id, set, now = Date.now()) {
   } catch {
     return null; // no crypto.subtle (not https or localhost)
   }
-  return { code: kept.code, key: kept.key, expires: kept.expires, plain: Boolean(kept.plain) };
+  return { code: kept.code, key: kept.key, expires: kept.expires, plain: Boolean(kept.plain), playOnly: kept.playOnly === true };
 }
-export async function rememberShort(id, set, { code, key, expires, plain }) {
+export async function rememberShort(id, set, { code, key, expires, plain, playOnly }) {
   try {
-    writeShares({ ...readShares(), [id]: { hash: await quizHash(set), code, key, expires, ...(plain && { plain: true }) } });
+    writeShares({ ...readShares(), [id]: { hash: await quizHash(set), code, key, expires, ...(plain && { plain: true }), ...(playOnly && { playOnly: true }) } });
   } catch {
     // not remembered
   }

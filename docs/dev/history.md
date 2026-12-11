@@ -215,3 +215,17 @@ Microsoft Teams flagged the link to the website as unsafe when the owner shared 
 **Tests:** `test/moved.test.js`, one new website test ("the old address"); `npm test`, `test:web`, `e2e:web` and the deploy dry run.
 
 **Waiting for the owner:** the zone active on Cloudflare, the export, the deploy, the skill zip uploaded again, and a release.
+
+## Play links and "Only for playing" (owner, 2026-12-11) — built 2026-12-11, not committed, not deployed
+
+**The owner's words:** "How do I share it in a way that does not show the questions?" The answer was already there (the address with `/p/` plays the quiz and never shows the quiz itself), but nothing in the Share window said so. "Yes, since this is not intuitive": a clear play link, and a setting so a shared quiz can only be played, never added.
+
+**What was built** (decisions in `shortlink-plan.md` "Play links and play-only"):
+
+- **The Share window shows a Quick quiz's short link as two links, players first:** **For players** (the `/p/<CODE>` address, Share / WhatsApp / Copy link, "They play it on their phone and land on the top list. They don't get the quiz itself") and **For another quiz host** (Copy link, "They can add the quiz to their own quizzes and host it, answers included"). The laptop's window is the same, its links point at the website. A board quiz is as before.
+- **Only for playing**, a tick before the link is made, off at first. The website keeps it with the quiz (`playOnly`), the host address then goes on to the play page, the play page has no **Add to my quizzes**, and Import refuses the link in both versions. Said honestly under the tick: "Players don't get the quiz in their editor. Someone who knows how could still read the answers in the browser".
+- **The window is not longer on a phone** than it was: the host's link is one line, and two quiet lines went.
+
+**Tests:** `npm test`, `npm run test:web`, `npm run e2e:web`, `npm run e2e:board`, `npm run e2e:play`.
+
+**Waiting for the owner:** a deploy of the website (shares made before it have no flag and work as before; the website must be deployed before a laptop release, or the laptop's tick is ignored by the old website and the window shows both links), and a release.

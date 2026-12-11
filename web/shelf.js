@@ -143,7 +143,7 @@ export class Shelf extends DurableObject {
     const { code, key, expires, size } = taken;
     let made = false;
     try {
-      made = await this.env.SHARES.get(this.env.SHARES.idFromName(code)).create({ code, key, set: share.set, left: share.left, media: share.media, proquiz: FORMAT_VERSION, expires, bytes: size });
+      made = await this.env.SHARES.get(this.env.SHARES.idFromName(code)).create({ code, key, set: share.set, left: share.left, playOnly: share.playOnly, media: share.media, proquiz: FORMAT_VERSION, expires, bytes: size });
     } catch (err) {
       console.error(err);
     }
@@ -151,7 +151,7 @@ export class Shelf extends DurableObject {
       this.sql.exec('DELETE FROM shares WHERE code = ?', code);
       return json({ error: 'share-busy' }, 503, { 'Retry-After': '5' });
     }
-    return json({ code, key, expires, need: share.media.map((f) => f.name) }, 201);
+    return json({ code, key, expires, need: share.media.map((f) => f.name), ...(share.playOnly && { playOnly: true }) }, 201);
   }
 
   // Count, and take a code: { code, key, expires, size }, or { refused: <the answer> }. 429 `share-busy` with

@@ -1143,6 +1143,120 @@ try {
   assert.equal(await tryIt.textContent('#play-card .quiz-title'), 'My pictures');
   await shows(tryIt, '.play-cover');
   await tryIt.close();
+
+  // ----- Play links and "Only for playing" (shortlink-plan.md "Play links and play-only") -----
+  // A Quick quiz's short link is shown as two: "For players" first (/p/<CODE>), then "For another quiz host" (/q/<CODE>).
+  const site = base.replace('http://', '');
+  const copied = async (sel) => {
+    await ed2.click(`#share-form ${sel} .share-copy`);
+    await ed2.waitForFunction((s) => document.querySelector(`#share-form ${s} .share-copy`).textContent === 'Copied', sel);
+    return ed2.evaluate(() => navigator.clipboard.readText());
+  };
+  // The window as a phone sees it (390px), for the screenshot; → the window's height, and whether all of it shows.
+  const phoneShot = async (name) => {
+    await ed2.setViewportSize({ width: 390, height: 844 });
+    await ed2.waitForTimeout(600); // "Copied" is "Copy link" again
+    await shot(ed2, name);
+    const box = await ed2.$eval('#share-dialog', (d) => ({ height: Math.round(d.getBoundingClientRect().height), scrolls: d.scrollHeight > d.clientHeight + 1 || d.querySelector('form').scrollHeight > d.querySelector('form').clientHeight + 1 }));
+    const small = await ed2.$$eval('#share-form .btn, #share-form .check, #share-form summary', (els) => els.filter((el) => el.offsetHeight > 0 && el.offsetHeight < 48).map((el) => `${el.textContent} ${el.offsetHeight}`));
+    assert.deepEqual(small, [], 'every button in the Share window is 48px high on a phone');
+    await ed2.setViewportSize({ width: 1366, height: 768 });
+    return box;
+  };
+  assert.equal(await ed2.textContent('#share-form .share-only .check'), 'Only for playing');
+  assert.equal(await ed2.isChecked('#share-form input[name=playOnly]'), false);
+  assert.equal(await ed2.isVisible('#share-form .share-only-text'), false); // said when the box is ticked
+  await shot(ed2, 'web-share-players-before');
+  await ed2.click('#share-form .share-make');
+  await ed2.waitForSelector('#share-form .share-players .share-address');
+  assert.deepEqual(await ed2.$$eval('#share-form .share-way', (els) => els.map((el) => [el.className, el.querySelector('h4').textContent])), [['share-way share-players', 'For players'], ['share-way share-host', 'For another quiz host']]);
+  const bothCode = (await ed2.textContent('#share-form .share-players .share-address')).split('/p/')[1];
+  assert.match(bothCode, SHARE_CODE);
+  assert.equal(await ed2.textContent('#share-form .share-players .share-address'), `${site}/p/${bothCode}`);
+  assert.equal(await ed2.locator('#share-form .share-address').count(), 1); // the host's link is its Copy button
+  assert.equal(await ed2.isVisible('#share-form h3:has-text("Send a link")'), false); // the two headings say it
+  assert.equal(await ed2.textContent('#share-form .share-players .share-way-text'), 'They play it on their phone and land on the top list. They don’t get the quiz itself');
+  assert.equal(await ed2.textContent('#share-form .share-host .share-way-text'), 'They can add the quiz to their own quizzes and host it, answers included');
+  assert.equal(decodeURIComponent(await ed2.getAttribute('#share-form .share-players a.share-whatsapp', 'href')).replace('https://wa.me/?text=', ''), `Play this quiz on ProQuiz: My pictures ${base}/p/${bothCode}`);
+  assert.deepEqual(await ed2.$$eval('#share-form .share-host .btn', (els) => els.map((el) => el.textContent)), ['Copy link']);
+  assert.equal(await ed2.locator('#share-form .share-only-made').count(), 0);
+  assert.equal(await copied('.share-players'), `${base}/p/${bothCode}`);
+  assert.equal(await copied('.share-host'), `${base}/q/${bothCode}`);
+  assert.equal('playOnly' in (await (await fetch(`${base}/q/${bothCode}/quiz.json`)).json()), false);
+  await ed2.mouse.move(0, 0);
+  await ed2.waitForTimeout(2100); // "Copied" is "Copy link" again
+  await shot(ed2, 'web-share-players');
+  const bothBox = await phoneShot('web-share-players-phone');
+  // Stop sharing, tick "Only for playing" and make a new one: only the players' link, and the website knows.
+  await ed2.click('#share-form .share-stop');
+  await answerModal(ed2);
+  await ed2.waitForSelector('#share-form .share-make');
+  await ed2.check('#share-form input[name=playOnly]');
+  assert.equal(await ed2.textContent('#share-form .share-only-text'), 'Players don’t get the quiz in their editor. Someone who knows how could still read the answers in the browser');
+  assert.equal(await ed2.isVisible('#share-form .share-only-text'), true);
+  await shot(ed2, 'web-share-players-only-before');
+  await ed2.click('#share-form .share-make');
+  await ed2.waitForSelector('#share-form .share-players .share-address');
+  const onlyCode = (await ed2.textContent('#share-form .share-players .share-address')).split('/p/')[1];
+  assert.notEqual(onlyCode, bothCode);
+  assert.equal(await ed2.locator('#share-form .share-host').count(), 0);
+  assert.equal(await ed2.textContent('#share-form .share-only-made'), 'Only for playing: nobody can add the quiz from this link');
+  assert.doesNotMatch(await ed2.textContent('#share-form .share-short'), new RegExp(`/q/${onlyCode}`));
+  assert.equal(await copied('.share-players'), `${base}/p/${onlyCode}`);
+  assert.equal((await (await fetch(`${base}/q/${onlyCode}/quiz.json`)).json()).playOnly, true);
+  await ed2.mouse.move(0, 0);
+  await ed2.waitForTimeout(2100);
+  await shot(ed2, 'web-share-players-only');
+  const onlyBox = await phoneShot('web-share-players-only-phone');
+  console.log(`  the Share window at 390px: two links ${bothBox.height}px${bothBox.scrolls ? ' (scrolls)' : ''}, only for playing ${onlyBox.height}px${onlyBox.scrolls ? ' (scrolls)' : ''}`);
+  // The window opened again remembers that the link is only for playing.
+  await ed2.click('#share-form .ed-dialog-actions button');
+  await ed2.click('.ed-head .ed-share');
+  await ed2.waitForSelector('#share-dialog[open] .share-players .share-address');
+  assert.equal(await ed2.textContent('#share-form .share-players .share-address'), `${site}/p/${onlyCode}`);
+  assert.equal(await ed2.locator('#share-form .share-host').count(), 0);
+  assert.equal(await ed2.locator('#share-form .share-only-made').count(), 1);
+  // Somebody else opens the host address of the play-only link: they land on the play page, with no way of
+  // adding the quiz there, before or after the game.
+  const guest = await open(`/q/${onlyCode}`, { width: 390, height: 844 }, 'play-only guest', { context: 'play-only guest' });
+  await guest.waitForURL(`${base}/p/${onlyCode}`);
+  await playScreen(guest, 'start');
+  assert.equal(await guest.textContent('#play-card .quiz-title'), 'My pictures');
+  assert.equal(await guest.locator('.quiz-add, .play-add, .play-open').count(), 0);
+  await guest.click('.play-go');
+  for (const a of ['Circle', '2']) {
+    await playScreen(guest, 'answer');
+    await guest.click(`.choice[aria-label="${a}"]`);
+    await playScreen(guest, 'result');
+    await guest.click('.play-next');
+  }
+  await playScreen(guest, 'over');
+  await guest.waitForSelector('#play-top:not([data-state=wait])');
+  assert.equal(await guest.textContent('.play-you-got'), 'You got 2 of 2');
+  assert.equal(await guest.locator('.play-add').count(), 0);
+  assert.equal(await guest.locator(`a[href*="/q/${onlyCode}"]`).count(), 0);
+  await guest.waitForTimeout(900); // the flash after a right last answer is over
+  await shot(guest, 'web-share-players-only-end');
+  // Import in their editor refuses it, by either address, with ProQuiz's own words; nothing is added.
+  await guest.setViewportSize({ width: 1366, height: 768 });
+  await guest.goto(`${base}/editor?import`);
+  await guest.waitForSelector('#import-dialog[open]');
+  for (const pasted of [`${base}/q/${onlyCode}`, `${base}/p/${onlyCode}`, onlyCode]) {
+    await guest.fill('#import-form textarea[name=link]', pasted);
+    await guest.click('#import-form .import-add');
+    await guest.waitForSelector(MODAL);
+    assert.match(await guest.textContent(MODAL), /This quiz can only be played\. Ask its maker for a host linkOK$/);
+    if (pasted.includes('/q/')) await shot(guest, 'web-share-players-only-import');
+    await guest.click(`${MODAL} button`);
+    await guest.waitForSelector('dialog.pq-modal', { state: 'detached' });
+    assert.notEqual(await guest.$('#import-dialog[open]'), null);
+  }
+  assert.equal(await guest.evaluate(async () => (await (await import('/js/quizapi.js')).api.list()).filter((q) => q.title === 'My pictures').length), 0);
+  await guest.close();
+  await ed2.click('#share-form .share-stop');
+  await answerModal(ed2);
+  await ed2.waitForSelector('#share-form .share-make');
+  await ed2.click('#share-form .ed-dialog-actions button');
   await ed2.evaluate(async (id) => (await import('/js/quizapi.js')).api.remove(id), mine.id);
   await ed2.close();
 

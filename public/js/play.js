@@ -51,7 +51,8 @@ const COLOR = COLORS[4]; // the "phone" is one colour, like a player's in a game
 // In local mode (#local.<id>) an 'ok', 'cant' or 'bad' link also has `local`: for 'ok' it is { id, shareLeft, short } (`short` is the code of a short link made for it here, or null):
 // `shareLeft` is the questions a text-only link of this quiz leaves out (null when the quiz is too big for a
 // link). `left` is then empty: every question is played.
-// A short link (/p/<CODE>) has `short`: { code }, and no `fragment`; { step: 'gone' } is one that has expired,
+// A short link (/p/<CODE>) has `short`: { code, playOnly } (`playOnly`: its maker shared it only for playing, so
+// "Add to my quizzes" is not offered), and no `fragment`; { step: 'gone' } is one that has expired,
 // { step: 'checking' } one that was reported and is hidden until the owner has looked at it.
 // A quiz that is played with its pictures and clips (local mode, and a short link that has them) has `files`:
 // { names, url, release }: the quiz's files, where the page reads one (`url(name)`), and `release()` to let go
@@ -654,7 +655,7 @@ function startCard() {
       card,
       h('h2', { tabindex: '-1' }, t('aloneCantTitle')),
       h('p', { class: 'play-cant' }, t(why)),
-      link.local ? toPicker() : h('div', { class: 'home-actions' }, h('a', { class: 'btn btn-primary play-open', href: quizPage() }, t('aloneOpenQuiz'))),
+      link.local ? toPicker() : link.short?.playOnly ? home() : h('div', { class: 'home-actions' }, h('a', { class: 'btn btn-primary play-open', href: quizPage() }, t('aloneOpenQuiz'))),
     );
   }
   fill(
@@ -741,7 +742,7 @@ function stage(view) {
       endLinkButton(view.endLink, 'btn btn-ink end-link play-end-link'), // the quiz's "link at the end"
       nextButton(t('alonePlayAgain'), startGame),
       // The website keeps quizzes in the browser; the laptop version adds a quiz from a link in its editor (Import).
-      HOSTED && !link.local ? h('a', { class: 'btn btn-quiet play-add', href: quizPage() }, t('quizAdd')) : null, // (your own quiz is here already)
+      HOSTED && !link.local && !link.short?.playOnly ? h('a', { class: 'btn btn-quiet play-add', href: quizPage() }, t('quizAdd')) : null, // (your own quiz is here already)
     ];
   }
   return [];
@@ -870,15 +871,16 @@ const whyNot = (set, of) => (modeOf(set) !== 'quick' ? 'board' : validateSet(set
 async function loadShort(code, seq) {
   let next;
   try {
-    const { set, left, media } = await readShort(code);
+    const { set, left, media, playOnly } = await readShort(code);
     const of = modeOf(set) === 'quick' ? playable(set, left).of : 0;
     const why = whyNot(set, of);
-    if (why) next = { step: 'cant', why, short: { code } };
+    // `playOnly`: the maker shared it "Only for playing", so this page never offers the quiz itself.
+    if (why) next = { step: 'cant', why, short: { code, playOnly } };
     else {
       const dared = readChallengeFragment(location.hash);
       const names = media.map((f) => f.name);
       const files = names.length ? { names, url: (name) => shortFileUrl(code, name), release: () => {} } : null;
-      next = { step: 'ok', set, left, of, challenge: challengeFits(dared, of) ? dared : null, fragment: null, short: { code }, files };
+      next = { step: 'ok', set, left, of, challenge: challengeFits(dared, of) ? dared : null, fragment: null, short: { code, playOnly }, files };
     }
   } catch (err) {
     next = err instanceof ShortError && err.code === 'share-checking' ? { step: 'checking' } : err instanceof ShortError && err.code === 'share-gone' ? { step: 'gone' } : { step: 'bad', code: 'share-offline' };

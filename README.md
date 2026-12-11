@@ -183,9 +183,12 @@ Download the file, then click **Import** in the editor:
 
 Click **Share** next to one of your quizzes in the editor to send it to someone.
 
-- **Make a short link:** press **Make a short link** and you get a short address like `<site>/q/K7M2XQ4R`, with the quiz's pictures and sound clips. Share it from your phone's share menu, with the **WhatsApp** button, or with **Copy link**. Whoever opens it sees "You got a quiz" and taps **Add to my quizzes**.
+- **Make a short link:** press **Make a short link** and you get a short address like `<site>/q/K7M2XQ4R`, with the quiz's pictures and sound clips. Share it from your phone's share menu, with the **WhatsApp** button, or with **Copy link**. A Quick quiz gets two links from the one press:
+  - **For players** (the address with `/p/` in it): they play the quiz on their phone and land on the top list. They don't get the quiz itself. This is the one to send to the people who should answer the questions.
+  - **For another quiz host** (**Copy link** beside that heading; the address has `/q/` in it): whoever opens it sees "You got a quiz" and taps **Add to my quizzes**, and can then host it, answers included. A board quiz has only this link.
+  - Tick **Only for playing** before you make the link if nobody should be able to add the quiz: there is then no host link, the players' link never offers **Add to my quizzes**, and **Import** refuses it. It is not a lock: someone who knows how could still read the answers in their browser. To change your mind, stop sharing and make a new link.
   - The quiz is kept on the ProQuiz website for 90 days, and every time someone opens the link it is kept longer. Nothing is sent before you press the button. **Stop sharing this link** removes it at once.
-  - Anyone with the link can read the questions and the answers. There is no list of shared quizzes and no search.
+  - Anyone with the host link can read the questions and the answers. There is no list of shared quizzes and no search.
   - One quiz can have up to 24 MB of pictures and sound (8 MB per file); big photos are made smaller for the link, and your own quiz is not changed. A bigger quiz gets a short link without its pictures, or goes as a file.
   - The laptop program needs internet at the moment you press the button (and when you import a short link). Nothing else in it uses the internet for this.
 - **Only share what you have the right to share.** Every shared quiz has a small **Report this quiz** button. A quiz that three different people report is hidden ("This quiz is being checked") until the website's owner has looked at it and either keeps it or removes it.

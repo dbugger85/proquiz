@@ -435,6 +435,22 @@ test('checkShare: a quiz without files, with the list of questions that lost one
   assert.deepEqual(checkShare({ set: text, media: null, left: 'x' }).left, []);
 });
 
+test('checkShare: "Only for playing" is kept only as `true`, and only for a quiz that can be played alone', () => {
+  const sample = read('../sets/quick-sample.json');
+  const text = JSON.parse(JSON.stringify(sample));
+  delete text.cover;
+  delete text.credits;
+  for (const sec of text.sections) for (const q of sec.questions) for (const k of ['image', 'answerImage', 'audio', 'audioStart', 'audioLength', 'unveil', 'unveilStyle']) delete q[k];
+  assert.equal(checkShare({ set: text, playOnly: true }).playOnly, true);
+  assert.equal(checkShare({ set: text }).playOnly, false); // not asked for: a share as always
+  for (const odd of [false, 'true', 1, 'yes', {}, null]) assert.equal(checkShare({ set: text, playOnly: odd }).playOnly, false, String(odd));
+  // A board quiz has no play page, so a play-only link to it would open nothing.
+  assert.equal(checkShare({ set: board(), media: mediaFor(clean(board()), 10), playOnly: true }).playOnly, false);
+  // … and neither has a Quick quiz whose every question was left out.
+  const all = text.sections.flatMap((sec, s) => sec.questions.map((q, i) => ({ s, i })));
+  assert.equal(checkShare({ set: text, left: all, playOnly: true }).playOnly, false);
+});
+
 test('checkShare: a spelling quiz with a picture and a clip passes', () => {
   const set = spelling();
   assert.deepEqual(validateSet(clean(set)), []);

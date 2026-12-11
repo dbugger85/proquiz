@@ -180,8 +180,14 @@ async function openShort() {
   const code = shortCodeOf(location.pathname);
   if (!code) return { step: 'gone' };
   try {
-    const { proquiz, set, left, media } = await readShort(code);
+    const { proquiz, set, left, media, playOnly } = await readShort(code);
     const dare = readChallengeFragment(location.hash) ? location.hash : '';
+    // A link made "Only for playing" has no page for adding the quiz: straight on to the play page (and Back
+    // doesn't come here again).
+    if (playOnly) {
+      location.replace(playAddress('', code) + dare);
+      return { step: 'loading' };
+    }
     return { step: 'quiz', pkg: { proquiz, set }, left, short: { code, names: media.map((f) => f.name), dare } };
   } catch (err) {
     if (err instanceof ShortError && err.code === 'share-checking') return { step: 'checking' };

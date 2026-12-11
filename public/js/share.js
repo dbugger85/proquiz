@@ -68,8 +68,8 @@ export const shareMessage = (text, url) => (!url ? (text ?? '') : !text ? url : 
 // WhatsApp, and Copy link (which shows "Copied" for two seconds). `text` is the friendly words, `url` the link;
 // Share and WhatsApp send both as one message, Copy link copies only the link. `onCopied(ok)` is called after a copy.
 // `shareLabel` and `copyLabel` give the buttons other words ("Share TV link"), and `whatsapp: false` leaves that
-// button out (the host lobby's smaller TV row).
-export function shareRow({ text = '', url = '', title, onCopied, shareLabel = t('shareShare'), copyLabel = t('shareCopy'), whatsapp = true } = {}) {
+// button out (the host lobby's smaller TV row); `native: false` leaves Share out, for a row that is Copy link only.
+export function shareRow({ text = '', url = '', title, onCopied, shareLabel = t('shareShare'), copyLabel = t('shareCopy'), whatsapp = true, native = true } = {}) {
   const message = shareMessage(text, url);
   const copy = h('button', { class: 'btn share-copy', type: 'button' }, copyLabel);
   let timer;
@@ -83,7 +83,7 @@ export function shareRow({ text = '', url = '', title, onCopied, shareLabel = t(
   return h(
     'div',
     { class: 'share-row' },
-    canShare() ? h('button', { class: 'btn btn-primary share-native', type: 'button', onclick: () => share({ ...(title && { title }), text: message }) }, shareLabel) : null,
+    native && canShare() ? h('button', { class: 'btn btn-primary share-native', type: 'button', onclick: () => share({ ...(title && { title }), text: message }) }, shareLabel) : null,
     whatsapp ? h('a', { class: 'btn share-whatsapp', href: whatsappUrl(message), target: '_blank', rel: 'noopener' }, 'WhatsApp') : null,
     copy,
   );

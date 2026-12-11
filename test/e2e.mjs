@@ -1352,13 +1352,13 @@ try {
       }
       const made = { code: newShareCode(), key: `key-${site.shares.size}`, expires: Date.now() + 90 * DAY_MS };
       site.shares.set(made.code, { ...checked, ...made, files: new Map() });
-      return answer(route, 201, { ...made, need: checked.media.map((f) => f.name) });
+      return answer(route, 201, { ...made, need: checked.media.map((f) => f.name), ...(checked.playOnly && { playOnly: true }) });
     }
     const [, code, , name] = /^\/(?:api\/share|q)\/([^/]+)(\/files\/([^/]+)|\/quiz\.json)?$/.exec(pathname) ?? [];
     const share = site.shares.get(code);
     if (!share) return answer(route, 404, { error: 'share-gone' });
     const live = share.files.size === share.media.length;
-    if (method === 'GET' && pathname.endsWith('/quiz.json')) return live ? answer(route, 200, { proquiz: 1, set: share.set, media: share.media, expires: share.expires }) : answer(route, 404, { error: 'share-gone' });
+    if (method === 'GET' && pathname.endsWith('/quiz.json')) return live ? answer(route, 200, { proquiz: 1, set: share.set, media: share.media, expires: share.expires, ...(share.playOnly && { playOnly: true }) }) : answer(route, 404, { error: 'share-gone' });
     if (method === 'GET' && name) return live && share.files.has(name) ? route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/octet-stream' }, body: share.files.get(name) }) : answer(route, 404, { error: 'share-bad-file' });
     if (req.headers()['x-proquiz-share'] !== share.key) return answer(route, 403, { error: 'share-bad-key' });
     if (method === 'DELETE' && !name) return site.shares.delete(code), route.fulfill({ status: 204, headers: cors });
@@ -1454,23 +1454,31 @@ try {
   await ed.waitForSelector('#share-form .share-address');
   const [shortCode, sent] = [...site.shares][0];
   assert.match(shortCode, SHARE_CODE);
-  assert.equal(await ed.textContent('#share-form .share-address'), `quiz.primetime.re/q/${shortCode}`);
+  // A Quick quiz gets two links, the players' one first; both point at the website.
+  assert.equal(await ed.textContent('#share-form .share-address'), `quiz.primetime.re/p/${shortCode}`);
+  assert.deepEqual(await ed.$$eval('#share-form .share-way h4', (els) => els.map((el) => el.textContent)), ['For players', 'For another quiz host']);
+  assert.equal(await ed.textContent('#share-form .share-players .share-way-text'), 'They play it on their phone and land on the top list. They don’t get the quiz itself');
+  assert.equal(await ed.textContent('#share-form .share-host .share-way-text'), 'They can add the quiz to their own quizzes and host it, answers included');
+  assert.equal(sent.playOnly, false);
   assert.equal(sent.set.title, 'Kortquiz');
   assert.equal(sent.files.size, 2, 'the picture and the clip were sent');
   assert.deepEqual(site.asked.map((a) => a.split(' ')[0]).filter((m) => m !== 'OPTIONS').sort(), ['POST', 'PUT', 'PUT']);
   assert.match(await ed.textContent('#share-form .share-kept'), /^Kept until \d{1,2} \w+ 20\d\d, and longer when someone opens it$/);
-  assert.match(await ed.textContent('#share-form .share-short'), /Anyone with the link can read the questions and the answers/);
   assert.equal(await ed.locator('#share-form .share-short .share-note').count(), 0); // nothing is left out
   assert.equal(await ed.textContent('#share-form .share-stop'), 'Stop sharing this link');
   const shortWa = decodeURIComponent((await ed.getAttribute('#share-form .share-short a.share-whatsapp', 'href')).replace('https://wa.me/?text=', ''));
-  assert.equal(shortWa, `Here is a quiz for ProQuiz: Kortquiz ${WEBSITE}/q/${shortCode}`);
-  await ed.click('#share-form .share-short .share-copy');
-  await ed.waitForFunction(() => document.querySelector('#share-form .share-short .share-copy').textContent === 'Copied');
-  const shortLink = await ed.evaluate(() => navigator.clipboard.readText());
+  assert.equal(shortWa, `Play this quiz on ProQuiz: Kortquiz ${WEBSITE}/p/${shortCode}`);
+  const copyOf = async (way) => {
+    await ed.click(`#share-form ${way} .share-copy`);
+    await ed.waitForFunction((w) => document.querySelector(`#share-form ${w} .share-copy`).textContent === 'Copied', way);
+    return ed.evaluate(() => navigator.clipboard.readText());
+  };
+  assert.equal(await copyOf('.share-players'), `${WEBSITE}/p/${shortCode}`);
+  const shortLink = await copyOf('.share-host');
   assert.equal(shortLink, `${WEBSITE}/q/${shortCode}`);
   assert.deepEqual(await smallTargets(ed, '#share-form .btn, #share-form .ed-dialog-close, #share-form summary'), []);
   await ed.mouse.move(0, 0);
-  await ed.waitForTimeout(250);
+  await ed.waitForTimeout(2100); // "Copied" is "Copy link" again
   await shot(ed, 'editor-share-short');
   // Closed and opened again: the same link is there, and the website is not asked.
   await ed.click('#share-form .ed-dialog-actions button');
@@ -1478,7 +1486,8 @@ try {
   site.asked.length = 0;
   await ed.click('.ed-head .ed-share');
   await ed.waitForSelector('#share-dialog[open] .share-address');
-  assert.equal(await ed.textContent('#share-form .share-address'), `quiz.primetime.re/q/${shortCode}`);
+  assert.equal(await ed.textContent('#share-form .share-address'), `quiz.primetime.re/p/${shortCode}`);
+  assert.equal(await ed.locator('#share-form .share-host').count(), 1);
   assert.deepEqual(site.asked, []);
   await ed.click('#share-form .ed-dialog-actions button');
   await ed.waitForSelector('#share-dialog:not([open])', { state: 'attached' });
@@ -1604,6 +1613,47 @@ try {
   assert.equal(await ed.textContent('#share-form .share-stopped'), 'The link no longer works');
   assert.equal(site.shares.has(shortCode), false, 'gone from the website');
   assert.equal(await ed.evaluate(() => localStorage.getItem('proquiz.shares')), '{}');
+  // "Only for playing" (shortlink-plan.md "Play links and play-only"): the tick is off at first, and its honest
+  // line comes with it. The website is told, the window shows only the players' link (also when opened again),
+  // and Import refuses the link, here as in anybody's editor.
+  assert.equal(await ed.isChecked('#share-form input[name=playOnly]'), false);
+  assert.equal(await ed.isVisible('#share-form .share-only-text'), false);
+  await ed.check('#share-form input[name=playOnly]');
+  assert.equal(await ed.textContent('#share-form .share-only-text'), 'Players don’t get the quiz in their editor. Someone who knows how could still read the answers in the browser');
+  assert.deepEqual(await smallTargets(ed, '#share-form .btn, #share-form .check, #share-form summary'), []);
+  await shot(ed, 'editor-share-only');
+  await ed.click('#share-form .share-make');
+  await ed.waitForSelector('#share-form .share-address');
+  const [onlyCode, onlySent] = [...site.shares].find(([, s]) => s.key !== 'far');
+  assert.equal(onlySent.playOnly, true);
+  assert.equal(await ed.textContent('#share-form .share-address'), `quiz.primetime.re/p/${onlyCode}`);
+  assert.equal(await ed.locator('#share-form .share-host').count(), 0);
+  assert.equal(await ed.textContent('#share-form .share-only-made'), 'Only for playing: nobody can add the quiz from this link');
+  assert.doesNotMatch(await ed.textContent('#share-form .share-short'), /\/q\//);
+  assert.equal(JSON.parse(await ed.evaluate(() => localStorage.getItem('proquiz.shares')))[kort.id].playOnly, true);
+  await ed.mouse.move(0, 0);
+  await shot(ed, 'editor-share-only-made');
+  await ed.click('#share-form .ed-dialog-actions button');
+  await ed.click('.ed-head .ed-share');
+  await ed.waitForSelector('#share-dialog[open] .share-address');
+  assert.equal(await ed.locator('#share-form .share-host').count(), 0);
+  await ed.click('#share-form .ed-dialog-actions button');
+  await ed.click('#import-quiz');
+  for (const pasted of [`${WEBSITE}/q/${onlyCode}`, `${WEBSITE}/p/${onlyCode}`]) {
+    await ed.fill('#import-form textarea[name=link]', pasted);
+    await ed.click('#import-form .import-add');
+    await ed.waitForSelector(MODAL);
+    assert.match(await ed.textContent(MODAL), /Can’t open that link[\s\S]*This quiz can only be played\. Ask its maker for a host link/);
+    await answerModal(ed);
+    assert.notEqual(await ed.$('#import-dialog[open]'), null);
+  }
+  assert.equal((await (await fetch(`${base}/api/sets`)).json()).filter((q) => q.title === 'Kortquiz').length, 1, 'nothing was added');
+  await ed.click('#import-form .ed-dialog-close');
+  await ed.click('.ed-head .ed-share');
+  await ed.waitForSelector('#share-dialog[open] .share-stop');
+  await ed.click('#share-form .share-stop');
+  await answerModal(ed);
+  await ed.waitForSelector('#share-form .share-make');
   await ed.click('#share-form .ed-dialog-actions button');
   await ed.click('#import-quiz');
   await ed.fill('#import-form textarea[name=link]', shortLink);

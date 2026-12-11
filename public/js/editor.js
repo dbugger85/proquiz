@@ -13,7 +13,7 @@ import { shownQuizzes } from '/lib/store-core.js';
 import { copyText, canShare, share, shareRow } from './share.js';
 import { encodeShare, decodeShare, shareUrl, ShareError, WEBSITE } from '/lib/sharelink.js';
 import { canPlayAlone } from '/lib/alone.js';
-import { shortCodeOf, quizAddress } from '/lib/shortlink.js';
+import { shortCodeOf, quizAddress, playAddress } from '/lib/shortlink.js';
 import { makeShort, removeShort, rememberedShort, rememberShort, forgetShort, readShort, fetchShortFiles, ShortError, SHORT_CODES } from './shortshare.js';
 import { HOSTED } from './env.js';
 import { refreshBackup } from './backup.js';
@@ -399,7 +399,8 @@ $('#import-file').addEventListener('change', async (e) => {
 // fetched from the website (shortshare.js), on this press only. Else a long link (lib/sharelink.js). Either way
 // the quiz goes through the same import as a file, so it is checked and tidied the same way.
 async function importShort(code, onProgress) {
-  const { proquiz, set: got, left, media } = await readShort(code);
+  const { proquiz, set: got, left, media, playOnly } = await readShort(code);
+  if (playOnly) throw new ShortError('share-play-only'); // shared "Only for playing": not for anybody's editor
   // Each file is kept as it is (never shrunk or re-encoded), so the store names it by its content: the name the
   // quiz uses. Anything else is not the quiz's file.
   const keep = async (name, blob) => {
@@ -439,7 +440,9 @@ function openImport() {
             ? `${t('share-gone')}. ${t('shareGoneText')}`
             : err.code === 'share-checking'
               ? `${t('share-checking')}. ${t('shareCheckingText')}`
-              : t('share-offline')
+              : err.code === 'share-play-only'
+                ? t('share-play-only')
+                : t('share-offline')
           : err instanceof ShareError
             ? t(err.code)
             : t(err.code === 'quiz-too-new' ? 'share-too-new' : 'share-bad');
@@ -539,7 +542,9 @@ async function shareQuiz() {
     ),
   );
 
-  // The short link. `short` is the link made here for the quiz as it is ({ code, key, expires, plain }), or null.
+  // The short link. `short` is the link made here for the quiz as it is ({ code, key, expires, plain, playOnly }),
+  // or null. `only` is the tick "Only for playing" (a Quick quiz that can be played alone gets it, off at first).
+  let only = false;
   let short = await rememberedShort(id, quiz);
   let view = short ? { step: 'made' } : validateSet(quiz).length ? { step: 'problems' } : { step: 'idle' };
   const box = h('div', { class: 'share-short' });
@@ -553,6 +558,7 @@ async function shareQuiz() {
       const made = await makeShort(quiz, {
         fileBlob,
         plain,
+        playOnly: only,
         onProgress: ({ step, done, total }) => (status.textContent = t(step === 'send' ? 'shareSending' : 'shareGetting', { n: done, total })),
       });
       if (made.tooBig) view = { step: 'big' };
@@ -585,16 +591,48 @@ async function shareQuiz() {
   function draw(focus = false) {
     const { step } = view;
     if (step === 'made') {
-      const url = quizAddress(HOSTED ? location.origin : WEBSITE, short.code);
+      const origin = HOSTED ? location.origin : WEBSITE;
+      const hostUrl = quizAddress(origin, short.code);
+      const playUrl = playAddress(origin, short.code);
+      const address = (url) => h('p', { class: 'share-address', dir: 'ltr' }, url.replace(/^https?:\/\//, ''));
+      // A quiz that can be played alone has two links, the players' one first: /p/<CODE> is played on the phone and
+      // never offers the quiz itself; /q/<CODE> is for somebody who wants to host it (not for a play-only link).
+      // A board quiz, or a link whose every question lost its picture, has only the second one, as before.
+      const forPlayers = canPlayAlone(quiz, short.plain ? left : []);
       if (focus) other.open = false; // just made: the long link that a failed try opened is folded away again
       fill(
         box,
-        h('p', { class: 'share-address', dir: 'ltr' }, url.replace(/^https?:\/\//, '')),
         short.plain && hasFiles ? h('div', { class: 'share-note share-plain' }, h('p', {}, t('shareShortPlain')), left.length ? h('p', {}, t('shareLeft', { n: left.length })) : null, leftList()) : null,
-        shareRow({ text: t('shareMessage', { title }), url, title }),
+        forPlayers
+          ? h(
+              'div',
+              { class: 'share-way share-players' },
+              h('h4', {}, t('shareForPlayers')),
+              address(playUrl),
+              shareRow({ text: t('sharePlayMessage', { title }), url: playUrl, title }),
+              h('p', { class: 'muted share-small share-way-text' }, t('shareForPlayersText')),
+              short.playOnly ? h('p', { class: 'muted share-small share-only-made' }, t('shareOnlyMade')) : null,
+            )
+          : null,
+        forPlayers && short.playOnly
+          ? null
+          : forPlayers
+            ? // The second choice is kept small (its heading and Copy link on one line, no address of its own), so
+              // the window is no longer on a phone than it was with one link.
+              h(
+                'div',
+                { class: 'share-way share-host' },
+                h('div', { class: 'share-way-head' }, h('h4', {}, t('shareForHost')), shareRow({ text: t('shareMessage', { title }), url: hostUrl, title, whatsapp: false, native: false })),
+                h('p', { class: 'muted share-small share-way-text' }, t('shareForHostText')),
+              )
+            : h(
+                'div',
+                { class: 'share-way share-host share-alone' },
+                address(hostUrl),
+                shareRow({ text: t('shareMessage', { title }), url: hostUrl, title }),
+                h('p', { class: 'muted share-small share-way-text' }, t('shareAnyone')),
+              ),
         h('p', { class: 'muted share-small share-kept' }, t('shareKept', { date: shortDate(short.expires) })),
-        h('p', { class: 'muted share-small' }, t('shareAnyone')),
-        canPlayAlone(quiz, short.plain ? left : []) ? h('p', { class: 'muted share-small share-play-hint' }, t('aloneTryHint')) : null,
         view.stopFailed ? h('p', { class: 'error', role: 'alert' }, t('share-offline')) : null,
         h('div', { class: 'share-row share-stop-row' }, h('button', { class: 'btn btn-quiet share-stop', type: 'button', onclick: stop }, t('shareStop'))),
       );
@@ -623,6 +661,21 @@ async function shareQuiz() {
         stored(),
         h('p', { class: 'muted share-small share-rules' }, t('shareRules')),
         view.stopped ? h('p', { class: 'share-stopped', role: 'status' }, t('shareStopped')) : null,
+        // "Only for playing": the link then has no page for adding the quiz, and Import refuses it. Said honestly
+        // once it is ticked: the play page still gets the quiz, so its answers can be read by somebody who knows how.
+        canPlayAlone(quiz)
+          ? h(
+              'div',
+              { class: 'share-only' },
+              h(
+                'label',
+                { class: 'check' },
+                h('input', { type: 'checkbox', name: 'playOnly', checked: only, disabled: step === 'busy', onchange: (e) => ((only = e.target.checked), (e.target.closest('.share-only').querySelector('.share-only-text').hidden = !only)) }),
+                h('span', {}, t('shareOnly')),
+              ),
+              h('p', { class: 'muted share-small share-only-text', hidden: !only }, t('shareOnlyText')),
+            )
+          : null,
         step === 'busy' ? status : null,
         makeRow(t('shareMake'), false, step === 'busy'),
       );

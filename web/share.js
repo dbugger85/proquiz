@@ -97,11 +97,12 @@ export class Share extends DurableObject {
   }
 
   // Called by the Shelf (RPC), which has checked the quiz (checkShare() in lib/shortlink.js) and counted it:
-  // { code, key, set, left, media: [{ name, size }], proquiz, expires, bytes }. False when the code is taken.
-  async create({ code, key, set, left, media, proquiz, expires, bytes }) {
+  // { code, key, set, left, playOnly, media: [{ name, size }], proquiz, expires, bytes }. False when the code is
+  // taken. `playOnly` ("Only for playing") is kept only when true: a share without it is as it always was.
+  async create({ code, key, set, left, playOnly, media, proquiz, expires, bytes }) {
     if (await this.current()) return false;
     const now = Date.now();
-    const info = { code, key, state: media.length ? 'pending' : 'live', created: now, expires, bytes, proquiz, left: left ?? null };
+    const info = { code, key, state: media.length ? 'pending' : 'live', created: now, expires, bytes, proquiz, left: left ?? null, ...(playOnly === true && { playOnly: true }) };
     this.ctx.storage.transactionSync(() => {
       this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
       this.sql.exec('CREATE TABLE IF NOT EXISTS files (name TEXT PRIMARY KEY, size INTEGER NOT NULL, have INTEGER NOT NULL DEFAULT 0)');
@@ -228,7 +229,7 @@ export class Share extends DurableObject {
     }
     const set = JSON.parse(this.sql.exec("SELECT v FROM meta WHERE k = 'set'").toArray()[0].v);
     const media = this.sql.exec('SELECT name, size FROM files ORDER BY name').toArray().map((r) => ({ name: r.name, size: r.size }));
-    return json({ proquiz: info.proquiz, set, ...(info.left?.length && { left: info.left }), media, expires: info.expires });
+    return json({ proquiz: info.proquiz, set, ...(info.left?.length && { left: info.left }), ...(info.playOnly === true && { playOnly: true }), media, expires: info.expires });
   }
 
   // One of the quiz's files from the maker: 201 when kept, 200 when it was here already. 403 `share-bad-key`,

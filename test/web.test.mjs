@@ -1017,6 +1017,42 @@ test('short links: a quiz without files is live at once and carries the list of 
   assert.equal((await dropShare(share)).status, 204);
 });
 
+test('short links: "Only for playing" is stored and comes back with the quiz; anything else is a share as always', async () => {
+  const only = await makeShare({ set: textQuiz(), media: [], playOnly: true });
+  assert.equal(only.playOnly, true);
+  const got = await (await get(`/q/${only.code}/quiz.json`)).json();
+  assert.equal(got.playOnly, true);
+  assert.deepEqual(got.set, clean(textQuiz())); // the play page needs the quiz: it is still served
+  assert.equal(got.key, undefined);
+  // Both pages are served as they are (the "You got a quiz" page sends the visitor on to the play page itself).
+  for (const kind of ['q', 'p']) {
+    const page = await get(`/${kind}/${only.code}`);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), kind === 'q' ? /js\/quiz\.js/ : /js\/play\.js/);
+  }
+  // With files it is the same, also while they are on their way.
+  const pic = await coverQuiz(bigPng(2000));
+  const withFile = await makeShare({ set: pic.set, media: pic.media, playOnly: true });
+  assert.equal(withFile.playOnly, true);
+  assert.equal((await putShared(withFile, pic.name, pic.bytes)).status, 201);
+  assert.equal((await (await get(`/q/${withFile.code}/quiz.json`)).json()).playOnly, true);
+  // Not asked for, or asked for oddly: no flag at all, as every share made before this.
+  for (const body of [{}, { playOnly: false }, { playOnly: 'true' }, { playOnly: 1 }]) {
+    const share = await makeShare({ set: textQuiz(), media: [], ...body });
+    assert.equal('playOnly' in share, false);
+    assert.equal('playOnly' in (await (await get(`/q/${share.code}/quiz.json`)).json()), false);
+    assert.equal((await dropShare(share)).status, 204);
+  }
+  // A board quiz can't be played alone, so it can't be play-only either.
+  const board = JSON.parse(readFileSync(new URL('../sets/sample.json', import.meta.url), 'utf8'));
+  delete board.cover;
+  delete board.credits;
+  for (const q of [...board.categories.flatMap((c) => c.questions), ...(board.round2?.categories ?? []).flatMap((c) => c.questions), board.final].filter(Boolean)) for (const k of MEDIA_FIELDS) delete q[k];
+  const boardShare = await makeShare({ set: board, media: [], playOnly: true });
+  assert.equal('playOnly' in boardShare, false);
+  for (const share of [only, withFile, boardShare]) assert.equal((await dropShare(share)).status, 204);
+});
+
 test('short links: what the website refuses to keep', async () => {
   const ip = newSender(); // nothing here counts against the sender: every one is refused before the counting
   const refused = async (body, opts) => errorOf(await postShare(body, { ip, ...opts }));

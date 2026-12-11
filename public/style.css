@@ -8139,6 +8139,52 @@ button.accent:focus-visible span {
   overflow-wrap: anywhere;
   user-select: all;
 }
+/* A made link's two addresses: "For players" first, then "For another quiz host" (a board quiz has only the second,
+   without a heading). On a phone the buttons of one way share a line instead of stacking. */
+.share-way {
+  display: grid;
+  gap: 0.5rem;
+}
+.share-way + .share-way {
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+  padding-top: 0.75rem;
+}
+.share-way h4 {
+  margin: 0;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.share-way.share-players h4 {
+  margin-top: 0.25rem;
+}
+/* The host's link: its heading and Copy link on one line */
+.share-way-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.share-way-head h4 {
+  flex: 1;
+  min-width: 0;
+}
+.share-way-head .share-row,
+.ed-small-dialog .share-way-head .share-row .btn {
+  flex: none;
+}
+/* The two headings say what "Send a link" said */
+.ed-small-dialog h3:has(+ .share-short > .share-players) {
+  display: none;
+}
+/* "Only for playing", with its honest line right under it */
+.share-only {
+  display: grid;
+}
+.share-only .share-only-text {
+  padding-left: 1.9rem;
+}
 .share-progress,
 .share-stopped,
 .import-getting {
@@ -8183,6 +8229,11 @@ button.accent:focus-visible span {
 @media (max-width: 480px) {
   .ed-small-dialog .share-row .btn {
     flex: 1 1 100%;
+  }
+  .ed-small-dialog .share-players .share-row .btn {
+    flex: 1 1 7rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
   }
 }
 
