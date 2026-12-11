@@ -18,6 +18,7 @@ import { normalizeCode } from '../lib/room.js';
 import { FILE_NAME } from '../lib/validate.js';
 import { normalizeShareCode, SHARE_FILE } from '../lib/shortlink.js';
 import { SECURITY_HEADERS, NOINDEX } from './headers.js';
+import { movedTo } from './moved.js';
 
 export { Room, Share, Shelf };
 
@@ -121,6 +122,9 @@ async function sharedAnswer(req, env, url, { api, origin, local }) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // A page opened at the website's first address goes to the same page at the new one (web/moved.js).
+    const moved = movedTo(req.method, url, req.headers.get('Upgrade'));
+    if (moved) return new Response(null, { status: 301, headers: { Location: moved, ...NOINDEX } });
     const short = await shared(req, env, url);
     if (short) return short;
     const m = /^\/r\/([^/]*)(\/.*)?$/.exec(url.pathname);

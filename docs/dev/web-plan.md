@@ -14,7 +14,7 @@ Planned with Fable on 2026-10-15; the owner accepted every recommended default t
 
 | # | Question | Decision |
 |---|---|---|
-| 1 | Address | `proquiz.<account>.workers.dev` now, own domain maybe later. The owner already has a Cloudflare account (PrimeTime's leftover worker was there) |
+| 1 | Address | `proquiz.<account>.workers.dev` at first; an own address since 2026-12-11 (web.md "The address"). The owner already has a Cloudflare account (PrimeTime's leftover worker was there) |
 | 2 | Own music files on the website | Not in v1; built-in music only |
 | 3 | Logo, name and colour on the website | Yes (Phase 6), kept in the browser like the quizzes |
 | 4 | Shrink big pictures to 1920 px when added | Yes, website only |

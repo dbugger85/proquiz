@@ -5,12 +5,21 @@ name = "proquiz"
 main = "web/worker.js"
 compatibility_date = "2026-10-01"
 
+# The website's own address (docs/dev/web.md "The address"): a Custom Domain on the Worker, so the zone must be on
+# this Cloudflare account; `wrangler deploy` then makes the DNS record and the certificate itself. The first
+# address (<name>.<account>.workers.dev) stays on, only to send its pages on to this one (web/moved.js).
+routes = [{ pattern = "quiz.primetime.re", custom_domain = true }]
+workers_dev = true
+
 [assets]
 directory = "dist/web"
 binding = "ASSETS"
 html_handling = "auto-trailing-slash" # /host serves host.html (and /host.html sends you to /host)
 # Only these paths run the Worker; every other address is a static file (free, and no Worker request counted).
-run_worker_first = ["/r/*", "/api/*", "/q/*", "/p/*"]
+# The pages themselves are on the list so the Worker can send a visit to the old address on to the new one
+# (web/moved.js); it hands them to the assets unchanged otherwise. A new page must be added here
+# (test/moved.test.js checks the list against public/).
+run_worker_first = ["/r/*", "/api/*", "/q/*", "/p/*", "/", "/host", "/editor", "/display", "/quiz", "/play", "/join", "/admin/*"]
 
 [[durable_objects.bindings]]
 name = "ROOMS"

@@ -202,3 +202,16 @@ Built in one go after v2.8.0; the decisions are in `leaderboard-plan.md` and `sa
 **Tests at the end (2026-12-11):** see the hand-over; `test/leaderboard.test.js`, `test/report.test.js`, six new website tests and the new parts of `e2e:web`.
 
 **Waiting for the owner:** set `SHARE_ADMIN`, then the release and the deploy.
+
+## The website's own address (owner, 2026-12-11) — prepared 2026-12-11, not deployed
+
+Microsoft Teams flagged the link to the website as unsafe when the owner shared a quiz (its Safe Links distrusts every `*.workers.dev` address). The owner: "I can use my primetime.re domain", and about the quizzes kept in browsers under the old address: "just redirect everything". The address itself is kept out of the docs (the owner wants it out of GitHub's pages); it is in `WEBSITE` and `wrangler.toml`.
+
+- **The new address:** `WEBSITE` in `lib/sharelink.js` (the laptop's links, and the skill's through `limits.json`), and a Custom Domain route in `wrangler.toml` with `workers_dev = true`, so the first address still answers.
+- **The old address sends pages on** (`web/moved.js`): a 301 to the same path and query for every page at a `*.workers.dev` host; the API, sockets, room files and a shared quiz's data are answered there as before, because laptops with 2.8 and 2.9 still talk to it. The pages were static assets the Worker never saw, so they are now on `run_worker_first` (one Worker request per page load).
+- **No transfer feature** (the owner's choice): quizzes made at the old address move with Export all quizzes → Import. The export has to be made before the deploy, because afterwards the old pages can't be opened.
+- **Found while building:** with a route in `wrangler.toml`, `wrangler dev` tells the Worker every request came to that address. `npm run web:dev` and `test/web-dev.mjs` now pass `--local-upstream`, and the old address is tested with a second `wrangler dev` that plays a made-up workers.dev host.
+
+**Tests:** `test/moved.test.js`, one new website test ("the old address"); `npm test`, `test:web`, `e2e:web` and the deploy dry run.
+
+**Waiting for the owner:** the zone active on Cloudflare, the export, the deploy, the skill zip uploaded again, and a release.

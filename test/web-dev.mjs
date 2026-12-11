@@ -10,13 +10,20 @@ const root = new URL('../', import.meta.url);
 
 // `vars` become the Worker's environment variables (web/room.js reads ROOM_IDLE_MS, so a test can close rooms fast;
 // SHARE_TTL_MS, SHARE_PER_HOUR, SHARE_BUDGET_BYTES and SHARE_ADMIN are for shared quizzes, web/shelf.js and web/share.js).
-export async function startWebDev({ port = 3499, vars = {}, quiet = true } = {}) {
-  const build = spawnSync(process.execPath, [fileURLToPath(new URL('scripts/web-build.mjs', root))], { stdio: quiet ? 'ignore' : 'inherit' });
-  if (build.status !== 0) throw new Error('web build failed');
+//
+// `host` is the address the Worker believes it was asked at. wrangler.toml names the website's real address as a
+// route, and `wrangler dev` would then tell the Worker that every request came to that address (whatever the Host
+// header says), so the address the tests really use is passed as `--local-upstream`. A second copy with a made-up
+// `host` (and `build: false`, its own `port` and `inspectorPort`) is how the old address is tested.
+export async function startWebDev({ port = 3499, vars = {}, quiet = true, host = `127.0.0.1:${port}`, inspectorPort = 9499, build = true } = {}) {
+  if (build) {
+    const built = spawnSync(process.execPath, [fileURLToPath(new URL('scripts/web-build.mjs', root))], { stdio: quiet ? 'ignore' : 'inherit' });
+    if (built.status !== 0) throw new Error('web build failed');
+  }
   // Shared quizzes are stored (web/share.js, web/shelf.js): every run gets an empty folder for that, thrown away
   // at the end, so one run's quizzes and counters never meet the next run's (or `npm run web:dev`'s .wrangler/).
   const state = mkdtempSync(join(tmpdir(), 'proquiz-web-'));
-  const args = ['dev', '--port', String(port), '--local', '--inspector-port', '9499', '--persist-to', state];
+  const args = ['dev', '--port', String(port), '--local', '--inspector-port', String(inspectorPort), '--persist-to', state, '--local-upstream', host, '--upstream-protocol', 'http'];
   for (const [k, v] of Object.entries(vars)) args.push('--var', `${k}:${v}`);
   const child = spawn(fileURLToPath(new URL('node_modules/.bin/wrangler', root)), args, {
     cwd: fileURLToPath(root),
@@ -38,7 +45,8 @@ export async function startWebDev({ port = 3499, vars = {}, quiet = true } = {})
   while (!up && Date.now() < end && child.exitCode === null) {
     await new Promise((r) => setTimeout(r, 300));
     try {
-      up = (await fetch(`${base}/`)).status === 200;
+      const status = (await fetch(`${base}/`, { redirect: 'manual' })).status;
+      up = status === 200 || status === 301; // 301: the copy that plays the old address
     } catch {
       up = false;
     }

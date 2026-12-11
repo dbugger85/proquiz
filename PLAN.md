@@ -108,6 +108,9 @@ This file holds the owner's decisions, the status and the open items. What was b
 - Close the host tab when not playing: a host page left open keeps its room awake all day, which the free plan's Durable Object duration counts (web.md, Limits).
 - Never deploy during a game (a deploy restarts every room; the game comes back from the host's browser, but everyone waits and the host presses Continue). Later, maybe: an own domain, and hibernating rooms (web-plan.md Phase 8) if the limits bite.
 
+**The website's own address (owner, 2026-12-11; prepared, not deployed):** Microsoft Teams flagged the workers.dev link, so the website moves to a name under the owner's own domain. `WEBSITE`, the skill and `wrangler.toml` point at it; every page at the old address is sent on (301), while the API, sockets and shared quizzes' data still answer there for laptops with 2.8/2.9 (web.md "The address"). The owner chose "just redirect everything": no transfer feature, quizzes made at the old address move with Export all quizzes → Import.
+- Waiting for the owner: the domain's zone active on Cloudflare; **Export all quizzes at the old address first** (after the deploy its pages can't be opened); then `npm run web:deploy`, upload the new `dist/proquiz-skill.zip` to claude.ai, and a release so the laptop program makes links to the new address.
+
 **Review screenshots:** 300 numbered screenshots of every screen are in `~/Work/proquiz-review/index.html` (outside the repo). They were made by scripts in a session scratchpad that is gone after the session, so make new ones the same way if needed: a Playwright script per area that starts `startServer()` on its own port with a temporary data folder, joins pretend players and numbers each shot.
 
 ## Later

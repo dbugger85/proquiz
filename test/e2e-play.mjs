@@ -378,7 +378,7 @@ try {
   assert.equal(await page.textContent('.play-name span'), 'Navnet ditt (vennen din ser det)');
   await page.waitForSelector('#play-share[data-state=ready]');
   assert.equal(await waWords(page), `Jeg fikk 3 av 5 på Play test. Klarer du å slå meg? ${WEBSITE}/play#`);
-  assert.equal(await page.textContent('.play-opens-on'), 'Lenken åpnes på proquiz.dbugger85.workers.dev');
+  assert.equal(await page.textContent('.play-opens-on'), 'Lenken åpnes på quiz.primetime.re');
   await page.click('#lang-en');
 
   // ----- Play again: a new game from the first section's card -----
@@ -434,7 +434,7 @@ try {
   assert.equal(await one.inputValue('.play-name input'), '');
   await shareReady(one);
   assert.deepEqual(await one.$$eval('#play-share .btn', (els) => els.map((el) => el.textContent)), ['WhatsApp', 'Copy link']);
-  assert.equal(await one.textContent('.play-opens-on'), 'The link opens on proquiz.dbugger85.workers.dev'); // a laptop's link opens on the website
+  assert.equal(await one.textContent('.play-opens-on'), 'The link opens on quiz.primetime.re'); // a laptop's link opens on the website
   const myPoints = await points(one, '.play-end-points');
   const noName = await decodeShare(await waText(one));
   assert.deepEqual(noName.challenge, { name: '', right: 1, of: 1, points: myPoints });
@@ -449,7 +449,7 @@ try {
   await one.click('#play-share .share-copy');
   await one.waitForFunction(() => document.querySelector('#play-share .share-copy').textContent === 'Copied');
   const dareLink = await one.evaluate(() => navigator.clipboard.readText());
-  assert.match(dareLink, /^https:\/\/proquiz\.dbugger85\.workers\.dev\/play#d1\.[\w-]+$/);
+  assert.match(dareLink, /^https:\/\/quiz\.primetime\.re\/play#d1\.[\w-]+$/);
   assert.ok((await waText(one)).endsWith(dareLink));
   assert.deepEqual((await decodeShare(dareLink)).challenge, { name: 'Kari', right: 1, of: 1, points: myPoints });
   assert.equal(await one.getAttribute('body', 'data-play'), 'over'); // typing 1 in a name is not an answer, Enter not Play again
@@ -806,7 +806,7 @@ try {
   assert.equal(await one.locator('.play-no-dare, .play-dare-sub').count(), 0);
   await shareReady(one);
   assert.match(await waText(one), new RegExp(`^I got 1 of 1 on Only pictures\\. Can you beat me\\? ${WEBSITE}/p/K7M2XQ4R#c1\\.1\\.1\\.\\d+\\.`));
-  assert.match(await one.textContent('.play-opens-on'), /The link opens on proquiz\.dbugger85\.workers\.dev/);
+  assert.match(await one.textContent('.play-opens-on'), /The link opens on quiz\.primetime\.re/);
   await shot(one, 'play-local-short-dare');
   await one.evaluate(() => localStorage.removeItem('proquiz.shares'));
   assert.deepEqual(outside, [], 'nothing is loaded from the internet');

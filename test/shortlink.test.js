@@ -137,18 +137,19 @@ test('shortCodeOf: a pasted /q/ or /p/ address or a bare code, whatever the site
   const yes = [
     'K7M2XQ4R',
     '  k7m2xq4r\n',
-    'https://proquiz.dbugger85.workers.dev/q/K7M2XQ4R',
-    'https://proquiz.dbugger85.workers.dev/p/K7M2XQ4R',
+    'https://quiz.primetime.re/q/K7M2XQ4R',
+    'https://quiz.primetime.re/p/K7M2XQ4R',
     'http://localhost:8787/q/K7M2XQ4R',
-    'proquiz.dbugger85.workers.dev/q/K7M2XQ4R',
+    'https://proquiz.example.workers.dev/q/K7M2XQ4R', // a link from before the website moved
+    'quiz.primetime.re/q/K7M2XQ4R',
     'https://another.example/q/k7m2xq4r',
     '/q/K7M2XQ4R',
     '/p/K7M2XQ4R/',
-    'https://proquiz.dbugger85.workers.dev/p/K7M2XQ4R#c1.12.15.9450.Kari',
-    'https://proquiz.dbugger85.workers.dev/p/K7M2XQ4R#c1.12.15.9450.Kari%20Nordmann',
-    'https://proquiz.dbugger85.workers.dev/q/K7M2XQ4R?utm=x',
-    'HTTPS://PROQUIZ.DBUGGER85.WORKERS.DEV/Q/K7M2XQ4R',
-    'https://proquiz.dbugger85.workers.dev/q/K7M2\nXQ4R', // a line break from a chat app
+    'https://quiz.primetime.re/p/K7M2XQ4R#c1.12.15.9450.Kari',
+    'https://quiz.primetime.re/p/K7M2XQ4R#c1.12.15.9450.Kari%20Nordmann',
+    'https://quiz.primetime.re/q/K7M2XQ4R?utm=x',
+    'HTTPS://QUIZ.PRIMETIME.RE/Q/K7M2XQ4R',
+    'https://quiz.primetime.re/q/K7M2\nXQ4R', // a line break from a chat app
     quizAddress(WEBSITE, 'K7M2XQ4R'),
     playAddress(WEBSITE, 'K7M2XQ4R', { name: 'Kari', right: 1, of: 2, points: 3 }),
   ];
@@ -162,12 +163,12 @@ test('shortCodeOf: a pasted /q/ or /p/ address or a bare code, whatever the site
     'hello you', // eight letters with a space in a sentence is not a code
     'K7M2XQ4', // too short
     'K7M2XQ40', // a zero is never in a code
-    'https://proquiz.dbugger85.workers.dev/q/K7M2XQ40',
-    'https://proquiz.dbugger85.workers.dev/r/K7M2XQ4R',
-    'https://proquiz.dbugger85.workers.dev/q/K7M2XQ4R/quiz.json',
-    'https://proquiz.dbugger85.workers.dev/q/K7M2XQ4RR',
-    'https://proquiz.dbugger85.workers.dev/x/q/K7M2XQ4R',
-    'https://proquiz.dbugger85.workers.dev/quiz',
+    'https://quiz.primetime.re/q/K7M2XQ40',
+    'https://quiz.primetime.re/r/K7M2XQ4R',
+    'https://quiz.primetime.re/q/K7M2XQ4R/quiz.json',
+    'https://quiz.primetime.re/q/K7M2XQ4RR',
+    'https://quiz.primetime.re/x/q/K7M2XQ4R',
+    'https://quiz.primetime.re/quiz',
     'q/K7M2XQ4R',
     long,
     long.slice(long.indexOf('#') + 1),
@@ -177,13 +178,13 @@ test('shortCodeOf: a pasted /q/ or /p/ address or a bare code, whatever the site
 });
 
 test('quizAddress and playAddress', () => {
-  assert.equal(quizAddress(WEBSITE, 'K7M2XQ4R'), 'https://proquiz.dbugger85.workers.dev/q/K7M2XQ4R');
+  assert.equal(quizAddress(WEBSITE, 'K7M2XQ4R'), 'https://quiz.primetime.re/q/K7M2XQ4R');
   assert.equal(quizAddress('http://localhost:8787/', 'K7M2XQ4R'), 'http://localhost:8787/q/K7M2XQ4R');
   assert.equal(quizAddress('', 'K7M2XQ4R'), '/q/K7M2XQ4R');
-  assert.equal(playAddress(WEBSITE, 'K7M2XQ4R'), 'https://proquiz.dbugger85.workers.dev/p/K7M2XQ4R');
+  assert.equal(playAddress(WEBSITE, 'K7M2XQ4R'), 'https://quiz.primetime.re/p/K7M2XQ4R');
   assert.equal(playAddress('', 'K7M2XQ4R', null), '/p/K7M2XQ4R');
-  assert.equal(playAddress(WEBSITE, 'K7M2XQ4R', { name: 'Kari', right: 12, of: 15, points: 9450 }), 'https://proquiz.dbugger85.workers.dev/p/K7M2XQ4R#c1.12.15.9450.Kari');
-  assert.equal(playAddress(WEBSITE, 'K7M2XQ4R', { name: 'Kari', right: 16, of: 15, points: 1 }), 'https://proquiz.dbugger85.workers.dev/p/K7M2XQ4R'); // not a real score: no challenge
+  assert.equal(playAddress(WEBSITE, 'K7M2XQ4R', { name: 'Kari', right: 12, of: 15, points: 9450 }), 'https://quiz.primetime.re/p/K7M2XQ4R#c1.12.15.9450.Kari');
+  assert.equal(playAddress(WEBSITE, 'K7M2XQ4R', { name: 'Kari', right: 16, of: 15, points: 1 }), 'https://quiz.primetime.re/p/K7M2XQ4R'); // not a real score: no challenge
 });
 
 // ----- the challenge -----

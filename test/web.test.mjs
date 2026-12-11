@@ -15,6 +15,7 @@ import { COLORS } from '../lib/game.js';
 import { MAX_SET_BYTES } from '../lib/hub.js';
 import { MAX_LOGO } from '../lib/brand-core.js';
 import { CSP } from '../web/headers.js';
+import { WEBSITE } from '../lib/sharelink.js';
 import { SHARE_CODE, MAX_SHARE_FILE, shareFileName, renameFiles } from '../lib/shortlink.js';
 import { clean } from '../lib/store-core.js';
 import { usedFiles, validateSet } from '../lib/validate.js';
@@ -150,6 +151,58 @@ test('addresses: a lower-case code is tidied, a wrong one goes back to the front
   assert.equal((await get('/api/brand')).status, 404);
   assert.equal((await get('/api/pictures/search?q=x&source=openverse')).status, 404); // the search lives under the room
   assert.equal((await get('/r/ABCDEF/ws')).status, 426); // not a WebSocket
+});
+
+// The website's first address was a workers.dev one. `wrangler dev` decides which address the Worker believes it
+// is asked at (test/web-dev.mjs), so a second copy plays the old address, under a made-up name.
+const OLD_HOST = 'proquiz.example.workers.dev';
+test('the old address: its pages are sent on to the new one, and what a program fetches is answered there as before', { timeout: 120_000 }, async () => {
+  const old = await startWebDev({ port: 3492, inspectorPort: 9492, host: OLD_HOST, build: false, vars: { SHARE_ADMIN } });
+  const at = (path, init) => fetch(old.base + path, { redirect: 'manual', ...init });
+  try {
+    for (const path of ['/', '/host', '/editor', '/display', '/quiz', '/play', '/play?x=1', '/admin/reports', '/r/ABCDEF', '/r/abcdef', '/r/ABCDEF/display?embedded', '/q/K7M2XQ4R', '/p/k7m2xq4r']) {
+      const r = await at(path);
+      assert.equal(r.status, 301, path);
+      assert.equal(r.headers.get('location'), `${WEBSITE}${path}`, path);
+      assert.equal((await at(path, { method: 'HEAD' })).headers.get('location'), `${WEBSITE}${path}`, `HEAD ${path}`);
+    }
+    // A laptop with an older ProQuiz still makes, reads and removes its short links at the old address: answered
+    // there, with the laptop's CORS headers, never sent on.
+    const laptop = { Origin: 'http://localhost:3000', 'CF-Connecting-IP': '203.0.113.77' };
+    const pre = await at('/api/share', { method: 'OPTIONS', headers: { ...laptop, 'Access-Control-Request-Method': 'POST' } });
+    assert.equal(pre.status, 204);
+    assert.equal(pre.headers.get('access-control-allow-origin'), 'http://localhost:3000');
+    const made = await at('/api/share', { method: 'POST', headers: { ...laptop, 'Content-Type': 'application/json' }, body: JSON.stringify({ proquiz: FORMAT_VERSION, set: textQuiz(), media: [] }) });
+    assert.equal(made.status, 201, await made.clone().text());
+    assert.equal(made.headers.get('access-control-allow-origin'), 'http://localhost:3000');
+    const { code, key } = await made.json();
+    assert.match(code, SHARE_CODE);
+    const read = await at(`/q/${code}/quiz.json`, { headers: laptop });
+    assert.equal(read.status, 200);
+    assert.equal((await read.json()).set.title, textQuiz().title);
+    assert.equal((await at(`/q/${code}/scores`)).status, 200);
+    assert.equal((await at(`/q/${code}`)).headers.get('location'), `${WEBSITE}/q/${code}`); // its page is at the new address
+    assert.equal((await at(`/api/share/${code}`, { method: 'DELETE', headers: { ...laptop, 'x-proquiz-share': key } })).status, 204);
+    assert.equal((await at('/q/K7M2XQ4R/quiz.json')).status, 404);
+    assert.equal((await at('/q/K7M2XQ4R/files/0123456789abcdef.png')).status, 404);
+    assert.equal((await at('/api/sets')).status, 404);
+    assert.equal((await at('/', { method: 'POST' })).headers.get('location'), null);
+    // A game works at either address (a room is found by its code): the socket is answered here.
+    assert.equal((await at('/r/ABCDEF/ws')).status, 426); // asked without a socket
+    const { key: hostKey, code: room } = await newRoom();
+    const ws = new WebSocket(`${old.base.replace('http', 'ws')}/r/${room}/ws`);
+    const welcome = await new Promise((resolve, reject) => {
+      ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', role: 'host', key: hostKey }));
+      ws.onmessage = (e) => e.data !== '{"type":"ping"}' && resolve(JSON.parse(e.data));
+      ws.onerror = () => reject(new Error('no socket at the old address'));
+    });
+    ws.close();
+    assert.equal(welcome.type, 'welcome');
+    // The files a page loads stay (static, and nothing asks for them once the pages have moved).
+    assert.equal((await at('/js/host.js')).status, 200);
+  } finally {
+    await old.stop();
+  }
 });
 
 test('headers: every page says what it may load, static or served by the Worker', async () => {

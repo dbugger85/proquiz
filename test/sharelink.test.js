@@ -132,13 +132,13 @@ test('without CompressionStream the link is the plain kind, and it still opens',
 test('a pasted link with spaces and line breaks opens; isShareLink knows one', async () => {
   const { fragment } = await encodeShare(board());
   const url = shareUrl(WEBSITE, fragment);
-  assert.equal(url, `https://proquiz.dbugger85.workers.dev/quiz#${fragment}`);
+  assert.equal(url, `https://quiz.primetime.re/quiz#${fragment}`);
   assert.equal(shareUrl('http://localhost:8787/', 'd1.abc'), 'http://localhost:8787/quiz#d1.abc');
   const messy = `  ${url.slice(0, 60)}\n${url.slice(60, 200)} \r\n\t${url.slice(200)}\n`;
   assert.equal((await decodeShare(messy)).pkg.set.title, 'Med bilder');
   assert.equal((await decodeShare(`#${fragment}`)).pkg.set.title, 'Med bilder'); // location.hash
   for (const yes of [url, messy, fragment, `#${fragment}`]) assert.equal(isShareLink(yes), true);
-  for (const no of ['', null, 'hello', 'https://example.com/', 'https://proquiz.dbugger85.workers.dev/r/ABC234', '{"v":1,"title":"x"}', 'd1.', 'd1.a b!']) assert.equal(isShareLink(no), false, String(no));
+  for (const no of ['', null, 'hello', 'https://example.com/', 'https://quiz.primetime.re/r/ABC234', '{"v":1,"title":"x"}', 'd1.', 'd1.a b!']) assert.equal(isShareLink(no), false, String(no));
 });
 
 test('garbage, a cut-off link, a newer link, an over-long one and a newer file format are refused with a code', async () => {
@@ -189,7 +189,7 @@ test('a challenge goes into the link and comes back, with the quiz and the left-
   const made = await encodeShare(quick(), { challenge });
   assert.match(made.fragment, /^d1\.[A-Za-z0-9_-]+$/);
   assert.deepEqual(made.challenge, challenge);
-  assert.equal(playUrl(WEBSITE, made.fragment), `https://proquiz.dbugger85.workers.dev/play#${made.fragment}`);
+  assert.equal(playUrl(WEBSITE, made.fragment), `https://quiz.primetime.re/play#${made.fragment}`);
   assert.equal(playUrl('http://localhost:3460/', 'd1.abc'), 'http://localhost:3460/play#d1.abc');
   assert.equal(isShareLink(playUrl(WEBSITE, made.fragment)), true, 'the Import window still knows it');
   const back = await decodeShare(playUrl(WEBSITE, made.fragment));

@@ -146,7 +146,7 @@ Nothing here touches `host.js`, `style.css`, `net.js` or `i18n.js`, so it does n
 - **Code execution off** on claude.ai or the phone: the skill cannot run. `SKILL.md` tells Claude to say so plainly and to give the quiz as JSON for the editor's Import instead.
 - **Python and JS drifting apart.** Covered by tests 1, 3 and 4. A new rule in `validateSet` that the Python lacks shows up only if a mutation hits it, so the tests doc says: a new problem code needs a new mutation.
 - **Wrong facts in the quiz.** Unchanged from the editor's AI dialog. The answer always ends with "check every answer".
-- **The site address changes** (a custom domain later): it comes from `WEBSITE` in `lib/sharelink.js` through `limits.json`. Then run `npm run skill` and upload the zip again.
+- **The site address changes** (it did on 2026-12-11, to the website's own address): it comes from `WEBSITE` in `lib/sharelink.js` through `limits.json`. Then run `npm run skill` and upload the zip again.
 - **An old zip on claude.ai** after a rule change: the owner must upload again. `npm run skill` prints this reminder. Links made by an old skill keep working as long as `FORMAT_VERSION` and `LINK_VERSION` stay.
 
 ## Questions for the owner

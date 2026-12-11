@@ -1387,7 +1387,7 @@ try {
   assert.match(await ed.textContent('#share-form .share-long .share-note'), /Pictures and sound clips do not fit in a link, so this is a text-only copy/);
   assert.match(await ed.textContent('#share-form .share-long .share-note'), /may not make sense without it \(1\):/);
   assert.deepEqual(await ed.$$eval('#share-form .share-long .share-note li', (els) => els.map((el) => el.textContent)), ['Songs · 100']);
-  assert.match(await ed.textContent('#share-form .share-long'), /The link opens on proquiz\.dbugger85\.workers\.dev/);
+  assert.match(await ed.textContent('#share-form .share-long'), /The link opens on quiz\.primetime\.re/);
   assert.equal(await ed.locator('#share-form .share-play').count(), 0); // "Try it yourself" is for a Quick quiz
   assert.match(await ed.textContent('#share-form .share-long'), /Anyone with the link can read the questions and the answers/);
   // This browser has no share sheet: no Share button and no Share the file, only WhatsApp, Copy link and Download.
@@ -1395,11 +1395,11 @@ try {
   assert.equal(await ed.locator('#share-form .share-file').count(), 0);
   const waText = decodeURIComponent((await ed.getAttribute('#share-form .share-long a.share-whatsapp', 'href')).replace('https://wa.me/?text=', ''));
   assert.match(await ed.getAttribute('#share-form .share-long a.share-whatsapp', 'href'), /^https:\/\/wa\.me\/\?text=/);
-  assert.match(waText, /^Here is a quiz for ProQuiz: Musikkquiz https:\/\/proquiz\.dbugger85\.workers\.dev\/quiz#d1\.[\w-]+$/);
+  assert.match(waText, /^Here is a quiz for ProQuiz: Musikkquiz https:\/\/quiz\.primetime\.re\/quiz#d1\.[\w-]+$/);
   await ed.click('#share-form .share-long .share-copy');
   await ed.waitForFunction(() => document.querySelector('#share-form .share-long .share-copy').textContent === 'Copied');
   const quizLink = await ed.evaluate(() => navigator.clipboard.readText());
-  assert.match(quizLink, /^https:\/\/proquiz\.dbugger85\.workers\.dev\/quiz#d1\.[\w-]+$/);
+  assert.match(quizLink, /^https:\/\/quiz\.primetime\.re\/quiz#d1\.[\w-]+$/);
   assert.ok(waText.endsWith(quizLink));
   assert.deepEqual(await smallTargets(ed, '#share-form .btn, #share-form .ed-dialog-close, #share-form summary'), [], '48px targets in the Share window');
   await ed.mouse.move(0, 0);
@@ -1429,7 +1429,7 @@ try {
   await ed.waitForSelector('#share-dialog[open] .share-row');
   // First the short link: a button, and the sentence about what pressing it does. Opening the window sends nothing.
   assert.equal(await ed.textContent('#share-form .share-short .share-make'), 'Make a short link');
-  assert.match(await ed.textContent('#share-form .share-stored'), /^When you make the link, the quiz is sent to the ProQuiz website \(proquiz\.dbugger85\.workers\.dev\) and kept there for 90 days, and longer each time someone opens it\. This needs internet$/);
+  assert.match(await ed.textContent('#share-form .share-stored'), /^When you make the link, the quiz is sent to the ProQuiz website \(quiz\.primetime\.re\) and kept there for 90 days, and longer each time someone opens it\. This needs internet$/);
   assert.equal(await ed.locator('#share-form .share-address').count(), 0);
   assert.equal(await ed.isVisible('#share-form .share-long'), false, 'the long link is folded away under Other ways');
   assert.deepEqual(site.asked, [], 'nothing is sent before the press');
@@ -1454,7 +1454,7 @@ try {
   await ed.waitForSelector('#share-form .share-address');
   const [shortCode, sent] = [...site.shares][0];
   assert.match(shortCode, SHARE_CODE);
-  assert.equal(await ed.textContent('#share-form .share-address'), `proquiz.dbugger85.workers.dev/q/${shortCode}`);
+  assert.equal(await ed.textContent('#share-form .share-address'), `quiz.primetime.re/q/${shortCode}`);
   assert.equal(sent.set.title, 'Kortquiz');
   assert.equal(sent.files.size, 2, 'the picture and the clip were sent');
   assert.deepEqual(site.asked.map((a) => a.split(' ')[0]).filter((m) => m !== 'OPTIONS').sort(), ['POST', 'PUT', 'PUT']);
@@ -1478,7 +1478,7 @@ try {
   site.asked.length = 0;
   await ed.click('.ed-head .ed-share');
   await ed.waitForSelector('#share-dialog[open] .share-address');
-  assert.equal(await ed.textContent('#share-form .share-address'), `proquiz.dbugger85.workers.dev/q/${shortCode}`);
+  assert.equal(await ed.textContent('#share-form .share-address'), `quiz.primetime.re/q/${shortCode}`);
   assert.deepEqual(site.asked, []);
   await ed.click('#share-form .ed-dialog-actions button');
   await ed.waitForSelector('#share-dialog:not([open])', { state: 'attached' });
