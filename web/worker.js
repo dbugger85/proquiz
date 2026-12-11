@@ -123,8 +123,10 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     // A page opened at the website's first address goes to the same page at the new one (web/moved.js).
-    const moved = movedTo(req.method, url, req.headers.get('Upgrade'));
-    if (moved) return new Response(null, { status: 301, headers: { Location: moved, ...NOINDEX } });
+    // Not before MOVE_AFTER (wrangler.toml): until then not every home network can find the new address yet. A 302,
+    // so a browser never remembers the jump for good.
+    const moved = Date.now() >= (env.MOVE_AFTER ? Date.parse(env.MOVE_AFTER) : 0) && movedTo(req.method, url, req.headers.get('Upgrade'));
+    if (moved) return new Response(null, { status: 302, headers: { Location: moved, ...NOINDEX } });
     const short = await shared(req, env, url);
     if (short) return short;
     const m = /^\/r\/([^/]*)(\/.*)?$/.exec(url.pathname);

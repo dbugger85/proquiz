@@ -46,7 +46,7 @@ export async function startWebDev({ port = 3499, vars = {}, quiet = true, host =
     await new Promise((r) => setTimeout(r, 300));
     try {
       const status = (await fetch(`${base}/`, { redirect: 'manual' })).status;
-      up = status === 200 || status === 301; // 301: the copy that plays the old address
+      up = status === 200 || status === 302; // 302: the copy that plays the old address
     } catch {
       up = false;
     }

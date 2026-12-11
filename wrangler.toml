@@ -50,3 +50,8 @@ new_sqlite_classes = ["Share", "Shelf"]
 
 [observability]
 enabled = false
+
+# The old workers.dev address sends pages to the new one only from this time (web/worker.js): until then some
+# home networks still have the domain's old DNS and cannot find the new address.
+[vars]
+MOVE_AFTER = "2026-12-12T11:00:00Z"

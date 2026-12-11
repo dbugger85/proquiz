@@ -157,12 +157,12 @@ test('addresses: a lower-case code is tidied, a wrong one goes back to the front
 // is asked at (test/web-dev.mjs), so a second copy plays the old address, under a made-up name.
 const OLD_HOST = 'proquiz.example.workers.dev';
 test('the old address: its pages are sent on to the new one, and what a program fetches is answered there as before', { timeout: 120_000 }, async () => {
-  const old = await startWebDev({ port: 3492, inspectorPort: 9492, host: OLD_HOST, build: false, vars: { SHARE_ADMIN } });
+  const old = await startWebDev({ port: 3492, inspectorPort: 9492, host: OLD_HOST, build: false, vars: { SHARE_ADMIN, MOVE_AFTER: '2000-01-01T00:00:00Z' } });
   const at = (path, init) => fetch(old.base + path, { redirect: 'manual', ...init });
   try {
     for (const path of ['/', '/host', '/editor', '/display', '/quiz', '/play', '/play?x=1', '/admin/reports', '/r/ABCDEF', '/r/abcdef', '/r/ABCDEF/display?embedded', '/q/K7M2XQ4R', '/p/k7m2xq4r']) {
       const r = await at(path);
-      assert.equal(r.status, 301, path);
+      assert.equal(r.status, 302, path);
       assert.equal(r.headers.get('location'), `${WEBSITE}${path}`, path);
       assert.equal((await at(path, { method: 'HEAD' })).headers.get('location'), `${WEBSITE}${path}`, `HEAD ${path}`);
     }

@@ -1,6 +1,6 @@
 // The website moved to an address of its own (WEBSITE in lib/sharelink.js; owner, 2026-12-11). Its first address,
 // <name>.<account>.workers.dev, still answers, and every page opened there is sent on to the same page at the new
-// address with a 301. The browser keeps the part after the # by itself, so a long quiz link (/quiz#d1.…) and a
+// address with a 302 (from MOVE_AFTER in wrangler.toml, 2026-12-12 12:00 Norwegian time, so home networks have the new DNS first). The browser keeps the part after the # by itself, so a long quiz link (/quiz#d1.…) and a
 // challenge arrive whole.
 //
 // Only pages move. Everything a program fetches keeps working where it is, because a laptop with ProQuiz 2.8 or
