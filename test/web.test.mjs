@@ -28,10 +28,12 @@ const SHARE_TTL = 6000;
 const SHARE_PER_HOUR = 3;
 const SHARE_BUDGET = 6 * 1024 * 1024; // half of it takes only quizzes without files (web/shelf.js)
 const SHARE_ADMIN = 'dev-admin-password';
+const SCORES_PER_HOUR = 14; // scores one sender may send to one quiz in an hour (120 on the site, web/share.js)
+const SCORES_MAX = 5; // rows a top list keeps (500 on the site)
 let fake; // the pretend Openverse, Wikimedia and Deezer (test/fake-upstream.mjs) the Worker is pointed at
 before(async () => {
   fake = await startFakeUpstream({ port: FAKE_PORT });
-  dev = await startWebDev({ vars: { ROOM_IDLE_MS: IDLE_MS, ROOM_MEDIA_BYTES: MEDIA_CAP, UPSTREAM: fake.base, SHARE_TTL_MS: SHARE_TTL, SHARE_PER_HOUR, SHARE_BUDGET_BYTES: SHARE_BUDGET, SHARE_ADMIN } });
+  dev = await startWebDev({ vars: { ROOM_IDLE_MS: IDLE_MS, ROOM_MEDIA_BYTES: MEDIA_CAP, UPSTREAM: fake.base, SHARE_TTL_MS: SHARE_TTL, SHARE_PER_HOUR, SHARE_BUDGET_BYTES: SHARE_BUDGET, SHARE_ADMIN, SCORES_PER_HOUR, SCORES_MAX } });
   base = dev.base;
 });
 after(async () => {
@@ -156,6 +158,8 @@ test('headers: every page says what it may load, static or served by the Worker'
     assert.equal(r.headers.get('content-security-policy'), CSP, path);
     assert.equal(r.headers.get('x-content-type-options'), 'nosniff', path);
   }
+  // … and that it is not for search engines: every page, also the ordinary ones.
+  for (const path of ['/', '/host', '/play', '/r/ABCDEF', '/admin/reports']) assert.equal((await get(path)).headers.get('x-robots-tag'), 'noindex, nofollow', path);
 });
 
 test('files: a built-in quiz’s pictures and clips come from the room’s address; other names don’t', async () => {
@@ -533,7 +537,7 @@ test('a restart in the middle of a game: the host sends the autosave back, Conti
   // The whole website restarts (a deploy does this): every room and socket is gone.
   await dev.stop();
   await Promise.all([h.closed, p1.closed, p2.closed]);
-  dev = await startWebDev({ vars: { ROOM_IDLE_MS: IDLE_MS, ROOM_MEDIA_BYTES: MEDIA_CAP, UPSTREAM: fake.base, SHARE_TTL_MS: SHARE_TTL, SHARE_PER_HOUR, SHARE_BUDGET_BYTES: SHARE_BUDGET, SHARE_ADMIN } });
+  dev = await startWebDev({ vars: { ROOM_IDLE_MS: IDLE_MS, ROOM_MEDIA_BYTES: MEDIA_CAP, UPSTREAM: fake.base, SHARE_TTL_MS: SHARE_TTL, SHARE_PER_HOUR, SHARE_BUDGET_BYTES: SHARE_BUDGET, SHARE_ADMIN, SCORES_PER_HOUR, SCORES_MAX } });
   base = dev.base;
   // The phones reconnect first (as they may): a fresh lobby, no host yet, their teams unknown.
   p1 = await client(room.code);
@@ -803,7 +807,7 @@ test('short links: the pages at /q/<CODE> and /p/<CODE>, tidied addresses, and a
   assert.equal(p.status, 200);
   assert.match(await p.text(), /js\/play\.js/);
   for (const r of [q, p]) {
-    assert.equal(r.headers.get('x-robots-tag'), 'noindex');
+    assert.equal(r.headers.get('x-robots-tag'), 'noindex, nofollow');
     assert.equal(r.headers.get('content-security-policy'), CSP);
     assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
     assert.match(r.headers.get('content-type'), /text\/html/);
@@ -820,14 +824,14 @@ test('short links: the pages at /q/<CODE> and /p/<CODE>, tidied addresses, and a
     const bad = await get(path);
     assert.equal(bad.status, 404, path);
     assert.match(await bad.text(), /js\/(quiz|play)\.js/, path);
-    assert.equal(bad.headers.get('x-robots-tag'), 'noindex', path);
+    assert.equal(bad.headers.get('x-robots-tag'), 'noindex, nofollow', path);
   }
   assert.equal((await get('/q/')).headers.get('location'), `${base}/`);
   // A code nobody made: gone, for the quiz and for its files, and nothing else lives under these addresses.
   const gone = await get('/q/K7M2XQ4R/quiz.json');
   assert.deepEqual(await errorOf(gone), [404, 'share-gone']);
   assert.equal(gone.headers.get('cache-control'), 'no-store');
-  assert.equal(gone.headers.get('x-robots-tag'), 'noindex');
+  assert.equal(gone.headers.get('x-robots-tag'), 'noindex, nofollow');
   assert.deepEqual(await errorOf(await get(`/q/K7M2XQ4R/files/${'a'.repeat(16)}.png`)), [404, 'share-gone']);
   assert.deepEqual(await errorOf(await get('/q/K7M2XQ4R/files/fox.png')), [404, 'share-bad-file']);
   assert.deepEqual(await errorOf(await get('/q/K7M2XQ4O/quiz.json')), [404, 'share-gone']);
@@ -878,7 +882,7 @@ test('short links: a quiz with a picture and a clip is uploaded file by file, li
   const r = await get(`/q/${share.code}/quiz.json`);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('cache-control'), 'no-store');
-  assert.equal(r.headers.get('x-robots-tag'), 'noindex');
+  assert.equal(r.headers.get('x-robots-tag'), 'noindex, nofollow');
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   const got = await r.json();
   assert.deepEqual(Object.keys(got).sort(), ['expires', 'media', 'proquiz', 'set']); // no key, and no `left` when nothing was left out
@@ -893,7 +897,7 @@ test('short links: a quiz with a picture and a clip is uploaded file by file, li
   assert.equal(pic.headers.get('x-content-type-options'), 'nosniff');
   assert.match(pic.headers.get('content-security-policy'), /default-src 'none'.*sandbox/);
   assert.equal(pic.headers.get('cache-control'), 'private, max-age=86400');
-  assert.equal(pic.headers.get('x-robots-tag'), 'noindex');
+  assert.equal(pic.headers.get('x-robots-tag'), 'noindex, nofollow');
   assert.equal(pic.headers.get('accept-ranges'), 'bytes');
   assert.deepEqual(new Uint8Array(await pic.arrayBuffer()), files.get(svg));
   const clip = await get(`/q/${share.code}/files/${mp3}`, { headers: { Range: 'bytes=100-299' } });
@@ -1091,6 +1095,237 @@ test('short links: a full shelf takes no more pictures (`share-full`), but a qui
   assert.equal((await dropShare(text)).status, 204);
 });
 
+// ----- the top list of a short link (docs/dev/leaderboard-plan.md) -----
+
+const boardSample = JSON.parse(readFileSync(new URL('../sets/sample.json', import.meta.url), 'utf8'));
+const device = (n) => `device-${String(n).padStart(4, '0')}-abcdefghijkl`;
+const postScore = (share, score, { ip = '10.8.0.1', headers = {}, raw = null } = {}) =>
+  get(`/q/${share.code}/scores`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip, ...headers }, body: raw ?? JSON.stringify(score) });
+const readBoard = async (share, query = '') => (await get(`/q/${share.code}/scores${query}`)).json();
+
+test('the top list: empty at first, a score with a name lands on it, and only the best per name and device counts', async () => {
+  const share = await makeShare({ set: textQuiz() });
+  const empty = await get(`/q/${share.code}/scores`);
+  assert.equal(empty.status, 200);
+  assert.equal(empty.headers.get('cache-control'), 'no-store');
+  assert.match(empty.headers.get('x-robots-tag') ?? '', /noindex/);
+  assert.deepEqual(await empty.json(), { top: [], count: 0, me: null, of: 16 });
+
+  const kari = { name: '  Kari ', right: 10, of: 16, points: 8000, device: device(1) };
+  const first = await postScore(share, kari);
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { top: [{ rank: 1, name: 'Kari', right: 10, points: 8000, me: true }], count: 1, me: { rank: 1, name: 'Kari', right: 10, points: 8000, me: true }, of: 16, improved: true });
+  // Somebody else, better: Kari is number 2. The same name on another device is another row.
+  const ola = await (await postScore(share, { name: 'Ola', right: 12, of: 16, points: 9500, device: device(2) })).json();
+  assert.deepEqual([ola.me.rank, ola.count, ola.improved], [1, 2, true]);
+  const other = await (await postScore(share, { name: 'Kari', right: 5, of: 16, points: 4000, device: device(3) })).json();
+  assert.deepEqual([other.me.rank, other.count], [3, 3]);
+  // Kari again, worse: the list stays, and she is told her best still stands.
+  const worse = await (await postScore(share, { ...kari, right: 9, points: 7000 })).json();
+  assert.deepEqual([worse.improved, worse.count, worse.me.points, worse.me.rank], [false, 3, 8000, 2]);
+  // … and better, written in capitals: the same row, the new score and spelling, now on top.
+  const better = await (await postScore(share, { ...kari, name: 'KARI', right: 13, points: 11000 })).json();
+  assert.deepEqual([better.improved, better.count, better.me], [true, 3, { rank: 1, name: 'KARI', right: 13, points: 11000, me: true }]);
+  assert.deepEqual(better.top.map((r) => [r.rank, r.name, r.points, r.me ?? false]), [[1, 'KARI', 11000, true], [2, 'Ola', 9500, false], [3, 'Kari', 4000, false]]);
+  // Anybody reads the list; nothing in it says which device a row came from. With a name and device: that row's place.
+  const read = await readBoard(share);
+  assert.deepEqual([read.count, read.me, read.top.some((r) => r.me)], [3, null, false]);
+  assert.ok(!JSON.stringify(read).includes('device-'), 'the device ids stay on the website');
+  const mine = await readBoard(share, `?device=${device(2)}&name=ola`);
+  assert.deepEqual(mine.me, { rank: 2, name: 'Ola', right: 12, points: 9500, me: true });
+  assert.equal((await readBoard(share, '?device=nope&name=Ola')).me, null);
+  // A name is a stranger's text: kept as the text it is, one tidy line, never longer than 20 letters.
+  const hostile = await (await postScore(share, { name: '<b>Kari</b>\n‮' + 'x'.repeat(40), right: 1, of: 16, points: 600, device: device(4) })).json();
+  assert.equal(hostile.me.name, '<b>Kari</b> xxxxxxxx');
+  // The list goes with the quiz ("Stop sharing this link").
+  assert.equal((await dropShare(share)).status, 204);
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/scores`)), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await postScore(share, kari)), [404, 'share-gone']);
+});
+
+test('the top list: equal scores share a place, a full list drops the lowest, and it counts only the playable questions', async () => {
+  const share = await makeShare({ set: textQuiz(), left: [{ s: 0, i: 0 }] }); // one question was left out: 15 are played
+  assert.equal((await readBoard(share)).of, 15);
+  assert.deepEqual(await errorOf(await postScore(share, { name: 'A', right: 1, of: 16, points: 600, device: device(1) })), [400, 'score-bad']);
+  for (let n = 1; n <= SCORES_MAX; n++) assert.equal((await postScore(share, { name: `P${n}`, right: 2, of: 15, points: 1000 + n * 100, device: device(n) }, { ip: `10.8.1.${n}` })).status, 200);
+  // The same score as P3 (1300), later: the same place, listed after.
+  const tie = await (await postScore(share, { name: 'Tie', right: 2, of: 15, points: 1300, device: device(20) }, { ip: '10.8.1.20' })).json();
+  assert.equal(tie.count, SCORES_MAX);
+  assert.deepEqual(tie.top.map((r) => [r.rank, r.name]), [[1, 'P5'], [2, 'P4'], [3, 'P3'], [3, 'Tie'], [5, 'P2']]); // P1 fell off
+  assert.equal(tie.me.rank, 3);
+  // A score lower than everything on a full list doesn't get on.
+  const low = await (await postScore(share, { name: 'Low', right: 2, of: 15, points: 1000, device: device(21) }, { ip: '10.8.1.21' })).json();
+  assert.deepEqual([low.count, low.me, low.improved], [SCORES_MAX, null, false]);
+  assert.equal((await readBoard(share)).count, SCORES_MAX);
+  assert.equal((await dropShare(share)).status, 204);
+});
+
+test('the top list: what the website refuses', async () => {
+  const share = await makeShare({ set: textQuiz() });
+  const ok = { name: 'Kari', right: 2, of: 16, points: 1500, device: device(1) };
+  const refused = async (change, opts) => errorOf(await postScore(share, { ...ok, ...change }, opts));
+  assert.deepEqual(await refused({ name: '' }), [400, 'score-bad-name']);
+  assert.deepEqual(await refused({ name: ' ‮\n ' }), [400, 'score-bad-name']);
+  assert.deepEqual(await refused({ name: 7 }), [400, 'score-bad-name']);
+  assert.deepEqual(await refused({ device: 'x' }), [400, 'score-bad-device']);
+  assert.deepEqual(await refused({ of: 4 }), [400, 'score-bad']);
+  assert.deepEqual(await refused({ right: 17 }), [400, 'score-bad']);
+  assert.deepEqual(await refused({ points: 3001 }), [400, 'score-bad']); // more than two right answers can give
+  assert.deepEqual(await refused({ points: 999 }), [400, 'score-bad']); // … and less
+  assert.deepEqual(await refused({ points: 1e7 }), [400, 'score-bad']);
+  assert.deepEqual(await refused({}, { raw: 'not json' }), [400, 'score-bad']);
+  assert.deepEqual(await refused({}, { raw: JSON.stringify({ ...ok, junk: 'x'.repeat(3000) }) }), [413, 'score-bad']);
+  // Another website's page may not write (as for the quiz itself); this site's own pages may.
+  assert.deepEqual(await refused({}, { headers: { Origin: 'https://evil.example' } }), [403, 'forbidden']);
+  assert.equal((await postScore(share, ok, { headers: { Origin: base } })).status, 200);
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/scores`, { method: 'DELETE' })), [405, 'not-allowed']);
+  assert.deepEqual(await errorOf(await get(`/p/${share.code}/scores`)), [404, 'not-found']);
+  assert.equal((await readBoard(share)).count, 1, 'nothing that was refused is on the list');
+  // A code nobody made, and a board quiz (it can't be played alone, so it has no list).
+  assert.deepEqual(await errorOf(await get('/q/K7M2XQ4R/scores')), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await get('/q/K7M2XQ4O/scores')), [404, 'share-gone']);
+  const board = structuredClone(boardSample);
+  delete board.cover;
+  delete board.credits;
+  for (const q of [...board.categories.flatMap((c) => c.questions), ...(board.round2?.categories ?? []).flatMap((c) => c.questions), board.final].filter(Boolean)) for (const k of MEDIA_FIELDS) delete q[k];
+  const noList = await makeShare({ set: board });
+  assert.deepEqual(await errorOf(await get(`/q/${noList.code}/scores`)), [404, 'score-none']);
+  assert.deepEqual(await errorOf(await postScore(noList, ok)), [404, 'score-none']);
+  assert.equal((await dropShare(share)).status, 204);
+  assert.equal((await dropShare(noList)).status, 204);
+});
+
+test('the top list: one sender sends only so many scores an hour to one quiz (`score-busy`), refused ones counted; others are not held up', async () => {
+  const [share, other] = [await makeShare({ set: textQuiz() }), await makeShare({ set: textQuiz() })];
+  const ok = { name: 'Kari', right: 2, of: 16, points: 1500, device: device(1) };
+  const ip = '2001:db8:1:2:aaaa::1';
+  for (let n = 0; n < SCORES_PER_HOUR; n++) assert.equal((await postScore(share, n % 2 ? ok : { ...ok, of: 3 }, { ip })).status, n % 2 ? 200 : 400);
+  // One more, from another address in the same home network, with a header a page might make up: refused unread.
+  const r = await postScore(share, ok, { ip: '2001:db8:1:2:bbbb::9', headers: { 'x-proquiz-ip': '10.1.2.3' } });
+  assert.equal(r.status, 429);
+  assert.ok(Number(r.headers.get('retry-after')) >= 1);
+  assert.equal((await r.json()).error, 'score-busy');
+  // Somebody else is let in, the same sender on another quiz too, and reading is never counted.
+  assert.equal((await postScore(share, { ...ok, device: device(2) }, { ip: '2001:db8:1:3::1' })).status, 200);
+  assert.equal((await postScore(other, ok, { ip })).status, 200);
+  assert.equal((await readBoard(share)).count, 2);
+  assert.equal((await dropShare(share)).status, 204);
+  assert.equal((await dropShare(other)).status, 204);
+});
+
+// ----- reporting a shared quiz, and the owner's list (docs/dev/safety-plan.md) -----
+
+const report = (share, reason, { ip = '10.7.0.1', headers = {}, raw = null } = {}) =>
+  get(`/q/${share.code}/report`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip, ...headers }, body: raw ?? JSON.stringify({ reason }) });
+const asOwner = (ip = '10.7.9.9') => ({ Authorization: `Bearer ${SHARE_ADMIN}`, 'CF-Connecting-IP': ip });
+const reportedList = async () => (await (await get('/api/share/reports', { headers: asOwner() })).json()).reports;
+const reportsOf = async (share) => (await get(`/api/share/${share.code}/reports`, { headers: asOwner() })).json();
+
+test('reports: one per sender, three hide the quiz from everyone but the owner, who keeps it or removes it', async () => {
+  const cover = await coverQuiz(bigPng(3000));
+  const share = await makeShare({ set: { ...cover.set, title: 'Reported one' }, media: cover.media });
+  assert.equal((await putShared(share, cover.name, cover.bytes)).status, 201);
+  const fileAt = `/q/${share.code}/files/${cover.name}`;
+  // The page for it exists (nothing links to it), and only the owner's password opens the list.
+  const page = await get('/admin/reports');
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /js\/admin\.js/);
+  assert.deepEqual(await errorOf(await get('/api/share/reports')), [401, 'admin-wrong']);
+  assert.deepEqual(await errorOf(await get('/api/share/reports', { headers: { Authorization: 'Bearer guess', 'CF-Connecting-IP': '10.7.9.1' } })), [401, 'admin-wrong']);
+  assert.deepEqual(await errorOf(await get('/api/share/reports', { method: 'POST', headers: asOwner() })), [405, 'not-allowed']);
+  assert.deepEqual((await reportedList()).filter((r) => r.code === share.code), []);
+  assert.deepEqual(await errorOf(await get(`/api/share/${share.code}/reports`)), [403, 'share-bad-key']);
+  assert.deepEqual(await errorOf(await get(`/api/share/${share.code}/reports`, { headers: { 'x-proquiz-share': share.key } })), [403, 'share-bad-key']); // not even its maker
+  assert.deepEqual(await errorOf(await get(`/api/share/${share.code}/reports`, { method: 'DELETE' })), [403, 'share-bad-key']);
+
+  // The first report, and the same sender again: counted once. What isn't a report is refused.
+  const first = await report(share, 'explicit');
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { ok: true });
+  assert.equal((await report(share, 'other')).status, 200);
+  assert.deepEqual(await errorOf(await report(share, 'because')), [400, 'report-bad']);
+  assert.deepEqual(await errorOf(await report(share, null, { raw: 'not json' })), [400, 'report-bad']);
+  assert.deepEqual(await errorOf(await report(share, 'explicit', { ip: '10.7.0.50', headers: { Origin: 'https://evil.example' } })), [403, 'forbidden']);
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/report`)), [405, 'not-allowed']);
+  let seen = await reportsOf(share);
+  assert.deepEqual([seen.code, seen.hidden, seen.count, seen.reasons, seen.title, seen.kind, seen.cover], [share.code, false, 1, { explicit: 1, illegal: 0, other: 0 }, 'Reported one', 'quick', cover.name]);
+  assert.deepEqual(seen.reports.map((r) => r.reason), ['explicit']);
+  assert.ok(!JSON.stringify(seen).includes('10.7.0.1'), 'no address is kept');
+  assert.deepEqual((await reportedList()).filter((r) => r.code === share.code).map((r) => [r.n, r.hidden]), [[1, false]]);
+  // A second sender (two addresses in one home network are one): still open for everyone.
+  assert.equal((await report(share, 'illegal', { ip: '2001:db8:7:1:aaaa::1' })).status, 200);
+  assert.equal((await report(share, 'illegal', { ip: '2001:db8:7:1:bbbb::2' })).status, 200);
+  assert.equal((await reportsOf(share)).count, 2);
+  assert.equal((await get(`/q/${share.code}/quiz.json`)).status, 200);
+  // The third: hidden. The quiz, its files and its top list answer "being checked"; the pages are still served.
+  assert.equal((await report(share, 'other', { ip: '10.7.0.3' })).status, 200);
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/quiz.json`)), [404, 'share-checking']);
+  assert.deepEqual(await errorOf(await get(fileAt)), [404, 'share-checking']);
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/scores`)), [404, 'share-checking']);
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/quiz.json`, { headers: { Authorization: 'Bearer guess', 'CF-Connecting-IP': '10.7.9.2' } })), [404, 'share-checking']);
+  assert.deepEqual(await errorOf(await get(`/q/${share.code}/quiz.json`, { headers: { 'x-proquiz-share': share.key } })), [404, 'share-checking']);
+  assert.equal((await get(`/q/${share.code}`)).status, 200);
+  assert.equal((await get(`/p/${share.code}`)).status, 200);
+  // The owner still reads all of it, and sees why.
+  const asOwnerQuiz = await get(`/q/${share.code}/quiz.json`, { headers: asOwner() });
+  assert.equal(asOwnerQuiz.status, 200);
+  assert.equal((await asOwnerQuiz.json()).set.title, 'Reported one');
+  const asOwnerFile = await get(fileAt, { headers: asOwner() });
+  assert.equal(asOwnerFile.status, 200);
+  assert.equal((await asOwnerFile.arrayBuffer()).byteLength, cover.bytes.length);
+  seen = await reportsOf(share);
+  assert.deepEqual([seen.hidden, seen.count, seen.reasons], [true, 3, { explicit: 1, illegal: 1, other: 1 }]);
+  assert.deepEqual((await reportedList()).filter((r) => r.code === share.code).map((r) => [r.n, r.hidden]), [[3, true]]);
+  // Keep: the reports go, everyone reads it again, and it can't be hidden a second time.
+  assert.equal((await get(`/api/share/${share.code}/reports`, { method: 'DELETE', headers: asOwner() })).status, 204);
+  assert.equal((await get(`/q/${share.code}/quiz.json`)).status, 200);
+  assert.equal((await get(fileAt)).status, 200);
+  assert.deepEqual((await reportedList()).filter((r) => r.code === share.code), []);
+  for (const n of [11, 12, 13, 14]) assert.equal((await report(share, 'explicit', { ip: `10.7.0.${n}` })).status, 200);
+  assert.equal((await get(`/q/${share.code}/quiz.json`)).status, 200);
+  assert.deepEqual([(await reportsOf(share)).count, (await reportedList()).filter((r) => r.code === share.code)], [0, []]);
+  assert.equal((await dropShare(share)).status, 204);
+
+  // Another one, hidden and then removed by the owner: gone for good, and off the list. Its maker could also
+  // have stopped sharing it while it was hidden.
+  const bad = await makeShare({ set: textQuiz() });
+  for (const n of [1, 2, 3]) assert.equal((await report(bad, 'explicit', { ip: `10.7.1.${n}` })).status, 200);
+  assert.deepEqual((await reportedList()).filter((r) => r.code === bad.code).map((r) => [r.n, r.hidden]), [[3, true]]);
+  assert.equal((await get(`/api/share/${bad.code}`, { method: 'DELETE', headers: asOwner() })).status, 204);
+  assert.deepEqual(await errorOf(await get(`/q/${bad.code}/quiz.json`)), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await report(bad, 'explicit', { ip: '10.7.1.9' })), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await get(`/api/share/${bad.code}/reports`, { headers: asOwner() })), [404, 'share-gone']);
+  assert.deepEqual((await reportedList()).filter((r) => r.code === bad.code), []);
+  const own = await makeShare({ set: textQuiz() });
+  for (const n of [1, 2, 3]) assert.equal((await report(own, 'other', { ip: `10.7.2.${n}` })).status, 200);
+  assert.equal((await dropShare(own)).status, 204);
+  assert.deepEqual((await reportedList()).filter((r) => r.code === own.code), []);
+});
+
+test('reports: one sender sends only a few an hour to one quiz, and wrong passwords lock that sender out for the hour', async () => {
+  const share = await makeShare({ set: textQuiz() });
+  for (let n = 0; n < 5; n++) assert.equal((await report(share, 'explicit', { ip: '10.7.3.1' })).status, 200);
+  const busy = await report(share, 'explicit', { ip: '10.7.3.1' });
+  assert.equal(busy.status, 429);
+  assert.ok(Number(busy.headers.get('retry-after')) >= 1);
+  assert.equal((await busy.json()).error, 'report-busy');
+  assert.equal((await report(share, 'explicit', { ip: '10.7.3.2' })).status, 200);
+  assert.equal((await reportsOf(share)).count, 2);
+  // Ten wrong passwords from one sender: then the right one is refused there too, but not for anybody else.
+  const guess = (ip, word) => get('/api/share/reports', { headers: { Authorization: `Bearer ${word}`, 'CF-Connecting-IP': ip } });
+  for (let n = 0; n < 10; n++) assert.deepEqual(await errorOf(await guess('10.7.4.1', `guess-${n}`)), [401, 'admin-wrong']);
+  assert.deepEqual(await errorOf(await guess('10.7.4.1', SHARE_ADMIN)), [429, 'share-busy']);
+  assert.equal((await guess('10.7.4.2', SHARE_ADMIN)).status, 200);
+  // The same on a quiz's own address: after ten wrong ones the right password no longer opens a hidden quiz from there.
+  assert.equal((await report(share, 'explicit', { ip: '10.7.3.3' })).status, 200);
+  const read = (ip, word) => get(`/q/${share.code}/quiz.json`, { headers: { Authorization: `Bearer ${word}`, 'CF-Connecting-IP': ip } });
+  assert.equal((await read('10.7.5.1', SHARE_ADMIN)).status, 200);
+  for (let n = 0; n < 10; n++) assert.deepEqual(await errorOf(await read('10.7.5.1', `guess-${n}`)), [404, 'share-checking']);
+  assert.deepEqual(await errorOf(await read('10.7.5.1', SHARE_ADMIN)), [404, 'share-checking']);
+  assert.equal((await read('10.7.5.2', SHARE_ADMIN)).status, 200);
+  assert.equal((await get(`/api/share/${share.code}`, { method: 'DELETE', headers: asOwner() })).status, 204);
+});
+
 test('short links: a quiz is gone when its time is up, opening it late enough keeps it alive, and files that never came are forgotten', { timeout: 40_000 }, async () => {
   const big = await coverQuiz(bigPng(5000));
   const [opened, unread, pending] = [await makeShare({ set: textQuiz() }), await makeShare({ set: textQuiz() }), await makeShare({ set: big.set, media: big.media })];
@@ -1098,12 +1333,20 @@ test('short links: a quiz is gone when its time is up, opening it late enough ke
   const expiresNow = async () => (await (await get(`/q/${opened.code}/quiz.json`)).json()).expires;
   // Opened right away: more than two thirds of its time is left, so nothing is written.
   assert.equal(await expiresNow(), opened.expires);
+  // A score on the top list of the one nobody opens: the list never keeps a quiz alive, and goes with it.
+  const score = { name: 'Kari', right: 2, of: 16, points: 1500, device: device(1) };
+  assert.equal((await postScore(unread, score)).status, 200);
   // Opened when less is left: the clock starts again from now.
   await sleep(SHARE_TTL / 3 + 600);
   const moved = await expiresNow();
   assert.ok(moved > opened.expires && moved <= Date.now() + SHARE_TTL, `${moved} after ${opened.expires}`);
   // Past the first end: the one nobody opened is gone, and so is the one whose file never came; the opened one lives.
+  await sleep(SHARE_TTL / 3);
+  assert.equal((await postScore(unread, { ...score, points: 1600 })).status, 200); // late enough to have moved the end, if scores did that
+  assert.equal((await readBoard(unread)).count, 1);
   await sleep(Math.max(0, start + SHARE_TTL + 700 - Date.now()));
+  assert.deepEqual(await errorOf(await get(`/q/${unread.code}/scores`)), [404, 'share-gone']);
+  assert.deepEqual(await errorOf(await postScore(unread, score)), [404, 'share-gone']);
   assert.deepEqual(await errorOf(await get(`/q/${unread.code}/quiz.json`)), [404, 'share-gone']);
   assert.deepEqual(await errorOf(await dropShare(unread)), [404, 'share-gone']);
   assert.deepEqual(await errorOf(await putShared(pending, big.name, big.bytes)), [404, 'share-gone']);

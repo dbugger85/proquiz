@@ -437,7 +437,9 @@ function openImport() {
         err instanceof ShortError
           ? err.code === 'share-gone'
             ? `${t('share-gone')}. ${t('shareGoneText')}`
-            : t('share-offline')
+            : err.code === 'share-checking'
+              ? `${t('share-checking')}. ${t('shareCheckingText')}`
+              : t('share-offline')
           : err instanceof ShareError
             ? t(err.code)
             : t(err.code === 'quiz-too-new' ? 'share-too-new' : 'share-bad');
@@ -619,6 +621,7 @@ async function shareQuiz() {
         box,
         h('p', { class: 'muted' }, t(hasFiles ? 'shareShortIntro' : 'shareShortIntroText')),
         stored(),
+        h('p', { class: 'muted share-small share-rules' }, t('shareRules')),
         view.stopped ? h('p', { class: 'share-stopped', role: 'status' }, t('shareStopped')) : null,
         step === 'busy' ? status : null,
         makeRow(t('shareMake'), false, step === 'busy'),

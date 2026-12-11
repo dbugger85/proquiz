@@ -13,12 +13,17 @@
 // Tries are counted too, refused ones included, but only in memory (nothing is written for a refused request):
 // after TRIES_PER_LINK times its links an hour a sender is answered `share-busy` unread until the hour is over,
 // so nobody can keep this one object busy checking big quizzes that will never be kept.
+//
+// It also keeps the list of reported quizzes (docs/dev/safety-plan.md): a row per quiz somebody has reported (its
+// code, how many reports, whether it is hidden), written by the quiz's own object. `GET /api/share/reports` gives
+// the list to the owner (the SHARE_ADMIN password): the page /admin/reports.
 
 import { DurableObject } from 'cloudflare:workers';
 import { newKey } from '../lib/room.js';
 import { FORMAT_VERSION } from '../lib/fileformat.js';
 import { SHARE_DAYS, DAY_MS, SHARE_BUDGET, checkShare, newShareCode, shareExpiry, senderOf } from '../lib/shortlink.js';
-import { readUpTo } from './serve.js';
+import { ADMIN_TRIES_PER_HOUR, tooMany } from '../lib/report.js';
+import { readUpTo, drain } from './serve.js';
 
 export const MAX_SHARE_BODY = 700 * 1024; // the body of POST /api/share: the quiz (600 KB at most) and its file list
 export const SHARE_PER_HOUR = 20; // links one sender may make
@@ -50,6 +55,31 @@ export class Shelf extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS senders (who TEXT NOT NULL, hour INTEGER NOT NULL, day INTEGER NOT NULL, n INTEGER NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY (who, hour))');
     this.sql.exec('CREATE TABLE IF NOT EXISTS days (day INTEGER PRIMARY KEY, bytes INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS reported (code TEXT PRIMARY KEY, n INTEGER NOT NULL, hidden INTEGER NOT NULL, at INTEGER NOT NULL)');
+    this.wrongKeys = { hour: 0, n: new Map() }; // this hour's wrong owner's passwords per sender, in memory only
+  }
+
+  // `GET /api/share/reports`, for the owner: { reports: [{ code, n, hidden, at }] }, the hidden ones first. 404
+  // `admin-unset` when the website has no SHARE_ADMIN password yet, 401 `admin-wrong` without the right one, 429
+  // `share-busy` after ADMIN_TRIES_PER_HOUR wrong ones from this sender (the right one is refused too, until the
+  // hour is over). Asking without any password is how the page finds out which of these it is: not counted.
+  listReported(req) {
+    const admin = String(this.env.SHARE_ADMIN ?? '');
+    if (admin === '') return json({ error: 'admin-unset' }, 404);
+    const given = req.headers.get('Authorization');
+    if (given === null) return json({ error: 'admin-wrong' }, 401);
+    const sender = senderOf(req.headers.get('x-proquiz-ip'));
+    const now = Date.now();
+    const locked = this.wrongKeys.hour === Math.floor(now / HOUR_MS) && (this.wrongKeys.n.get(sender) ?? 0) >= ADMIN_TRIES_PER_HOUR;
+    if (locked) return json({ error: 'share-busy' }, 429);
+    if (given !== `Bearer ${admin}`) {
+      tooMany(this.wrongKeys, sender, now, ADMIN_TRIES_PER_HOUR);
+      return json({ error: 'admin-wrong' }, 401);
+    }
+    // A quiz that is gone takes its row along (drop()); this catches one whose time ran out unseen.
+    this.sql.exec('DELETE FROM reported WHERE code NOT IN (SELECT code FROM shares WHERE expires >= ?)', now);
+    const reports = this.sql.exec('SELECT code, n, hidden, at FROM reported ORDER BY hidden DESC, n DESC, at DESC LIMIT 200').toArray().map((r) => ({ code: r.code, n: r.n, hidden: Boolean(r.hidden), at: r.at }));
+    return json({ reports });
   }
 
   one(query, ...args) {
@@ -80,8 +110,12 @@ export class Shelf extends DurableObject {
     return n > this.perHour * TRIES_PER_LINK;
   }
 
-  // `POST /api/share` (the only request that comes here; the Worker put the sender's address in `x-proquiz-ip`).
+  // `POST /api/share`, and the owner's `GET /api/share/reports` (the Worker put the sender's address in `x-proquiz-ip`).
   async fetch(req) {
+    if (req.method === 'GET') {
+      await drain(req);
+      return this.listReported(req);
+    }
     const now = Date.now();
     const day = Math.floor(now / DAY_MS);
     const sender = senderOf(req.headers.get('x-proquiz-ip'));
@@ -156,5 +190,16 @@ export class Shelf extends DurableObject {
   // … or it is gone (its time was up, or it was removed), and its bytes are free again.
   drop(code) {
     this.sql.exec('DELETE FROM shares WHERE code = ?', code);
+    this.sql.exec('DELETE FROM reported WHERE code = ?', code);
+  }
+
+  // … or somebody has reported it: `n` reports so far, and `hidden` when they were enough to hide it …
+  reported(code, n, hidden, at) {
+    this.sql.exec('INSERT INTO reported (code, n, hidden, at) VALUES (?, ?, ?, ?) ON CONFLICT (code) DO UPDATE SET n = excluded.n, hidden = excluded.hidden, at = excluded.at', code, Number(n) || 0, hidden ? 1 : 0, Number(at) || 0);
+  }
+
+  // … or the owner has looked at it and kept it.
+  unreport(code) {
+    this.sql.exec('DELETE FROM reported WHERE code = ?', code);
   }
 }

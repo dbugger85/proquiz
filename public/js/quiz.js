@@ -14,13 +14,14 @@ import { readShort, fetchShortFiles, shortFileUrl, ShortError } from './shortsha
 import { createBrowserStore } from './store-browser.js';
 import { t, countText, setLang, guessLang, translatePage } from './i18n.js';
 import { $, h, fill } from './ui.js';
+import { reportBox } from './report.js';
 
 const LANG_KEY = 'proquiz.lang'; // shared with the front page, the host page and the editor
 const LAST_SET = 'proquiz.lastSet'; // the quiz the host page chooses when it opens (host.js)
 const SHOWN_NAMES = 6;
 
 // What the page shows: 'loading', 'quiz' ({ pkg, left, fragment }), 'adding', 'added' ({ id }), 'bad' ({ code })
-// or 'gone' (a short link that has expired or was removed).
+// 'gone' (a short link that has expired or was removed) or 'checking' (one that was reported and is hidden for now).
 // `fragment` is the link as it was opened (the address loses it once the quiz is added). A quiz from a short link
 // has `short` instead: { code, names, dare }: its code, its pictures and clips, and the challenge that was after
 // the # ('' or '#c1…'), which goes along to the play page. While its files are fetched, `progress` is { done, total }.
@@ -77,6 +78,14 @@ function render() {
       h('div', { class: 'home-actions' }, h('a', { class: 'btn btn-primary', href: '/' }, t('quizHome'))),
     );
   }
+  if (state.step === 'checking') {
+    return fill(
+      card,
+      h('h2', { class: 'quiz-checking' }, t('share-checking')),
+      h('p', { class: 'quiz-bad' }, t('shareCheckingText')),
+      h('div', { class: 'home-actions' }, h('a', { class: 'btn btn-primary', href: '/' }, t('quizHome'))),
+    );
+  }
   if (state.step === 'bad') {
     return fill(
       card,
@@ -106,6 +115,8 @@ function render() {
     state.progress ? h('p', { class: 'quiz-getting', role: 'status' }, t('quizGettingFiles', { n: state.progress.done, total: state.progress.total })) : null,
     h('div', { class: 'home-actions' }, add, playLink()),
     h('p', { class: 'quiz-laptop' }, t('quizLaptop')),
+    // A quiz kept on the website: the rule for sharing, and a way to report this one.
+    state.short ? reportBox(state.short.code, render) : null,
   );
 }
 
@@ -133,6 +144,7 @@ async function addQuiz() {
     history.replaceState(null, '', state.short ? '/quiz' : location.pathname);
   } catch (err) {
     if (err instanceof ShortError && err.code === 'share-gone') state = { step: 'gone' }; // it ran out, or was removed, in the meantime
+    else if (err instanceof ShortError && err.code === 'share-checking') state = { step: 'checking' }; // … or was reported and hidden
     else state = { ...state, step: 'quiz', progress: null, failed: err instanceof ShortError ? err.code : true };
   }
   render();
@@ -172,6 +184,7 @@ async function openShort() {
     const dare = readChallengeFragment(location.hash) ? location.hash : '';
     return { step: 'quiz', pkg: { proquiz, set }, left, short: { code, names: media.map((f) => f.name), dare } };
   } catch (err) {
+    if (err instanceof ShortError && err.code === 'share-checking') return { step: 'checking' };
     return err instanceof ShortError && err.code === 'share-gone' ? { step: 'gone' } : { step: 'bad', code: 'share-offline' };
   }
 }

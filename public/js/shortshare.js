@@ -15,8 +15,9 @@ import { HOSTED } from './env.js';
 // Where the shared quizzes are: this site on the website, the website's address from the laptop version.
 export const site = () => (HOSTED ? '' : WEBSITE);
 
-// Reading: 'share-gone' (the link is not there: expired, removed or never made) or 'share-offline' (the website
-// could not be reached, or answered something else). Making: the website's own code ('share-busy', 'share-full',
+// Reading: 'share-gone' (the link is not there: expired, removed or never made), 'share-checking' (it has been
+// reported and is hidden until the owner has looked at it) or 'share-offline' (the website could not be reached,
+// or answered something else). Making: the website's own code ('share-busy', 'share-full',
 // 'share-has-problems', 'share-too-big', …), or 'share-offline'. SHORT_CODES are the ones with words in i18n.js.
 export class ShortError extends Error {
   constructor(code) {
@@ -30,7 +31,7 @@ export class ShortError extends Error {
 // an <audio> can point straight at it.
 export const shortFileUrl = (code, name) => `${site()}/q/${code}/files/${encodeURIComponent(name)}`;
 
-export const SHORT_CODES = ['share-gone', 'share-offline', 'share-busy', 'share-full', 'share-has-problems', 'share-too-big', 'share-too-new', 'share-bad-media', 'share-bad-file', 'share-bad-key'];
+export const SHORT_CODES = ['share-gone', 'share-checking', 'share-offline', 'share-busy', 'share-full', 'share-has-problems', 'share-too-big', 'share-too-new', 'share-bad-media', 'share-bad-file', 'share-bad-key'];
 
 async function ask(url) {
   let res;
@@ -39,9 +40,19 @@ async function ask(url) {
   } catch {
     throw new ShortError('share-offline');
   }
-  if (res.status === 404) throw new ShortError('share-gone');
+  if (res.status === 404) throw new ShortError((await errorOf(res)) === 'share-checking' ? 'share-checking' : 'share-gone');
   if (!res.ok) throw new ShortError('share-offline');
   return res;
+}
+
+// The website's own word for what went wrong (`{ error }`), or null.
+async function errorOf(res) {
+  try {
+    const code = (await res.json()).error;
+    return typeof code === 'string' && /^[a-z-]{1,40}$/.test(code) ? code : null;
+  } catch {
+    return null;
+  }
 }
 
 // The shared quiz: { proquiz, set, left, media, expires }. `code` is the upper-case code (shortCodeOf() in
@@ -85,6 +96,66 @@ export async function fetchShortFiles(code, names, keep, onProgress = () => {}) 
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, names.length) }, worker));
+}
+
+// ----- the top list of a short link (docs/dev/leaderboard-plan.md; the play-alone page) -----
+
+const SCORE_WAIT_MS = 8000; // the end screen doesn't wait longer than this for the list
+
+const whole = (n) => (Number.isInteger(n) && n >= 0 ? n : 0);
+const scoreRow = (r) => ({ rank: whole(r?.rank) || 1, name: typeof r?.name === 'string' ? r.name : '', right: whole(r?.right), points: whole(r?.points), me: r?.me === true });
+// The website's answer, tidied: { top: [{ rank, name, right, points, me }], count, me: <my row> | null, improved }.
+// The names are other people's text: show them as text only.
+async function board(res) {
+  let got;
+  try {
+    got = await res.json();
+  } catch {
+    throw new ShortError('share-offline');
+  }
+  if (!got || typeof got !== 'object' || !Array.isArray(got.top)) throw new ShortError('share-offline');
+  return { top: got.top.slice(0, 50).map(scoreRow), count: whole(got.count), me: got.me && typeof got.me === 'object' ? scoreRow(got.me) : null, improved: got.improved === true };
+}
+const scoresUrl = (code) => `${site()}/q/${code}/scores`;
+const giveUp = () => (typeof AbortSignal?.timeout === 'function' ? { signal: AbortSignal.timeout(SCORE_WAIT_MS) } : {});
+
+// The top list of a shared quiz, as anybody may read it (`me` is null). Throws ShortError.
+export async function readScores(code) {
+  let res;
+  try {
+    res = await fetch(scoresUrl(code), giveUp());
+  } catch {
+    throw new ShortError('share-offline');
+  }
+  if (!res.ok) throw new ShortError(res.status === 404 ? 'share-gone' : 'share-offline');
+  return board(res);
+}
+
+// One finished game onto the list: `score` is { name, right, of, points, device }. The list comes back, with `me`
+// (this name's row on this device: its best score) and `improved` (is it this game's score?). Throws ShortError.
+export async function sendScore(code, score) {
+  let res;
+  try {
+    res = await fetch(scoresUrl(code), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(score), ...giveUp() });
+  } catch {
+    throw new ShortError('share-offline');
+  }
+  if (!res.ok) throw new ShortError(res.status === 404 ? 'share-gone' : 'share-offline');
+  return board(res);
+}
+
+// ----- reporting a shared quiz (docs/dev/safety-plan.md; report.js) -----
+
+// "Report this quiz": `reason` is 'explicit', 'illegal' or 'other'. The website counts one report per sender.
+// Throws ShortError when it could not be sent.
+export async function sendReport(code, reason) {
+  let res;
+  try {
+    res = await fetch(`${site()}/q/${code}/report`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) });
+  } catch {
+    throw new ShortError('share-offline');
+  }
+  if (!res.ok) throw new ShortError((await errorOf(res)) ?? 'share-offline');
 }
 
 // ----- making a link (the editor's Share window) -----

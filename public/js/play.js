@@ -11,6 +11,9 @@
 //
 // /p/<CODE> is a short link (docs/dev/web.md "Short links"): the quiz is fetched from the website and played whole
 // too, its pictures and clips read straight from the website; a challenge is then `#c1.…` after the code.
+// A short link also has a top list (docs/dev/leaderboard-plan.md): the start screen asks for a name (it may stay
+// empty), a finished game played under a name is sent to the website once, and the end screen shows the list.
+// A long link and local mode have no list, and send nothing.
 //
 // Everything in a link is somebody else's text: it is only ever put on the page as text (h() and textContent).
 import { decodeShare, encodeShare, shareUrl, playUrl, ShareError, WEBSITE, MAX_CHALLENGE_NAME } from '/lib/sharelink.js';
@@ -30,11 +33,14 @@ import { keepAwake } from './wake.js';
 import { HOSTED } from './env.js';
 import { shareRow } from './share.js';
 import { shortCodeOf, quizAddress, playAddress, readChallengeFragment } from '/lib/shortlink.js';
-import { readShort, shortFileUrl, ShortError, rememberedShort } from './shortshare.js';
+import { readShort, shortFileUrl, ShortError, rememberedShort, readScores, sendScore } from './shortshare.js';
+import { tidyScoreName, DEVICE_ID } from '/lib/leaderboard.js';
+import { reportBox } from './report.js';
 
 const LANG_KEY = 'proquiz.lang'; // shared with the front page, the host page and the editor
 const SOUND_KEY = 'proquiz.aloneSound'; // '0' when the sound (the effects and the music) is turned off here
-const NAME_KEY = 'proquiz.aloneName'; // the name typed on the end screen, for the next challenge
+const NAME_KEY = 'proquiz.aloneName'; // the name typed on the start screen (the top list) or the end screen (a challenge), for next time
+const DEVICE_KEY = 'proquiz.device'; // a random id for this browser: a top list keeps one row per name and device
 const COLOR = COLORS[4]; // the "phone" is one colour, like a player's in a game
 
 // What came out of the address: { step: 'pick' } (no link at all: the list of quizzes to choose from, see `picks`),
@@ -45,7 +51,8 @@ const COLOR = COLORS[4]; // the "phone" is one colour, like a player's in a game
 // In local mode (#local.<id>) an 'ok', 'cant' or 'bad' link also has `local`: for 'ok' it is { id, shareLeft, short } (`short` is the code of a short link made for it here, or null):
 // `shareLeft` is the questions a text-only link of this quiz leaves out (null when the quiz is too big for a
 // link). `left` is then empty: every question is played.
-// A short link (/p/<CODE>) has `short`: { code }, and no `fragment`; { step: 'gone' } is one that has expired.
+// A short link (/p/<CODE>) has `short`: { code }, and no `fragment`; { step: 'gone' } is one that has expired,
+// { step: 'checking' } one that was reported and is hidden until the owner has looked at it.
 // A quiz that is played with its pictures and clips (local mode, and a short link that has them) has `files`:
 // { names, url, release }: the quiz's files, where the page reads one (`url(name)`), and `release()` to let go
 // of them. Without `files` the quiz is text-only.
@@ -63,7 +70,12 @@ let draft = newDraft(); // the ticks of the question showing, or its letters or 
 let timer = null; // the one timer for game.deadline
 let shown = ''; // the screen last drawn, so focus only moves when the screen changes
 let soundOn = true;
-let myName = ''; // the name field on the end screen (kept here, because every render() redraws the stage)
+let myName = ''; // the name field on the start and the end screen (kept here, because every render() redraws them)
+let playedAs = ''; // the name the games from this start screen are played under, for the top list ('' = not on the list)
+// The top list of the short link, for the end screen: { game, state: 'wait' | 'ok' | 'fail', data } for this
+// finished game (`data` from the website: { top, count, me, improved }, see shortshare.js).
+let board = null;
+let device = null; // this browser's id (DEVICE_KEY), made the first time a score is sent
 // The challenge link with my score: { game, name, fragment } once it is made for this finished game and this name
 // (`fragment` null when it could not be made). Made ahead of the tap, since a share sheet only opens straight from one.
 let dare = null;
@@ -219,6 +231,7 @@ function step(action) {
   if (next === game) return false;
   game = next;
   const view = aloneView(game);
+  if (view.status === 'over' && before !== 'over') loadBoard(); // the game is finished: once, here
   if (view.status !== 'answer') draft = newDraft();
   if (view.status !== before) react(view);
   render();
@@ -266,9 +279,17 @@ function startGame() {
   dareSeq++;
   plays++;
   draft = newDraft();
+  board = null;
   game = startAlone(link.set, { left: link.left, lang: textLang, seed: Math.floor(Math.random() * 2 ** 31), now: Date.now() });
   render();
   arm();
+}
+
+// The start screen's Start: the name in its field (a short link only) is the one this game, and every "Play again"
+// after it, is played under. Empty means not on the top list, and a name typed later for a challenge doesn't change that.
+function begin() {
+  playedAs = link.short ? tidyScoreName(myName) : '';
+  startGame();
 }
 
 const next = () => step({ type: 'next', now: Date.now() });
@@ -447,6 +468,101 @@ function endChallenge(full) {
   return parts;
 }
 
+// ----- the top list of a short link (docs/dev/leaderboard-plan.md) -----
+// Everyone who plays the link under a name is on one list, kept on the website with the quiz. The names on it are
+// other people's text: they only ever go through h(), which makes text, never HTML.
+
+// The start screen's name field: remembered from last time, and it may stay empty (then the game is not listed).
+function nameField() {
+  if (!link.short) return null;
+  const input = h('input', { type: 'text', maxlength: String(MAX_CHALLENGE_NAME), autocomplete: 'nickname', autocapitalize: 'words', enterkeyhint: 'go', spellcheck: 'false' });
+  input.value = myName;
+  input.addEventListener('input', () => {
+    myName = tidyName(input.value);
+    remember(NAME_KEY, myName);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    begin();
+  });
+  return h('label', { class: 'play-as' }, h('span', {}, t('aloneTopName')), input, h('small', { class: 'play-as-hint' }, t('aloneTopHint')));
+}
+
+// This browser's own id: random, says nothing about anybody, and only tells the list that two games came from
+// the same place. In private mode it lasts as long as the page.
+function deviceId() {
+  if (device) return device;
+  const kept = read(DEVICE_KEY);
+  device = kept && DEVICE_ID.test(kept) ? kept : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+  if (device !== kept) remember(DEVICE_KEY, device);
+  return device;
+}
+
+// The game has just ended: with a name the score is sent (once), and the list comes back; without, it is only read.
+// A list that can't be reached is no more than a small line: the game has ended as it should either way.
+async function loadBoard() {
+  if (!link.short) return;
+  const forGame = game;
+  board = { game: forGame, state: 'wait', data: null };
+  let data = null;
+  try {
+    data = playedAs ? await sendScore(link.short.code, { name: playedAs, ...resultOf(forGame), device: deviceId() }) : await readScores(link.short.code);
+  } catch {
+    data = null;
+  }
+  if (game !== forGame) return;
+  board = { game: forGame, state: data ? 'ok' : 'fail', data };
+  drawBoard();
+}
+
+const boardRow = (r, of) =>
+  h(
+    'li',
+    { class: `play-top-row${r.me ? ' mine' : ''}`, ...(r.me && { 'aria-current': 'true' }) },
+    h('span', { class: 'play-top-rank' }, String(r.rank)),
+    h('span', { class: 'play-top-name', dir: 'auto' }, r.name),
+    h('span', { class: 'play-top-right' }, t('aloneOfRight', { right: r.right, of })),
+    h('span', { class: 'play-top-points' }, pts(r.points)),
+  );
+
+// Fills the list's own element on the end screen (only that, so the name field below keeps its text and the focus).
+function drawBoard() {
+  const box = $('#play-top');
+  if (!box) return;
+  const now = board && board.game === game ? board : { state: 'wait' };
+  box.dataset.state = now.state;
+  const head = h('h2', { class: 'play-top-head' }, t('aloneTopHead'));
+  if (now.state === 'wait') return fill(box, head, h('p', { class: 'small play-top-wait' }, t('aloneTopWait')));
+  if (now.state === 'fail') return fill(box, head, h('p', { class: 'small play-top-fail' }, t('aloneTopFail')));
+  const { top, count, me, improved } = now.data;
+  const of = resultOf(game).of;
+  fill(
+    box,
+    head,
+    me ? h('p', { class: 'play-top-place' }, t('aloneTopPlace', { rank: me.rank, count })) : null,
+    me && !improved ? h('p', { class: 'small play-top-kept' }, t('aloneTopKept')) : null,
+    count === 0 ? h('p', { class: 'small play-top-empty' }, t('aloneTopEmpty')) : null,
+    count > 0
+      ? h(
+          'ol',
+          { class: 'play-top-list' },
+          top.map((r) => boardRow(r, of)),
+          // My own row is further down than the list goes: it comes last, after a gap.
+          me && !top.some((r) => r.me) ? [h('li', { class: 'play-top-gap', 'aria-hidden': 'true' }, '…'), boardRow({ ...me, me: true }, of)] : null,
+        )
+      : null,
+    playedAs ? null : h('p', { class: 'small play-top-anon' }, t('aloneTopAnon')),
+  );
+}
+
+// The end screen's top list (a short link only): an element of its own, filled by drawBoard().
+function endBoard() {
+  if (!link.short) return null;
+  queueMicrotask(drawBoard); // after the node is on the page (render() puts it there right after this returns)
+  return h('div', { id: 'play-top', class: 'play-top', 'data-state': 'wait' });
+}
+
 // ----- the picker: /play without a link (the front page's "Play alone") -----
 // The Quick quizzes kept here that can be played alone: the browser's own on the website, the host's on the laptop
 // (only the host's own browser may list them; any other gets an empty list), and the sample in the page's language.
@@ -529,6 +645,7 @@ function startCard() {
   if (link.step === 'pick') return pickCard(card);
   if (link.step === 'loading') return fill(card);
   if (link.step === 'gone') return fill(card, h('h2', { class: 'quiz-gone', tabindex: '-1' }, t('share-gone')), h('p', { class: 'quiz-bad' }, t('shareGoneText')), home());
+  if (link.step === 'checking') return fill(card, h('h2', { class: 'quiz-checking', tabindex: '-1' }, t('share-checking')), h('p', { class: 'quiz-bad' }, t('shareCheckingText')), home());
   if (link.step === 'bad' && link.local) return fill(card, h('h2', { tabindex: '-1' }, t('aloneNotHereTitle')), h('p', { class: 'quiz-bad' }, t('aloneNotHere')), toPicker());
   if (link.step === 'bad') return fill(card, h('h2', { tabindex: '-1' }, t('dlgLinkTitle')), h('p', { class: 'quiz-bad' }, t(link.code)), home());
   if (link.step === 'cant') {
@@ -550,7 +667,10 @@ function startCard() {
     h('p', { class: 'quiz-meta' }, `${t('quickTag')} · ${countText('edQuestions', link.of)}`),
     link.left.length ? h('div', { class: 'share-note' }, h('p', { class: 'play-left-out' }, t('aloneLeftOut', { n: link.left.length }))) : null,
     langField(),
-    h('div', { class: 'home-actions' }, h('button', { class: 'btn btn-primary play-go', type: 'button', 'data-primary': '', onclick: startGame }, t(link.challenge ? 'aloneTakeIt' : 'aloneStart'))),
+    nameField(),
+    h('div', { class: 'home-actions' }, h('button', { class: 'btn btn-primary play-go', type: 'button', 'data-primary': '', onclick: begin }, t(link.challenge ? 'aloneTakeIt' : 'aloneStart'))),
+    // A quiz kept on the website: the rule for sharing, and a way to report this one.
+    link.short ? reportBox(link.short.code, render) : null,
   );
 }
 
@@ -616,6 +736,7 @@ function stage(view) {
     const mine = resultOf(game);
     return [
       ...endHead(mine),
+      endBoard(),
       ...endChallenge(mine),
       endLinkButton(view.endLink, 'btn btn-ink end-link play-end-link'), // the quiz's "link at the end"
       nextButton(t('alonePlayAgain'), startGame),
@@ -760,7 +881,7 @@ async function loadShort(code, seq) {
       next = { step: 'ok', set, left, of, challenge: challengeFits(dared, of) ? dared : null, fragment: null, short: { code }, files };
     }
   } catch (err) {
-    next = err instanceof ShortError && err.code === 'share-gone' ? { step: 'gone' } : { step: 'bad', code: 'share-offline' };
+    next = err instanceof ShortError && err.code === 'share-checking' ? { step: 'checking' } : err instanceof ShortError && err.code === 'share-gone' ? { step: 'gone' } : { step: 'bad', code: 'share-offline' };
   }
   if (seq !== loadSeq) return;
   link = next;

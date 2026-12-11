@@ -5,7 +5,9 @@
 //
 // Short quiz links (docs/dev/shortlink-plan.md): `/q/<CODE>` and `/p/<CODE>` are the "You got a quiz" and the
 // play-alone page for a quiz kept on the website, `/q/<CODE>/quiz.json` and `/q/<CODE>/files/<name>` are the quiz
-// and its pictures and clips, and `/api/share…` makes and removes one. The Worker only finds the way: the checks
+// and its pictures and clips, `/q/<CODE>/scores` is its top list (docs/dev/leaderboard-plan.md), and `/api/share…`
+// makes and removes one. Anyone can report a shared quiz (`POST /q/<CODE>/report`, docs/dev/safety-plan.md), and the
+// owner reads the reports with a password: `/api/share/reports` (the list), `/api/share/<CODE>/reports` (one quiz's). The Worker only finds the way: the checks
 // and the hashing happen in the Durable Objects (web/shelf.js, web/share.js), which have the CPU time for it.
 
 import { Room } from './room.js';
@@ -72,6 +74,13 @@ async function sharedAnswer(req, env, url, { api, origin, local }) {
     headers.set('x-proquiz-ip', req.headers.get('CF-Connecting-IP') ?? '');
     return env.SHELF.get(env.SHELF.idFromName('shelf')).fetch(new Request(req, { headers }));
   }
+  // The owner's list of reported quizzes ("reports" can't be a code: a code has eight characters).
+  if (api && parts.length === 1 && parts[0] === 'reports') {
+    if (req.method !== 'GET') return refuse('not-allowed', 405);
+    const headers = new Headers(req.headers);
+    headers.set('x-proquiz-ip', req.headers.get('CF-Connecting-IP') ?? '');
+    return env.SHELF.get(env.SHELF.idFromName('shelf')).fetch(new Request(req, { headers }));
+  }
   let code = null;
   let name = null;
   try {
@@ -84,8 +93,12 @@ async function sharedAnswer(req, env, url, { api, origin, local }) {
   const quiz = kind === 'q' && parts.length === 2 && parts[1] === 'quiz.json';
   const file = kind !== 'p' && name !== null;
   const remove = kind === 'api' && parts.length === 1;
-  if (!page && !quiz && !file && !remove) return refuse('not-found', 404);
-  if (req.method !== (page || quiz ? 'GET' : remove ? 'DELETE' : kind === 'api' ? 'PUT' : 'GET')) return refuse('not-allowed', 405);
+  const scores = kind === 'q' && parts.length === 2 && parts[1] === 'scores'; // the top list: read it, or add a score
+  const report = kind === 'q' && parts.length === 2 && parts[1] === 'report'; // "Report this quiz"
+  const reports = kind === 'api' && parts.length === 2 && parts[1] === 'reports'; // the owner: read them, or clear them (Keep)
+  if (!page && !quiz && !file && !remove && !scores && !report && !reports) return refuse('not-found', 404);
+  const methods = scores ? ['GET', 'POST'] : report ? ['POST'] : reports ? ['GET', 'DELETE'] : [page || quiz ? 'GET' : remove ? 'DELETE' : kind === 'api' ? 'PUT' : 'GET'];
+  if (!methods.includes(req.method)) return refuse('not-allowed', 405);
   if (page) {
     if (parts[0] === '') return Response.redirect(`${url.origin}/`, 302);
     // The code in upper case, as it is read aloud; the pages read it from the address.
@@ -97,8 +110,12 @@ async function sharedAnswer(req, env, url, { api, origin, local }) {
   // A code or a file name that can't be one: no need to ask anybody.
   if (!code) return refuse('share-gone', 404);
   if (file && !SHARE_FILE.test(name)) return refuse('share-bad-file', 404);
-  const tail = quiz ? '/quiz.json' : file ? `/files/${name}` : '';
-  return env.SHARES.get(env.SHARES.idFromName(code)).fetch(new Request(new URL(`${kind === 'api' ? '/api/share' : '/q'}/${code}${tail}`, url.origin), req));
+  const tail = quiz ? '/quiz.json' : file ? `/files/${name}` : scores ? `/scores${url.search}` : report ? '/report' : reports ? '/reports' : '';
+  // The quiz's object counts scores per sender: it gets the address as Cloudflare saw it (a page can't set this
+  // header there, and whatever a request brought under that name is written over).
+  const headers = new Headers(req.headers);
+  headers.set('x-proquiz-ip', req.headers.get('CF-Connecting-IP') ?? '');
+  return env.SHARES.get(env.SHARES.idFromName(code)).fetch(new Request(new URL(`${kind === 'api' ? '/api/share' : '/q'}/${code}${tail}`, url.origin), new Request(req, { headers })));
 }
 
 export default {

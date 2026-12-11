@@ -185,3 +185,20 @@ Two features built side by side on 2026-12-11, one build agent per step; the dec
 
 **Waiting for the owner:** the release and the deploy (website first, never during a game); upload the new skill zip; and the real-device list in `PLAN.md`.
 
+## A top list for short links, and Report this quiz (owner-approved 2026-12-11) — built 2026-12-11, not released
+
+Built in one go after v2.8.0; the decisions are in `leaderboard-plan.md` and `safety-plan.md`, how it works in web.md ("The top list", "Reporting a shared quiz").
+
+**The top list.** The owner's words: "Now that we have storage, save the leaderboard at the end as well. Maybe ask for name in the start?" The owner decided: only Play alone through a short link (`/p/<CODE>`), one list per link for as long as the link lives; the best score per name and device, so replaying never fills the list; the name asked for on the start screen, prefilled from last time and skippable, and no name means not on the list.
+
+- **Storage** is a `scores` table in the shared quiz's own `Share` object, made with the first score and deleted with the quiz (Stop sharing, expiry, the owner's Remove). No new class and nothing new in `wrangler.toml`.
+- **`POST /q/<CODE>/scores`** once per finished game, **`GET`** to read. The score is the browser's own word, so it can be made up; the website refuses what is impossible for the quiz (another number of questions, more right answers than questions, points that many right answers can't give) and limits one sender to 120 scores an hour per quiz and a list to 500 rows. Nothing but the name, the score, the time and a random browser id is kept; no address.
+- **Decided while building:** the list shows the top 10, not 20 (it has to fit a phone's end screen above the challenge and Play again), plus the player's own row when it is further down; the order is points, then right answers, then who was first; equal scores share a place; the name choice made on the start screen holds for Play again, so a name typed later for a challenge never puts anyone on the list; the start screen shows only the name field, not the list; reading or adding a score never keeps a link alive.
+
+**Report this quiz, and the owner's page.** Approved by the owner the same day as safety features for the stored quizzes: a quiet **Report this quiz** button on `/q/<CODE>` and `/p/<CODE>` with three reasons, one report per sender, three reports hide the quiz ("This quiz is being checked") until the owner decides; a private page `/admin/reports` that asks for the `SHARE_ADMIN` password in the page, lists the reported quizzes and offers Look at the quiz, Keep and Remove; and the line "Only share what you have the right to share. Report a quiz that breaks the rules" in the Share window and on both pages. The whole website now also sends `X-Robots-Tag: noindex, nofollow`.
+
+- **Decided while building:** a hidden quiz is looked at inside the owner's page (every question, picture and clip read with the password) instead of opening the normal quiz page, because pictures can't carry a password and a password in an address would end up in the browser's history; Keep is final for that link (later reports are not counted, or three people could hide it for ever); the reporter always gets the same answer, so nobody learns how many reports there are; no free text in a report; ten wrong passwords an hour lock that sender out; the page's files live in `web/pages/`, so the laptop program never has them.
+
+**Tests at the end (2026-12-11):** see the hand-over; `test/leaderboard.test.js`, `test/report.test.js`, six new website tests and the new parts of `e2e:web`.
+
+**Waiting for the owner:** set `SHARE_ADMIN`, then the release and the deploy.

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="proquiz" content="hosted">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0b24">
+  <meta name="robots" content="noindex, nofollow">
+  <title>ProQuiz</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<!-- The owner's page for reported quizzes (docs/dev/safety-plan.md): /admin/reports on the website only. Nothing
+     links here. It asks for the owner's password (the SHARE_ADMIN secret) in the page and keeps it for this tab. -->
+<body class="home admin">
+  <main class="home-main admin-main">
+    <header class="home-head">
+      <a class="wordmark" href="/">ProQuiz</a>
+      <div class="home-langs" role="group" data-t-aria-label="language">
+        <button id="lang-en" class="btn btn-small btn-quiet" type="button" lang="en">English</button>
+        <button id="lang-no" class="btn btn-small btn-quiet" type="button" lang="nb">Norsk</button>
+      </div>
+    </header>
+    <h1 class="admin-title" data-t="adminTitle"></h1>
+    <div id="admin" class="admin-list" aria-live="polite"></div>
+  </main>
+  <script type="module" src="/js/admin.js"></script>
+</body>
+</html>

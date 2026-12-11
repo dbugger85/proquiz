@@ -8921,6 +8921,238 @@ button.accent:focus-visible span {
   background: var(--team-ink);
   color: var(--team);
 }
+/* "Report this quiz" on a short link's pages (report.js, docs/dev/safety-plan.md): the rule in small grey text,
+   a quiet button, and the little form that opens under it. */
+.report-box {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  margin-top: 0.25rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--edge);
+}
+.home-card .report-box p {
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.report-box .report-open {
+  margin-left: -1rem; /* the quiet button's text lines up with the line above */
+  color: var(--muted);
+}
+.report-box .report-why {
+  justify-self: stretch;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.report-box .report-why legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+  font-weight: 700;
+}
+.report-box .report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.report-box .report-sent:focus {
+  outline: none;
+}
+
+/* The owner's page for reported quizzes (/admin/reports on the website, web/pages/; docs/dev/safety-plan.md) */
+.admin-main {
+  max-width: 720px;
+}
+.admin-title {
+  font-size: 1.9rem;
+  margin: 0;
+}
+.admin-list {
+  display: grid;
+  gap: 1rem;
+}
+.admin-lock .admin-pass {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 700;
+}
+.admin-lock input {
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+}
+.admin-lock .btn,
+.admin-lock-btn {
+  justify-self: start;
+  align-self: flex-start;
+}
+.admin-top {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+.admin-cover {
+  flex: none;
+  width: 96px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: var(--r-m);
+  border: 1px solid var(--edge);
+}
+.admin-about {
+  min-width: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.admin-card .admin-name {
+  margin: 0;
+  font-size: 1.3rem;
+  overflow-wrap: anywhere;
+}
+.admin-card .admin-code b {
+  color: var(--ink);
+  letter-spacing: 0.08em;
+}
+.admin-card .admin-hidden {
+  color: var(--ink);
+  font-weight: 700;
+}
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.admin-actions .btn {
+  flex: 1 1 auto;
+}
+.admin-look {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--edge);
+}
+.admin-look .admin-group {
+  margin: 0.5rem 0 0;
+  font-size: 1.05rem;
+}
+.admin-qs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.admin-q {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--r-m);
+  background: rgb(255 255 255 / 0.05);
+}
+.admin-card .admin-q .admin-q-text {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.admin-pic {
+  max-width: min(100%, 320px);
+  max-height: 240px;
+  border-radius: var(--r-m);
+}
+.admin-clip {
+  width: min(100%, 320px);
+}
+
+/* The top list of a short link (docs/dev/leaderboard-plan.md): the name field on the start card, and the list on
+   the end screen with the player's own row lit. */
+.play-card .play-as {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 700;
+}
+.play-card .play-as input {
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  font-size: 1.05rem; /* 16px or more, so an iPhone doesn't zoom in on the field */
+}
+.play-card .play-as-hint {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.play-top {
+  align-self: stretch;
+  display: grid;
+  gap: 0.5rem;
+  min-height: 48px;
+}
+.play-team .play-top-head {
+  margin: 0.5rem 0 0;
+  font-family: var(--display);
+  font-size: 1.2rem;
+}
+.play-top p {
+  margin: 0;
+  max-width: none;
+  justify-self: center;
+  text-align: center;
+  text-wrap: balance;
+}
+.play-top .play-top-place {
+  font-weight: 700;
+}
+.play-top-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+  text-align: left;
+}
+.play-top-row {
+  display: grid;
+  grid-template-columns: 2.2ch minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 0.7rem;
+  padding: 0.5rem 0.8rem;
+  border-radius: var(--r-m);
+  background: rgb(255 255 255 / 0.07);
+  border: 1px solid rgb(255 255 255 / 0.1);
+  font-variant-numeric: tabular-nums;
+}
+.play-top-row.mine {
+  background: rgb(var(--light-rgb) / 0.3);
+  border-color: rgb(255 255 255 / 0.45);
+  font-weight: 700;
+}
+.play-top-rank {
+  text-align: right;
+  font-family: var(--display);
+  font-weight: 800;
+}
+.play-top-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.play-top-right {
+  font-size: 0.9rem;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+.play-top-points {
+  min-width: 5ch;
+  text-align: right;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.play-top-gap {
+  text-align: center;
+  line-height: 1;
+  opacity: 0.7;
+}
 @media (prefers-reduced-motion: reduce) {
   .play-team,
   .play-team .stage,

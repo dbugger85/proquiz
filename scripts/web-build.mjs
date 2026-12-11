@@ -35,6 +35,12 @@ cpSync(path(new URL('index.html', out)), path(new URL('join.html', out)));
 cpSync(path(new URL('home.html', out)), path(new URL('index.html', out)));
 rmSync(path(new URL('home.html', out)));
 
+// The owner's page for reported quizzes (docs/dev/safety-plan.md): only on the website, at /admin/reports. Its
+// files are kept with the Worker (web/pages/), so the laptop version never has them.
+mkdirSync(path(new URL('admin/', out)), { recursive: true });
+cpSync(path(new URL('web/pages/reports.html', root)), path(new URL('admin/reports.html', out)));
+cpSync(path(new URL('web/pages/admin.js', root)), path(new URL('js/admin.js', out)));
+
 // Security headers for every static page (the Worker adds the same to the pages it serves itself).
 const headers = ['/*', ...Object.entries(SECURITY_HEADERS).map(([k, v]) => `  ${k}: ${v}`), ''].join('\n');
 writeFileSync(path(new URL('_headers', out)), headers);

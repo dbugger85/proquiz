@@ -785,6 +785,7 @@ try {
   const noteShare = (r) => /^\/(api\/share|q\/)/.test(new URL(r.url()).pathname) && shareAsked.push(`${r.method()} ${new URL(r.url()).pathname}`);
   ed.on('request', noteShare);
   assert.equal(await ed.textContent('#share-form .share-make'), 'Make a short link');
+  assert.equal(await ed.textContent('#share-form .share-rules'), 'Only share what you have the right to share. Report a quiz that breaks the rules');
   assert.equal(await ed.textContent('#share-form .share-stored'), 'When you make the link, the quiz is kept on the ProQuiz website for 90 days, and longer each time someone opens it');
   assert.equal(await ed.isVisible('#share-form .share-long'), false);
   assert.doesNotMatch(await ed.textContent('#share-form'), /The link opens on/); // only the laptop says where
@@ -995,6 +996,7 @@ try {
   const playScreen = (page, name) => page.waitForSelector(`body[data-play=${name}]`, { state: 'attached', timeout: 9000 });
   await playScreen(solo, 'start');
   assert.equal(await solo.textContent('#play-card .quiz-title'), 'Two for one');
+  assert.equal(await solo.locator('.play-as').count(), 0); // a long link has no top list: no name is asked for
   assert.equal(await solo.getAttribute('#wordmark', 'href'), '/'); // the website has a front page
   await solo.click('.play-go');
   for (const right of ['Yes', 'Down']) {
@@ -1088,6 +1090,7 @@ try {
   assert.equal(await picker.textContent('.quiz-meta'), 'Quick quiz · 2 questions');
   const shows = (pg, sel) => pg.waitForFunction((sel) => document.querySelector(sel)?.naturalWidth > 0 && document.querySelector(sel).src.startsWith('blob:'), sel);
   await shows(picker, '.play-cover');
+  assert.equal(await picker.locator('.play-as').count(), 0); // your own quiz on this device: no top list either
   const coverUrl = await picker.getAttribute('.play-cover', 'src');
   await shot(picker, 'web-play-local-start');
   await picker.click('.play-go');
@@ -1250,6 +1253,13 @@ try {
   assert.equal(await sp.locator('.play-left-out').count(), 0);
   assert.equal(await sp.getAttribute('body', 'data-local'), 'no');
   await fromSite(sp, '.play-cover', sf.png);
+  // The top list (leaderboard-plan.md): the start screen asks for a name, empty the first time, and says who sees it.
+  assert.equal(await sp.inputValue('.play-as input'), '');
+  assert.equal(await sp.textContent('.play-as span'), 'Your name');
+  assert.equal(await sp.textContent('.play-as-hint'), 'For the top list, which everyone with this link can see. Leave it empty to stay off the list');
+  assert.ok((await sp.locator('.play-as input').boundingBox()).height >= 48);
+  const scoreCalls = [];
+  sp.on('request', (r) => new URL(r.url()).pathname.endsWith('/scores') && scoreCalls.push(r.method()));
   await shot(sp, 'web-short-play-start');
   await sp.click('.play-go');
   await playScreen(sp, 'answer');
@@ -1284,6 +1294,13 @@ try {
   await sp.click('.play-next');
   await playScreen(sp, 'over');
   assert.equal(await sp.textContent('.play-you-got'), 'You got 3 of 4');
+  // Played without a name: nothing is sent, the (still empty) list is only read, and a line says how to get on it.
+  await sp.waitForSelector('#play-top[data-state=ok]');
+  assert.deepEqual(scoreCalls, ['GET']);
+  assert.equal(await sp.textContent('.play-top-head'), 'Top list');
+  assert.equal(await sp.textContent('.play-top-empty'), 'Nobody is on the top list yet');
+  assert.equal(await sp.textContent('.play-top-anon'), 'Write your name before you start to get on the list');
+  assert.equal(await sp.locator('.play-top-row, .play-top-place').count(), 0);
   assert.equal(await sp.locator('.play-dare-sub').count(), 0); // the friend gets every question
   assert.equal(await sp.getAttribute('.play-add', 'href'), `${base}/q/${short.code}`);
   // The challenge is the same short link with the score after the #, there at once.
@@ -1327,6 +1344,105 @@ try {
   await sd.goto(`${base}/q/${short.code}#${shortDare.split('#')[1]}`);
   await sd.waitForSelector('#quiz-card .quiz-play');
   assert.equal(await sd.getAttribute('#quiz-card .quiz-play', 'href'), `/p/${short.code}#${shortDare.split('#')[1]}`);
+
+  // ----- The top list (leaderboard-plan.md): everyone who plays the link under a name is on one list -----
+  const playShort = async (pg, answers, start = '.play-go') => {
+    await pg.click(start);
+    for (const a of answers) {
+      await playScreen(pg, 'answer');
+      await pg.click(`.choice[aria-label="${a}"]`);
+      await playScreen(pg, 'result');
+      await pg.click('.play-next');
+    }
+    await playScreen(pg, 'over');
+    await pg.waitForSelector('#play-top:not([data-state=wait])');
+    await pg.evaluate(() => document.activeElement?.blur());
+    await pg.waitForTimeout(900); // the panel's flash after a right last answer is over (for the screenshots)
+  };
+  const topRows = (pg) => pg.$$eval('.play-top-row', (els) => els.map((el) => [el.querySelector('.play-top-rank').textContent, el.querySelector('.play-top-name').textContent, el.querySelector('.play-top-right').textContent, el.classList.contains('mine')]));
+  const allRight = ['A drawing', 'Japan', 'Twinkle', '2'];
+  // The first player, on a phone, under a name that tries to be HTML: it is shown as the text it is.
+  const t1 = await open(`/p/${short.code}`, { width: 390, height: 844 }, 'top one');
+  await playScreen(t1, 'start');
+  await t1.fill('.play-as input', '<b>Kari</b>');
+  await playShort(t1, ['A drawing', 'Japan', 'Twinkle', '3']);
+  assert.equal(await t1.getAttribute('#play-top', 'data-state'), 'ok');
+  assert.equal(await t1.textContent('.play-top-place'), 'You are number 1 of 1');
+  assert.deepEqual(await topRows(t1), [['1', '<b>Kari</b>', '3 of 4', true]]);
+  assert.equal(await t1.locator('#stage b').count(), 0);
+  assert.equal(await t1.locator('.play-top-anon, .play-top-kept').count(), 0);
+  assert.equal(await t1.inputValue('.play-name input'), '<b>Kari</b>'); // the challenge's name field has the same name
+  const kariPoints = Number((await t1.textContent('.play-top-row.mine .play-top-points')).replace(/\s/g, ''));
+  assert.ok(kariPoints >= 1500 && kariPoints <= 3000, `three right answers: ${kariPoints}`);
+  await shot(t1, 'web-short-top-first');
+  // The second player, on a laptop, does better: on top, with their own row lit and the other name as text.
+  const t2 = await open(`/p/${short.code}`, { width: 1366, height: 768 }, 'top two');
+  await playScreen(t2, 'start');
+  await t2.fill('.play-as input', 'Ola');
+  await t2.press('.play-as input', 'Enter'); // Enter in the name field starts the game
+  await playShort(t2, allRight, 'body');
+  assert.equal(await t2.textContent('.play-top-place'), 'You are number 1 of 2');
+  assert.deepEqual(await topRows(t2), [['1', 'Ola', '4 of 4', true], ['2', '<b>Kari</b>', '3 of 4', false]]);
+  assert.equal(await t2.locator('#stage b').count(), 0);
+  assert.equal(await t2.getAttribute('.play-top-row.mine', 'aria-current'), 'true');
+  await t2.evaluate(() => document.querySelector('#play-top').scrollIntoView({ block: 'center' }));
+  await shot(t2, 'web-short-top-desktop');
+  await t2.click('#lang-no');
+  assert.equal(await t2.textContent('.play-top-head'), 'Toppliste');
+  assert.equal(await t2.textContent('.play-top-place'), 'Du er nummer 1 av 2');
+  assert.deepEqual((await topRows(t2)).map((r) => r[2]), ['4 av 4', '3 av 4']);
+  await t2.click('#lang-en');
+  await t2.close();
+  // The first player comes back (a reload): the name is remembered, the list is still there, and a worse game
+  // changes nothing on it. Only the best counts.
+  await t1.reload();
+  await playScreen(t1, 'start');
+  assert.equal(await t1.inputValue('.play-as input'), '<b>Kari</b>');
+  await playShort(t1, ['A drawing', 'Norway', 'Jingle', '3']);
+  assert.equal(await t1.textContent('.play-you-got'), 'You got 1 of 4');
+  assert.equal(await t1.textContent('.play-top-place'), 'You are number 2 of 2');
+  assert.equal(await t1.textContent('.play-top-kept'), 'Your best score is still the one on the list');
+  assert.deepEqual(await topRows(t1), [['1', 'Ola', '4 of 4', false], ['2', '<b>Kari</b>', '3 of 4', true]]);
+  assert.equal(Number((await t1.textContent('.play-top-row.mine .play-top-points')).replace(/\s/g, '')), kariPoints);
+  await t1.evaluate(() => document.querySelector('#play-top').scrollIntoView({ block: 'center' }));
+  await shot(t1, 'web-short-top-second');
+  // Play again does better: the same row, now with the new score, and on top (an equal count of right answers
+  // is settled by the points, so only the place of the row is checked).
+  await playShort(t1, allRight, '.play-next');
+  assert.equal(await t1.locator('.play-top-kept').count(), 0);
+  assert.deepEqual((await topRows(t1)).map((r) => [r[1], r[2], r[3]]).sort(), [['<b>Kari</b>', '4 of 4', true], ['Ola', '4 of 4', false]]);
+  assert.match(await t1.textContent('.play-top-place'), /^You are number [12] of 2$/);
+  // Somebody who leaves the name empty sees the list but is not on it; and when the list can't be reached, the
+  // game ends as it should, with one small line.
+  const t3 = await open(`/p/${short.code}`, { width: 390, height: 844 }, 'top three');
+  await playScreen(t3, 'start');
+  assert.equal(await t3.inputValue('.play-as input'), '');
+  await playShort(t3, allRight);
+  assert.equal(await t3.locator('.play-top-row').count(), 2);
+  assert.equal(await t3.locator('.play-top-row.mine, .play-top-place').count(), 0);
+  assert.equal(await t3.textContent('.play-top-anon'), 'Write your name before you start to get on the list');
+  await t3.evaluate(() => document.querySelector('#play-top').scrollIntoView({ block: 'center' }));
+  await shot(t3, 'web-short-top-anon');
+  // A name typed for a challenge afterwards doesn't put the next game on the list: that was chosen at the start.
+  await t3.fill('.play-name input', 'Sneaky');
+  const topBefore = errors.length;
+  await t3.route('**/q/*/scores', (route) => route.fulfill({ status: 503, body: 'down' }));
+  const t3Calls = [];
+  t3.on('request', (r) => new URL(r.url()).pathname.endsWith('/scores') && t3Calls.push(r.method()));
+  await playShort(t3, allRight, '.play-next');
+  assert.deepEqual(t3Calls, ['GET']);
+  assert.equal(await t3.getAttribute('#play-top', 'data-state'), 'fail');
+  assert.equal(await t3.textContent('.play-top-fail'), 'The top list could not be reached');
+  assert.equal(await t3.textContent('.play-you-got'), 'You got 4 of 4');
+  await t3.waitForSelector('#play-share[data-state=ready]'); // the challenge and Play again are there as always
+  assert.equal(await t3.textContent('.play-next'), 'Play again');
+  await t3.evaluate(() => document.querySelector('#play-top').scrollIntoView({ block: 'center' }));
+  await shot(t3, 'web-short-top-offline');
+  assert.deepEqual(errors.splice(topBefore).filter((e) => !/^top three: Failed to load resource: the server responded with a status of 503/.test(e)), []);
+  await t3.close();
+  await t1.close();
+  const listNow = await (await fetch(`${base}/q/${short.code}/scores`)).json();
+  assert.deepEqual([listNow.count, listNow.top.map((r) => r.name).sort()], [2, ['<b>Kari</b>', 'Ola']]);
 
   // A short link without pictures (a text-only quiz): no cover, nothing to fetch, played as before.
   const plain = await makeShort(aloneQuiz);
@@ -1377,6 +1493,139 @@ try {
   // The browser notes the 404s (the quiz that is gone, and the two pages that are served with that status).
   assert.deepEqual(errors.splice(goneBefore).filter((e) => !/^short challenged: Failed to load resource: the server responded with a status of 404/.test(e)), []);
   await sd.close();
+
+  // ----- Reporting a shared quiz, and the owner's page (safety-plan.md) -----
+  const reported = await makeShort(shortQuiz, sentFiles);
+  const RULES = 'Only share what you have the right to share. Report a quiz that breaks the rules';
+  const reportAs = (share, ip, reason = 'explicit') => fetch(`${base}/q/${share.code}/report`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify({ reason }) });
+  const rq = await open(`/q/${reported.code}`, { width: 1366, height: 768 }, 'reporter');
+  await rq.waitForSelector('#quiz-card .quiz-add');
+  assert.equal(await rq.textContent('.report-rules'), RULES);
+  assert.equal(await rq.textContent('.report-open'), 'Report this quiz');
+  assert.deepEqual(await smallOnQuiz(rq), []);
+  await shot(rq, 'web-report-quiz');
+  // The button opens a small form in the page (no browser dialog): a reason, then Send.
+  await rq.click('.report-open');
+  assert.equal(await rq.textContent('.report-why legend'), 'What is wrong with it?');
+  assert.deepEqual(await rq.$$eval('.report-pills span', (els) => els.map((el) => el.textContent)), ['Offensive or explicit', 'Illegal or copied', 'Something else']);
+  assert.equal(await rq.isDisabled('.report-send'), true);
+  assert.deepEqual(await rq.$$eval('.report-box .btn, .report-pills span', (els) => els.filter((el) => el.getBoundingClientRect().height < 48).map((el) => el.textContent)), []);
+  await rq.click('.report-cancel');
+  assert.equal(await rq.locator('.report-why').count(), 0);
+  await rq.click('.report-open');
+  await rq.click('.report-pills label:nth-child(2) span');
+  assert.equal(await rq.isDisabled('.report-send'), false);
+  await shot(rq, 'web-report-form');
+  await rq.click('.report-send');
+  await rq.waitForSelector('.report-sent');
+  assert.equal(await rq.textContent('.report-sent'), 'Thank you. The report is sent');
+  assert.equal(await rq.locator('.report-open, .report-why').count(), 0);
+  // The play page has the same line and button, on a phone, in Norwegian too.
+  const rp = await open(`/p/${reported.code}`, { width: 390, height: 844 }, 'reporter phone');
+  await playScreen(rp, 'start');
+  assert.equal(await rp.textContent('.report-rules'), RULES);
+  await rp.click('.report-open');
+  await rp.waitForSelector('.report-why');
+  await rp.evaluate(() => document.querySelector('.report-box').scrollIntoView({ block: 'end' }));
+  await shot(rp, 'web-report-play');
+  await rp.click('#lang-no');
+  assert.equal(await rp.textContent('.report-rules'), 'Del bare det du har rett til å dele. Rapporter en quiz som bryter reglene');
+  assert.equal(await rp.textContent('.report-why legend'), 'Hva er galt med den?');
+  assert.equal(await rp.textContent('.report-send'), 'Send rapporten');
+  await rp.click('#lang-en');
+  // One report doesn't hide anything. Two more, from two other senders: the quiz is hidden, with its own card.
+  assert.equal((await fetch(`${base}/q/${reported.code}/quiz.json`)).status, 200);
+  for (const ip of ['10.6.0.2', '10.6.0.3']) assert.equal((await reportAs(reported, ip)).status, 200);
+  const checkingBefore = errors.length;
+  await rq.reload();
+  await rq.waitForSelector('#quiz-card .quiz-checking');
+  assert.equal(await rq.textContent('#quiz-card h2'), 'This quiz is being checked');
+  assert.equal(await rq.textContent('#quiz-card .quiz-bad'), 'Somebody has reported it, so it is hidden until it has been looked at');
+  assert.equal(await rq.locator('#quiz-card .quiz-add, #quiz-card .report-open').count(), 0);
+  assert.deepEqual(await smallOnQuiz(rq), []);
+  await shot(rq, 'web-report-checking');
+  await rp.reload();
+  await playScreen(rp, 'checking');
+  assert.equal(await rp.textContent('#play-card h2'), 'This quiz is being checked');
+  await rp.click('#lang-no');
+  assert.equal(await rp.textContent('#play-card h2'), 'Denne quizen blir sjekket');
+  await rp.click('#lang-en');
+  await shot(rp, 'web-report-checking-play');
+  assert.deepEqual(errors.splice(checkingBefore).filter((e) => !/^reporter( phone)?: Failed to load resource: the server responded with a status of 404/.test(e)), []);
+  await rp.close();
+
+  // The owner's page: nothing links to it, it asks for the password in the page, and keeps it for the tab.
+  const ownerBefore = errors.length;
+  const ad = await open('/admin/reports', { width: 1366, height: 768 }, 'owner');
+  await ad.waitForSelector('body[data-admin=locked]');
+  assert.equal(await ad.textContent('.admin-title'), 'Reported quizzes');
+  assert.equal(await ad.textContent('.admin-pass span'), 'The owner’s password');
+  assert.equal(await ad.getAttribute('#admin-pass', 'type'), 'password');
+  await ad.fill('#admin-pass', 'a guess');
+  await ad.click('.admin-lock .btn');
+  await ad.waitForSelector('.admin-lock .error');
+  assert.equal(await ad.textContent('.admin-lock .error'), 'That is not the password');
+  await shot(ad, 'web-admin-locked');
+  await ad.fill('#admin-pass', SHARE_ADMIN);
+  await ad.press('#admin-pass', 'Enter');
+  await ad.waitForSelector(`.admin-card[data-code="${reported.code}"] .admin-cover`);
+  const adCard = `.admin-card[data-code="${reported.code}"]`;
+  assert.equal(await ad.locator('.admin-card').count(), 1);
+  assert.equal(await ad.textContent(`${adCard} .admin-name`), 'Short and sweet');
+  assert.equal(await ad.textContent(`${adCard} .admin-code`), `${reported.code} · 3 reports · Hidden`);
+  assert.equal(await ad.textContent(`${adCard} .admin-reasons`), 'Offensive or explicit: 2 · Illegal or copied: 1 · Something else: 0');
+  await ad.waitForFunction((sel) => document.querySelector(sel)?.naturalWidth > 0 && document.querySelector(sel).src.startsWith('blob:'), `${adCard} .admin-cover`);
+  assert.deepEqual(await ad.$$eval('.admin-main .btn', (els) => els.filter((el) => el.getBoundingClientRect().height < 48).map((el) => el.textContent)), []);
+  assert.deepEqual(await ad.$$eval(`.admin-actions .btn`, (els) => els.map((el) => el.textContent)), ['Look at the quiz', 'Keep', 'Remove']);
+  await shot(ad, 'web-admin-list');
+  // Look at the quiz: its texts, pictures and clip, read with the password although it is hidden.
+  await ad.click(`${adCard} .admin-look-btn`);
+  await ad.waitForSelector(`${adCard} .admin-look`);
+  assert.deepEqual(await ad.$$eval(`${adCard} .admin-q-text`, (els) => els.map((el) => el.textContent)), ['What is this?', 'Whose flag is this?', 'Which tune is this?', 'One and one?']);
+  assert.equal(await ad.textContent(`${adCard} .admin-q:first-child .admin-q-answer`), 'Answer: A drawing');
+  await ad.waitForFunction((sel) => [...document.querySelectorAll(sel)].length === 2 && [...document.querySelectorAll(sel)].every((im) => im.naturalWidth > 0), `${adCard} .admin-pic`);
+  assert.equal(await ad.locator(`${adCard} audio.admin-clip`).count(), 1);
+  await shot(ad, 'web-admin-look');
+  await ad.click('#lang-no');
+  assert.equal(await ad.textContent('.admin-title'), 'Rapporterte quizer');
+  assert.equal(await ad.textContent(`${adCard} .admin-code`), `${reported.code} · 3 rapporter · Skjult`);
+  await ad.click('#lang-en');
+  // A reload keeps the tab unlocked. Keep: the quiz is off the list and everyone can read it again.
+  await ad.reload();
+  await ad.waitForSelector(adCard);
+  await ad.click(`${adCard} .admin-keep`);
+  assert.equal(await ad.textContent(`${MODAL} h2`), 'Keep this quiz?');
+  await answerModal(ad);
+  await ad.waitForSelector('.admin-none');
+  assert.equal(await ad.textContent('.admin-none'), 'No quizzes are reported');
+  assert.equal((await fetch(`${base}/q/${reported.code}/quiz.json`)).status, 200);
+  await shot(ad, 'web-admin-none');
+  // Another one, reported by three: Remove deletes it for good.
+  const worse = await makeShort(aloneQuiz);
+  for (const ip of ['10.6.1.1', '10.6.1.2', '10.6.1.3']) assert.equal((await reportAs(worse, ip, 'other')).status, 200);
+  await ad.reload();
+  await ad.waitForSelector(`.admin-card[data-code="${worse.code}"] .admin-remove`);
+  assert.equal(await ad.textContent(`.admin-card[data-code="${worse.code}"] .admin-name`), 'Two for one');
+  await ad.click(`.admin-card[data-code="${worse.code}"] .admin-remove`);
+  assert.equal(await ad.textContent(`${MODAL} h2`), 'Remove this quiz?');
+  await answerModal(ad);
+  await ad.waitForSelector('.admin-none');
+  assert.equal((await fetch(`${base}/q/${worse.code}/quiz.json`)).status, 404);
+  // Lock: the password is forgotten. And a website without a password says so instead of asking for one.
+  await ad.click('.admin-lock-btn');
+  await ad.waitForSelector('body[data-admin=locked]');
+  assert.equal(await ad.evaluate(() => sessionStorage.getItem('proquiz.admin')), null);
+  await ad.route('**/api/share/reports', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"admin-unset"}' }));
+  await ad.reload();
+  await ad.waitForSelector('body[data-admin=unset]');
+  assert.match(await ad.textContent('.admin-unset'), /^The password is not set yet\. Set it once with “npx wrangler secret put SHARE_ADMIN”/);
+  assert.equal(await ad.locator('#admin-pass').count(), 0);
+  await shot(ad, 'web-admin-unset');
+  await ad.unroute('**/api/share/reports');
+  assert.deepEqual(errors.splice(ownerBefore).filter((e) => !/^owner: Failed to load resource: the server responded with a status of 40[14]/.test(e)), []);
+  await ad.close();
+  await rq.close();
+  assert.equal((await fetch(`${base}/api/share/${reported.code}`, { method: 'DELETE', headers: { Authorization: `Bearer ${SHARE_ADMIN}` } })).status, 204);
 
   // Export one quiz: the same .proquiz.json the laptop writes, the pictures and the clip inside, made in the browser.
   const [one] = await Promise.all([ed.waitForEvent('download'), ed.click('.ed-head button:has-text("Export")')]);
