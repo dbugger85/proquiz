@@ -160,7 +160,7 @@ Three additions for 2.7.0, built the same evening as 2.6.0 was released.
 
 **2026-12-10, v2.7.2.** The owner found the Play alone panel "very purple" and asked for a more glass-like look. The panel is now dark frosted glass with a soft stage light (`.play-team.phone-team` at the end of style.css); the answer tiles keep their colours, and the name field and share buttons are glass too. Also saved: `docs/dev/spelling-plan.md` (anagram and spelling questions, waiting for the owner's answers).
 
-## Spelling questions and short links with pictures (planned with Fable, approved 2026-12-10) — built 2026-12-11, not released
+## Spelling questions and short links with pictures (planned with Fable, approved 2026-12-10) — built 2026-12-11, released as v2.8.0
 
 Two features built side by side on 2026-12-11, one build agent per step; the decisions and every step's notes are in `spelling-plan.md` and `shortlink-plan.md`.
 
