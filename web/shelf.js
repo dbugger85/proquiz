@@ -4,21 +4,27 @@
 // it names), the sender's and the website's limits are counted, a free code is drawn, and the quiz's own object
 // (web/share.js) is made. What is kept: a row per shared quiz (code, bytes, when it ends), counters per sender and
 // per day, and each day's secret. A sender is `sha256(IP address + that day's secret)`, forgotten after two days;
-// the IP address itself is never stored.
+// the IP address itself is never stored (an IPv6 address counts as its network, senderOf() in lib/shortlink.js).
 //
 // The limits (decision 9): one sender 20 links an hour, 60 a day and 200 MB a day; everybody 1 GB a day; all
 // shared quizzes together SHARE_BUDGET (4 GB of Cloudflare's free 5), where the last 200 MB take only quizzes
 // without pictures and clips, so a short link can still be made when the pictures no longer fit.
+//
+// Tries are counted too, refused ones included, but only in memory (nothing is written for a refused request):
+// after TRIES_PER_LINK times its links an hour a sender is answered `share-busy` unread until the hour is over,
+// so nobody can keep this one object busy checking big quizzes that will never be kept.
 
 import { DurableObject } from 'cloudflare:workers';
 import { newKey } from '../lib/room.js';
 import { FORMAT_VERSION } from '../lib/fileformat.js';
-import { SHARE_DAYS, DAY_MS, SHARE_BUDGET, checkShare, newShareCode, shareExpiry } from '../lib/shortlink.js';
+import { SHARE_DAYS, DAY_MS, SHARE_BUDGET, checkShare, newShareCode, shareExpiry, senderOf } from '../lib/shortlink.js';
 import { readUpTo } from './serve.js';
 
 export const MAX_SHARE_BODY = 700 * 1024; // the body of POST /api/share: the quiz (600 KB at most) and its file list
 export const SHARE_PER_HOUR = 20; // links one sender may make
 export const SHARE_PER_DAY = 60;
+export const TRIES_PER_LINK = 10; // tries an hour, refused ones included: this many for each link the sender may make (200)
+const MAX_TRIERS = 5000; // senders whose tries are remembered at a time
 export const SENDER_BYTES_PER_DAY = 200 * 1024 * 1024;
 export const ALL_BYTES_PER_DAY = 1024 * 1024 * 1024; // everybody together
 export const TEXT_RESERVE = 200 * 1024 * 1024; // the end of the budget, for quizzes without files
@@ -38,6 +44,8 @@ export class Shelf extends DurableObject {
     this.perHour = Number(env.SHARE_PER_HOUR) || SHARE_PER_HOUR;
     this.budget = Number(env.SHARE_BUDGET_BYTES) || SHARE_BUDGET;
     this.reserve = Math.min(TEXT_RESERVE, Math.floor(this.budget / 2));
+    this.tries = { hour: 0, n: new Map() }; // this hour's tries per sender, in memory only
+    this.kept = null; // { day, secret }: the day's secret, read once
     this.sql.exec('CREATE TABLE IF NOT EXISTS shares (code TEXT PRIMARY KEY, bytes INTEGER NOT NULL, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS senders (who TEXT NOT NULL, hour INTEGER NOT NULL, day INTEGER NOT NULL, n INTEGER NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY (who, hour))');
     this.sql.exec('CREATE TABLE IF NOT EXISTS days (day INTEGER PRIMARY KEY, bytes INTEGER NOT NULL)');
@@ -51,17 +59,37 @@ export class Shelf extends DurableObject {
   // The day's secret, made the first time it is needed; older days' secrets go, and with them any way of telling
   // which address a counter belonged to.
   secret(day) {
+    if (this.kept?.day === day) return this.kept.secret;
     const k = `secret:${day}`;
-    const have = this.one('SELECT v FROM meta WHERE k = ?', k);
-    if (have) return have.v;
-    const v = hex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
-    this.sql.exec("DELETE FROM meta WHERE k LIKE 'secret:%'");
-    this.sql.exec('INSERT INTO meta (k, v) VALUES (?, ?)', k, v);
+    let v = this.one('SELECT v FROM meta WHERE k = ?', k)?.v;
+    if (!v) {
+      v = hex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+      this.sql.exec("DELETE FROM meta WHERE k LIKE 'secret:%'");
+      this.sql.exec('INSERT INTO meta (k, v) VALUES (?, ?)', k, v);
+    }
+    this.kept = { day, secret: v };
     return v;
+  }
+
+  // One more try by this sender this hour: true when it is one too many (then the request is not even read).
+  tooMany(who, now) {
+    const hour = Math.floor(now / HOUR_MS);
+    if (this.tries.hour !== hour || this.tries.n.size > MAX_TRIERS) this.tries = { hour, n: new Map() };
+    const n = (this.tries.n.get(who) ?? 0) + 1;
+    this.tries.n.set(who, n);
+    return n > this.perHour * TRIES_PER_LINK;
   }
 
   // `POST /api/share` (the only request that comes here; the Worker put the sender's address in `x-proquiz-ip`).
   async fetch(req) {
+    const now = Date.now();
+    const day = Math.floor(now / DAY_MS);
+    const sender = senderOf(req.headers.get('x-proquiz-ip'));
+    const who = hex(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${sender}|${this.secret(day)}`))).slice(0, 32);
+    if (this.tooMany(who, now)) {
+      await readUpTo(req, 0);
+      return json({ error: 'share-busy' }, 429, { 'Retry-After': String(Math.max(1, Math.ceil(((Math.floor(now / HOUR_MS) + 1) * HOUR_MS - now) / 1000))) });
+    }
     if (Number(req.headers.get('Content-Length')) > MAX_SHARE_BODY) {
       await readUpTo(req, 0);
       return json({ error: 'share-too-big' }, 413);
@@ -75,9 +103,6 @@ export class Shelf extends DurableObject {
       const code = typeof err?.code === 'string' ? err.code : 'not-a-quiz'; // not JSON at all: not a quiz
       return json({ error: code }, STATUS[code] ?? 400);
     }
-    const now = Date.now();
-    const day = Math.floor(now / DAY_MS);
-    const who = hex(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${req.headers.get('x-proquiz-ip') ?? ''}|${this.secret(day)}`))).slice(0, 32);
     // From here to the row being in, nothing waits: two requests at once can't both take the last place.
     const taken = this.take(share, who, Date.now());
     if (taken.refused) return taken.refused;

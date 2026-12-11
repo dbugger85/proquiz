@@ -4,6 +4,8 @@ Status: **approved 2026-12-10, built the same day (Steps 1–8), not committed, 
 
 **Progress:** Steps 1–6 built (2026-12-10): one sample per quiz type with the twin swap, `lib/sharelink.js`, `public/js/share.js`, Share and Import in the editor, the website's `/quiz` page, the front page's two buttons, My quizzes, the lobby's and the editor's welcome, and Share / WhatsApp / Copy for the join link and the TV link. Step 7 (hosting from a phone) and Step 8 (docs, the full test runs) built the same day. What is left is the owner's: the real-phone list under Step 8 (also in PLAN.md), then commit, release and `npm run web:deploy`. Build notes are at the end of this file.
 
+**2026-12-11:** the Share window now offers a **short link** first (kept on the website for 90 days, with pictures and clips; `shortlink-plan.md`), and the long link described here sits under **Other ways to send it**, unchanged, as the way that stores nothing and works without internet. "Nothing is stored on any server" below is still true for the long link, the file and the challenge.
+
 ## For the owner: what you get
 
 1. **Making a quiz is easy to find.** The website's front page gets a second button, **Make a quiz**, next to **Host a game**. The host screen gets a **My quizzes** button in the top bar. Until you have a quiz of your own, the lobby and the editor show a small welcome with three ways in: **Write it yourself**, **Let an AI write it**, **Open a quiz someone sent you**.

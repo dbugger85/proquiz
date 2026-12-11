@@ -159,3 +159,29 @@ Three additions for 2.7.0, built the same evening as 2.6.0 was released.
 
 
 **2026-12-10, v2.7.2.** The owner found the Play alone panel "very purple" and asked for a more glass-like look. The panel is now dark frosted glass with a soft stage light (`.play-team.phone-team` at the end of style.css); the answer tiles keep their colours, and the name field and share buttons are glass too. Also saved: `docs/dev/spelling-plan.md` (anagram and spelling questions, waiting for the owner's answers).
+
+## Spelling questions and short links with pictures (planned with Fable, approved 2026-12-10) — built 2026-12-11, not released
+
+Two features built side by side on 2026-12-11, one build agent per step; the decisions and every step's notes are in `spelling-plan.md` and `shortlink-plan.md`.
+
+**Spelling questions for the Quick quiz.** The owner's words: "add anagrams and other spelling questions as a question type for quick quiz" and "For anagrams, it should fade out each letter used when player types". The owner approved all seven recommended answers (tap letter tiles, all three kinds, one try, no accent folding, the game picks the hidden letters, a plain typing field when phones get no question text, AI adds spelling questions only when asked).
+
+- **Three kinds:** `anagram` (the letters mixed up), `gaps` (missing letters, about half hidden by the game) and `spell` (type the answer). File fields `answer`, `accept` (up to 5 other spellings) and `scramble` (an anagram's letters as the maker saw them); no `options` and no `correct`, so a forgotten branch shows nothing instead of the answer. The format number stays 1; an older ProQuiz marks such a question as broken and drops its answer on import.
+- **Rules** (`lib/spelling.js`, `lib/quick.js`): letters are compared exactly (Å is not A), case, spaces and hyphens ignored; the answer, the other spellings and every translation count; one try, all or nothing, the usual speed points; at least 30 seconds. One seeded number per question (`state.q.mix`) decides the shuffle, so undo, resume and every language agree.
+- **Screens:** phones and `/play` get letter tiles that fade as they are used (56px, 48px above 12 letters), or a typing field; the TV shows the places and the letters, then the word filling in letter by letter; the host has the word all along, and at the result what the wrong players typed. The editor has three more kind pills, a preview with **Shuffle again** and "Other spellings that count"; each Quick sample got one anagram (16 questions now).
+- **AI and the skill:** only when asked (the tick **Spelling questions too**; a "when asked" section in the skill). `npm run skill` was run; the new zip must be uploaded to claude.ai.
+- **Who sees what:** the word never leaves the host before `result`. Checked again in the finishing review (the three views, the hub, the pages): nothing found. A phone without question texts gets no letters and no word, not even at the result.
+
+**Short links with pictures.** The owner chose the direction on 2026-12-10: short links, kept on the website for 90 days, with pictures and sound clips, in one release, and said yes to creating the free storage on Cloudflare. The four open questions were settled with the recommended answers while the owner slept.
+
+- **What it is:** **Make a short link** in the Share window puts the quiz and its files on the website behind an 8-character code: `/q/<CODE>` opens it, `/p/<CODE>` plays it alone with its pictures and clips, a challenge is the score after the `#`. Kept 90 days, and an open in the last 60 pushes the end out. **Stop sharing this link** removes it. The long link and the file are under **Other ways to send it**, unchanged.
+- **The principle that changed:** the website now stores something, but only a quiz somebody pressed the button for. No accounts, no list, no search, `noindex`.
+- **Storage:** Durable Object SQLite (not KV, as first said): `Shelf` (the bookkeeping and the limits) and `Share` (one quiz, its files in 1 MiB pieces); migration `v2`, nothing made by hand.
+- **Limits:** a quiz 600 KB, a file 8 MB, 24 MB and 150 files per quiz; one sender 20 links an hour, 60 and 200 MB a day; everybody 1 GB a day and 4 GB stored (the last 200 MB only for quizzes without files).
+- **The laptop:** the editor page itself calls the website (CORS for localhost origins only), on the host's press, never in a game: the fifth exception to "nothing from the internet".
+- **The finishing review (Step 5)** read the storage, the routes and the pages for who can read what, uploads without a press, writes for an unknown code, sizes, the Origin rule, the file headers and untrusted text. Two fixes: an IPv6 address now counts as its network (the first 64 bits), because a home or a phone has that whole network and was a new sender with every address (`senderOf()` in `lib/shortlink.js`); and tries are counted too, in memory, so a sender is answered `share-busy` unread after 200 tries an hour (`web/shelf.js`). Decided and written down, not changed: reading a link is not limited (web.md "Limits").
+
+**Tests at the end (2026-12-11):** see the two plans' last notes for the exact numbers.
+
+**Waiting for the owner:** the release and the deploy (website first, never during a game); upload the new skill zip; and the real-device list in `PLAN.md`.
+

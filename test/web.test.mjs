@@ -1055,6 +1055,27 @@ test('short links: one sender makes only so many an hour (`share-busy`), others 
   for (const s of made.slice(1)) assert.equal((await dropShare(s)).status, 204);
 });
 
+test('short links: tries are counted too: after ten times its links an hour a sender is refused unread, and an IPv6 home network is one sender', async () => {
+  const ip = newSender();
+  // Refused tries cost the sender no link (the test above), but there is an end to them.
+  for (let i = 0; i < SHARE_PER_HOUR * 10; i++) assert.deepEqual(await errorOf(await postShare({}, { ip })), [400, 'not-a-quiz'], `try ${i + 1}`);
+  const busy = await postShare({ set: textQuiz() }, { ip });
+  assert.deepEqual(await errorOf(busy), [429, 'share-busy'], 'a good quiz is not read either');
+  const wait = Number(busy.headers.get('retry-after'));
+  assert.ok(wait >= 1 && wait <= 3600, `Retry-After ${wait}`);
+  // A body that is too big is thrown away unread as well, and the connection survives it.
+  assert.deepEqual(await errorOf(await postShare(JSON.stringify({ pad: 'x'.repeat(720 * 1024) }), { ip })), [429, 'share-busy']);
+  const other = await makeShare({ set: textQuiz() }); // somebody else is not held up
+  assert.equal((await dropShare(other)).status, 204);
+  // Every address of one IPv6 network (its first 64 bits) is the same sender.
+  const net = `2001:db8:77:${(++senders).toString(16)}`;
+  const made = [];
+  for (let i = 0; i < SHARE_PER_HOUR; i++) made.push(await makeShare({ set: textQuiz() }, { ip: `${net}:${i + 1}::${i + 9}` }));
+  assert.deepEqual(await errorOf(await postShare({ set: textQuiz() }, { ip: `${net}:aaaa:bbbb:cccc:dddd` })), [429, 'share-busy']);
+  made.push(await makeShare({ set: textQuiz() }, { ip: `2001:db8:78:${senders.toString(16)}::1` })); // the network next door
+  for (const s of made) assert.equal((await dropShare(s)).status, 204);
+});
+
 test('short links: a full shelf takes no more pictures (`share-full`), but a quiz without files still gets a link', async () => {
   // 6 MiB here, the last half for quizzes without files: two quizzes that each say 2 MiB of pictures don't both fit.
   const a = await coverQuiz(bigPng(2 * 1024 * 1024));

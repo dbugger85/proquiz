@@ -18,6 +18,7 @@ import {
   SHARE_FILE,
   newShareCode,
   normalizeShareCode,
+  senderOf,
   shortCodeOf,
   quizAddress,
   playAddress,
@@ -259,6 +260,24 @@ test("a stranger's name in a challenge comes out as one short line of plain text
 });
 
 // ----- lifetime -----
+
+test('senderOf: an IPv4 address is one sender, an IPv6 address counts as its network', () => {
+  assert.equal(senderOf('203.0.113.7'), '203.0.113.7');
+  assert.equal(senderOf(' 203.0.113.7 '), '203.0.113.7');
+  assert.equal(senderOf('::ffff:203.0.113.7'), '203.0.113.7', 'an IPv4 address written as IPv6');
+  // Every address of one home network (the first 64 bits) is the same sender, however it is written.
+  const home = senderOf('2001:db8:85a3:1:1111:2222:3333:4444');
+  assert.equal(home, '2001:db8:85a3:1::/64');
+  assert.equal(senderOf('2001:0DB8:85A3:0001::9'), home);
+  assert.equal(senderOf('2001:db8:85a3:1:ffff:ffff:ffff:ffff'), home);
+  assert.notEqual(senderOf('2001:db8:85a3:2::9'), home, 'the network next door is somebody else');
+  assert.equal(senderOf('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(senderOf('::1'), '0:0:0:0::/64');
+  assert.equal(senderOf('fe80::1:2:3:4:5'), 'fe80:0:0:1::/64');
+  assert.equal(senderOf(''), '');
+  assert.equal(senderOf(null), '');
+  assert.equal(senderOf(undefined), '');
+});
 
 test('a shared quiz lives 90 days, and an open pushes the end out only in the last 60', () => {
   const now = Date.UTC(2026, 11, 11);

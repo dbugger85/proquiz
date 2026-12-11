@@ -6,6 +6,7 @@ Planned with Fable on 2026-10-15; the owner accepted every recommended default t
 
 - Hosting: **Cloudflare Workers + Durable Objects, free plan** (one Durable Object per game room); the pages are Workers static assets.
 - **No accounts.** Quizzes, pictures and clips live only in the host's browser (IndexedDB, `navigator.storage.persist()`). The server keeps a game in memory while it is played and stores nothing, not even counts.
+  - **Changed 2026-12-11 (short links, `shortlink-plan.md`):** a quiz the host makes a short link for is now stored on the website for 90 days, with its pictures and clips, only on that press. It is the one thing stored; a room still stores nothing, and there are still no accounts. How it works: `web.md` "Short links".
 - `.proquiz.json` import/export in the browser, same format as today (`docs/file-format.md`), so files move freely between laptop and website.
 - Players and the TV join with a room code (and QR). The host is recognised by a secret key kept in the host's browser.
 

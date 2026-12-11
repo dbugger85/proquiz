@@ -1,8 +1,8 @@
 # Spelling questions for the Quick quiz: plan
 
-Status: **approved 2026-12-10** with all seven recommended answers (tap letter tiles, all three kinds, one try, no accent folding, the game picks the hidden letters, a plain typing field when phones get no question text, AI adds spelling questions only when asked). Being built. Owner's words: "add anagrams and other spelling questions as a question type for quick quiz" and "For anagrams, it should fade out each letter used when player types".
+Status: **built 2026-12-11 (Steps 1–6), not released.** Approved 2026-12-10 with all seven recommended answers (tap letter tiles, all three kinds, one try, no accent folding, the game picks the hidden letters, a plain typing field when phones get no question text, AI adds spelling questions only when asked). Owner's words: "add anagrams and other spelling questions as a question type for quick quiz" and "For anagrams, it should fade out each letter used when player types".
 
-**Progress:** Step 1 (rules and file format, no screens) built 2026-12-10: `npm test` (378), `e2e:quick`, `e2e:play` and `e2e:board` pass. Step 2 (phone and Play alone) built 2026-12-11: `npm test` (400), `e2e:quick`, `e2e:play` and `e2e:board` pass. Step 3 (TV and host) built 2026-12-11: `npm test` (400), `e2e:quick` and `e2e:single` pass. Step 4 (editor and samples) built 2026-12-11: `npm test` (400), `e2e:quick`, `e2e:board`, `e2e:play`, `e2e:single`, `e2e:brand` and `e2e:remote` pass. Step 5 (AI and the Claude skill) built 2026-12-11: `npm test` (406), `e2e:quick` and `e2e:board` pass, and `npm run skill` was run (the owner must upload the new `dist/proquiz-skill.zip` to claude.ai). Steps 1–4 are pushed; step 5 is not committed. Next: Step 6 (finish). Build notes, with every deviation and the exact shapes the next steps need, are at the end of this file.
+**Progress:** Step 1 (rules and file format, no screens) built 2026-12-10: `npm test` (378), `e2e:quick`, `e2e:play` and `e2e:board` pass. Step 2 (phone and Play alone) built 2026-12-11: `npm test` (400), `e2e:quick`, `e2e:play` and `e2e:board` pass. Step 3 (TV and host) built 2026-12-11: `npm test` (400), `e2e:quick` and `e2e:single` pass. Step 4 (editor and samples) built 2026-12-11: `npm test` (400), `e2e:quick`, `e2e:board`, `e2e:play`, `e2e:single`, `e2e:brand` and `e2e:remote` pass. Step 5 (AI and the Claude skill) built 2026-12-11: `npm test` (406), `e2e:quick` and `e2e:board` pass, and `npm run skill` was run (the owner must upload the new `dist/proquiz-skill.zip` to claude.ai). Steps 1–5 are pushed. Step 6 (finish: the review of "answer never before result", the docs and the full test runs) done 2026-12-11, not committed; its note is the last one in this file. Build notes, with every deviation and the exact shapes the next steps need, are at the end of this file.
 
 ## For the owner, in plain language
 
@@ -259,3 +259,16 @@ How it plays:
 - `README`, `PLAN.md`, `history.md`, `CLAUDE.md` (the AI paragraph could name the spelling tick) are untouched.
 
 **Tests added:** five "spelling: …" tests in `test/aiquiz.test.js`; in `test/skill.test.js` the letter-counting test, the `bad-letters` copies in `broken()`, four fixture cases in `test/fixtures/skill-cases.json` (good with `words`, two letter traps, the untyped answer) and the summary lines; the tick and two spelling questions in the AI reply in `test/e2e-quick.mjs` (`quick-editor-ai-dialog-spelling.png`).
+
+### Step 6 (2026-12-11): finish
+
+**Read through for "the answer never before the result":** `quickDisplayView()`, `quickPhoneView()`, `quickHostView()` and `puzzleFor()` in `lib/quick.js`, `lib/spelling.js`, what `lib/hub.js` passes on, and the pages (`display.js`, `phone.js`, `quickparts.js`, `host.js`). The TV and the phones get `slots` and `letters` from `open` and `answer` only when `settled()`; `keys`, `mix`, `accept`, `scramble` and the other players' typing never leave the host; a phone without the question texts gets no letters and no word at all. The mixed-up row is never the word itself (`scramble()`), except where it can't be helped (a translated word of one letter, or of one letter repeated: a translation's letters are not checked, step 5's note 10). In single-screen mode the host page shows the TV view until the host presses H, as for every other kind. Typed text is put on the page as text. **Nothing to fix.** The tests that hold it: "spelling: who sees what" and "a phone without the question texts" in `test/quick.test.js` (every phase, seven seeds, texts on and off, three languages).
+
+**Tests at the end:** `npm test` 407 pass; `npm run e2e` all nine suites pass (10 min 37 s; `e2e:quick` and `e2e:play` are about 3 minutes each now); `npm run test:web` 33 pass; `npm run e2e:web` passes. No suite needed a second run. Screenshots looked at: the tiles fading on a phone, the TV at the result, the host's result with a wrong answer, the editor's anagram dialog, the single-screen TV view.
+
+**Docs:** `CLAUDE.md` (the Quick quiz and AI paragraphs, the map row, the test timings), `README.md` (the six kinds, the editor, the AI tick, the skill), `PLAN.md`, `history.md`, `claude-plan.md` (the by-hand check "a quiz with anagrams").
+
+**Seen, not changed** (as steps 4 and 5 noted): the section card's button says "+ Add a question" and some older hints end with a full stop; the owner's rules say no plus and no final full stop.
+
+**For the release notes:** older versions can't play spelling questions and drop their answers on import; the skill zip must be uploaded again.
+

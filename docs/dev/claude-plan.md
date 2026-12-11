@@ -120,6 +120,9 @@ All Python cases go through one process (a `--cases` batch mode in `--json` form
 By hand, with the owner, before it counts as done (the copying risk cannot be unit-tested):
 - Claude Code: "make me a quiz about X" for a board and a Quick quiz. The link opens `/quiz` and Add to my quizzes works.
 - claude.ai in a browser and the phone app: the same, plus one large quiz (6 × 6 with round 2) and one with a translation. Tap the link each time. Note any link that fails and its length.
+- Since 2026-12-11 (spelling questions, `spelling-plan.md` step 5; upload the new `dist/proquiz-skill.zip` first): ask Claude for "a quiz with anagrams". The link opens, the quiz is a Quick quiz, the anagram questions show their word in the editor, and a quiz asked for without mentioning spelling has none.
+
+**2026-12-11:** the skill still makes long links only, on purpose (`shortlink-plan.md` decision 14: claude.ai's sandbox may not reach the website). The "nothing is stored anywhere" lines in this file are still true for what the skill makes; the website itself now stores quizzes that a host makes a short link for.
 
 ## Build steps (one build agent, in this order)
 

@@ -23,7 +23,7 @@ A party quiz for the people in the room. A laptop runs the game, a TV shows it, 
 ### Quick quiz
 
 - Questions in **sections**, like rounds in a pub quiz, each starting with a title card on the TV.
-- 2 to 4 answers per question (or true or false). Three kinds of question: **pick one**, **tick all that are right** and **put in order**.
+- 2 to 4 answers per question (or true or false). Six kinds of question: **pick one**, **tick all that are right** and **put in order**, and three where the players spell a word: **anagram**, **missing letters** and **type the answer**.
 - The faster a right answer, the more points (1000 down to 500). A question can count double, or for no points. An optional streak bonus rewards right answers in a row.
 - After every question the TV shows how many picked each answer and who was fastest, then an animated **top 5**. A **podium** at the end.
 - The question and answers can show on the phones too, so nobody has to look at the TV.
@@ -136,6 +136,10 @@ A quiz can be read in more than one language at the same time. The TV always sho
   - **Pick one:** type 2 to 4 answers and tick **Right** next to the right one. You can tick several if any of them counts: players still pick one. Not every answer can be right. For a true-or-false question, leave answers 3 and 4 empty.
   - **Tick all that are right:** tick every right answer. Players tick the ones they think are right and press **Submit answers**; only exactly the right ones score. Every answer may be right.
   - **Put in order:** write at least 3 answers in the right order, the first at the top, and say which way in the question ("oldest to newest"). The game shuffles them; players tap them in order and submit. Only the whole order scores.
+  - **Anagram:** type the word. The TV and the phones show its letters mixed up, and players tap the letters in the right order; each letter fades as it is used. You see the mixed-up letters at once and can press **Shuffle again**.
+  - **Missing letters:** type the word. The game hides about half of its letters, and players tap the missing ones into the holes.
+  - **Type the answer:** type the word. Players get no letters and type it with their keyboard, from your clue, picture or sound clip.
+  - For the three spelling kinds: one try, and capital letters, spaces and hyphens don't matter, but the letters must be exact (Å is not A, é is not e). Add **Other spellings that count** with commas between. An anagram or missing-letters word has 3 to 20 letters. These questions get at least 30 seconds unless you set the time yourself. Older ProQuiz versions can't play them: update first.
   - Don't say in the question how many answers are right: the TV and the phones tell the players what kind of question it is.
 - Each question can have its own time, **Normal**, **Double** or **No points**, a picture and a sound clip (with the same trim bar as a board quiz). A picture can appear slowly here too (**Show the picture slowly**, then **Pixels** or **Blur**): it starts hidden when the answers open and is clear when the time to answer is up, so a quick guess from a blurry picture earns more points.
 - Use ▲ and ▼ to change the order of questions and sections, and × to remove one. **Add a question** and **Add a section** are under them.
@@ -152,7 +156,7 @@ In a question, click **Find a song clip** next to **Choose a file** under the so
 
 In the editor, click **Make questions with AI**. Under **Kind of quiz** at the top, choose **Board quiz** or **Quick quiz (multiple choice)** and its size, since that decides how many topics to write:
 - For a board quiz, the board size, the final question and a round 2 (with its own topics if you like).
-- For a quick quiz, the number of sections and questions per section.
+- For a quick quiz, the number of sections and questions per section. Tick **Spelling questions too** if you want anagrams, missing letters and type-the-answer questions among them (about one in four); without the tick the AI writes none.
 
 Then type the topics (one per line; each becomes a category, or a section in a quick quiz; the hint under the box says how many), add example questions if you like, and choose the difficulty (kids 5–9, easy, medium, hard or expert) and the language.
 
@@ -164,7 +168,7 @@ For a quick quiz the request asks the AI to say the kind of every question: pick
 
 ### Ask Claude for a quiz (the ProQuiz skill)
 
-With the ProQuiz skill, you just ask Claude, for example "make me a Quick quiz about the 80s, 15 questions". Claude writes the quiz, checks it with ProQuiz's own rules and answers with a quiz link. Tap the link and press **Add to my quizzes**, or send it to someone. Board quizzes, Quick quizzes (including put-in-order questions) and translations all work; pictures and sound you add in the editor afterwards. **Check every answer: AI can get facts wrong.**
+With the ProQuiz skill, you just ask Claude, for example "make me a Quick quiz about the 80s, 15 questions". Claude writes the quiz, checks it with ProQuiz's own rules and answers with a quiz link. Tap the link and press **Add to my quizzes**, or send it to someone. Board quizzes, Quick quizzes (including put-in-order questions, and anagrams and other spelling questions when you ask for them) and translations all work; pictures and sound you add in the editor afterwards. **Check every answer: AI can get facts wrong.**
 
 - **Claude Code:** from a copy of this repository, run `npm run skill`. It installs the skill for you.
 - **claude.ai and the Claude phone app:** `npm run skill` also makes `dist/proquiz-skill.zip`. Upload it once at claude.ai under **Customize → Skills → Add**, and make sure **Code execution** is on (**Settings → Capabilities**). The phone app then has it too.
@@ -179,9 +183,14 @@ Download the file, then click **Import** in the editor:
 
 Click **Share** next to one of your quizzes in the editor to send it to someone.
 
-- **Send a link:** the whole quiz is packed into the link itself, so nothing is stored anywhere. Share it from your phone's share menu, with the **WhatsApp** button, or with **Copy link**. Whoever opens it sees "You got a quiz" and taps **Add to my quizzes**. Pictures and sound clips don't fit in a link, so a quiz that has them is sent as a text-only copy, and ProQuiz lists the questions that had one. Anyone with the link can read the questions and the answers.
+- **Make a short link:** press **Make a short link** and you get a short address like `proquiz.dbugger85.workers.dev/q/K7M2XQ4R`, with the quiz's pictures and sound clips. Share it from your phone's share menu, with the **WhatsApp** button, or with **Copy link**. Whoever opens it sees "You got a quiz" and taps **Add to my quizzes**.
+  - The quiz is kept on the ProQuiz website for 90 days, and every time someone opens the link it is kept longer. Nothing is sent before you press the button. **Stop sharing this link** removes it at once.
+  - Anyone with the link can read the questions and the answers. There is no list of shared quizzes and no search.
+  - One quiz can have up to 24 MB of pictures and sound (8 MB per file); big photos are made smaller for the link, and your own quiz is not changed. A bigger quiz gets a short link without its pictures, or goes as a file.
+  - The laptop program needs internet at the moment you press the button (and when you import a short link). Nothing else in it uses the internet for this.
+- **Other ways to send it** (under the short link): the **long link** packs the whole quiz into the link itself, so nothing is stored anywhere and it never expires. Pictures and sound clips don't fit in it, so a quiz that has them is sent as a text-only copy, and ProQuiz lists the questions that had one. It is also what you get when there is no internet.
 - **Send the file:** the file has everything, pictures and clips too. **Share the file** where your phone allows it, otherwise **Download the file** and attach it yourself.
-- **Got a quiz from someone?** Open the link, or click **Import** in the editor and choose the file or paste the link.
+- **Got a quiz from someone?** Open the link, or click **Import** in the editor and choose the file or paste the link (short or long).
 
 ### Play alone and challenge a friend
 
@@ -189,11 +198,11 @@ A **Quick quiz** you got as a link can be played by yourself: tap **Play it your
 
 - At the end you see for example "You got 12 of 15" and your points. Type your name if you like and send the score with **Share**, **WhatsApp** or **Copy link**: "I got 12 of 15 on Julebord 2026. Can you beat me?"
 - Your friend opens the link, sees your score, plays the same quiz and is told who won. Most right answers wins; with the same number, the points decide (faster answers give more). Then they can send their score back.
-- Nothing is stored anywhere: the quiz, the name and the score travel inside the link. So a score can be faked, and anyone can play twice. It is for fun between friends.
-- A link has no pictures or sound clips, so questions that need one are left out, and the start screen says how many.
+- Nothing is stored for a challenge: the name and the score travel inside the link. So a score can be faked, and anyone can play twice. It is for fun between friends.
+- **A short link is played with everything:** its pictures, slowly appearing pictures and sound clips, and no question is left out. A long link has no pictures or sound clips, so questions that need one are left out, and the start screen says how many.
 - **Your own quizzes are played with everything.** On the website's front page, **Play alone** lists the Quick quizzes kept in your browser (and the sample). A quiz you pick there is played from your own device, so you get its cover, its pictures (also the slowly appearing ones) and its sound clips, and no question is left out. A sound clip has a **Play the sound again** button. Nothing is sent anywhere.
 - In the editor, the **Share** window of a Quick quiz has **Try it yourself**, which plays your quiz the same way in a new tab. Board quizzes can't be played alone (someone has to judge the answers).
-- A challenge is still a link without pictures. If your quiz has picture or sound questions, your friend only gets the other questions, and the challenge carries your score on those. The end screen tells you so.
+- A challenge from one of your own quizzes is a link without pictures, unless you have made a short link for the quiz (with its pictures): then the challenge uses that, and your friend gets every question. Otherwise, if your quiz has picture or sound questions, your friend only gets the other questions, and the challenge carries your score on those. The end screen tells you so.
 - You get the same background music as in a real game. The speaker button at the top turns the music and the sound effects off and on.
 - If the quiz has a **link at the end**, it shows as a button on the end screen.
 
@@ -340,7 +349,7 @@ ProQuiz remembers the choice. Next time, the internet address is made again when
 ProQuiz also runs as a website, so nobody has to download anything: open it in a browser on the laptop, and everyone else types a six-letter **room code** on their phone (or scans the QR code). The TV page is opened with the same code. It works the same as the program on the laptop, with the same quizzes, the same two ways to play and the same editor. The address is **[proquiz.dbugger85.workers.dev](https://proquiz.dbugger85.workers.dev)**.
 
 **Good to know:**
-- **Your quizzes stay in your browser.** There are no accounts: the quizzes you make, their pictures and clips, and your logo and colours are kept by the browser on the computer you host from, and the website keeps nothing about you. Open the editor in the same browser next time and they are there. Another computer, or another browser, starts empty.
+- **Your quizzes stay in your browser.** There are no accounts: the quizzes you make, their pictures and clips, and your logo and colours are kept by the browser on the computer you host from, and the website keeps nothing about you. The one thing it stores is a quiz you make a **short link** for (see [Share a quiz](#share-a-quiz)). Open the editor in the same browser next time and they are there. Another computer, or another browser, starts empty.
 - **Make a backup now and then.** Use **Export all quizzes** in the editor (the same file as on the laptop, so it also opens in the laptop version and the other way round). ProQuiz reminds you when it has been a month, or when the browser won't promise to keep its storage. The logo and colours aren't in that file: in a new browser, choose them again.
 - **Safari** (iPhone, iPad, Mac) throws away a website's storage after **7 days** without a visit. If you host from Safari, export your quizzes after editing them, or use another browser on the laptop.
 - A picture or clip can be at most 8 MB, and a quiz's pictures and clips together at most 48 MB. Big photos are shrunk when you add them, so this rarely matters.
