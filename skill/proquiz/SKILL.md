@@ -15,8 +15,8 @@ Files in this skill's folder:
 
 ## Steps
 
-1. **Settle what to make** from the request. Ask only when the topic is missing.
-   - Kind: a **board quiz** unless the user says multiple choice, Kahoot-style, "quick" or Quick quiz. Then make a **Quick quiz**.
+1. **Settle what to make** from the request. Ask when the topic is missing, and ask about the kind when it isn't clear (both in one question if both are missing).
+   - Kind: a **board quiz** when the user says Jeopardy-style, board, categories or points. A **Quick quiz** when they say Kahoot-style, multiple choice, options, "quick", Quick quiz, or ask for spelling questions or anagrams. If the request says neither, ask before writing anything: "Jeopardy-style (a board of categories, answers said out loud) or Kahoot-style (multiple choice on the phones)?" Ask this once and in the user's language. If you have no way to ask, make a board quiz.
    - Size, when the user names none: a board of 5 categories with 5 questions each and a final, or a Quick quiz of 3 sections with 5 questions each. A round 2 only when asked for.
    - Difficulty: medium, unless the user says otherwise or names the players (children, experts and so on). The levels are in `format.md`.
    - Language: the language the user writes in, unless they ask for another. Set `"lang"` to its code.
