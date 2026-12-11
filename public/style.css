@@ -9667,3 +9667,21 @@ body.glass .tv-end-link {
   --s: min(13vh, calc((var(--w) - (var(--n) - 1) * var(--gap)) / var(--n)));
   --l: min(12vh, calc((var(--w) - (var(--m) - 1) * 1.2vh) / var(--m)));
 }
+
+/* "Share with friends" on the You got a quiz page (quiz.js friendsBox) */
+.quiz-card .quiz-friends {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.6rem;
+}
+.quiz-card .quiz-friends h3 {
+  margin: 0;
+}
+.quiz-card .quiz-friends-make {
+  width: 100%;
+  min-height: 48px;
+}
+.quiz-card .quiz-friends .share-address {
+  overflow-wrap: anywhere;
+  margin: 0;
+}

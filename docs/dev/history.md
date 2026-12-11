@@ -216,7 +216,7 @@ Microsoft Teams flagged the link to the website as unsafe when the owner shared 
 
 **Waiting for the owner:** the zone active on Cloudflare, the export, the deploy, the skill zip uploaded again, and a release.
 
-## Play links and "Only for playing" (owner, 2026-12-11) — built 2026-12-11, not committed, not deployed
+## Play links and "Only for playing" (owner, 2026-12-11) — built 2026-12-11, released as v2.10.0
 
 **The owner's words:** "How do I share it in a way that does not show the questions?" The answer was already there (the address with `/p/` plays the quiz and never shows the quiz itself), but nothing in the Share window said so. "Yes, since this is not intuitive": a clear play link, and a setting so a shared quiz can only be played, never added.
 
@@ -229,3 +229,12 @@ Microsoft Teams flagged the link to the website as unsafe when the owner shared 
 **Tests:** `npm test`, `npm run test:web`, `npm run e2e:web`, `npm run e2e:board`, `npm run e2e:play`.
 
 **Waiting for the owner:** a deploy of the website (shares made before it have no flag and work as before; the website must be deployed before a laptop release, or the laptop's tick is ignored by the old website and the window shows both links), and a release.
+
+## Share with friends from a quiz link, and the skill asks which kind (owner, 2026-12-11) — released as v2.10.0
+
+**The owner's words:** "Update the skill to ask whether you want a Jeopardy-style or a Kahoot-style quiz, unless this is specified", then "Don't use the word Kahoot", and about the skill's link: "Can the skill give me the share with friends link right away? Or at least that I can share it straight from the first screen?"
+
+- **The skill** asks once, when the request doesn't say: "A Jeopardy-style board … or a Quick quiz …?" It never writes the other app's name (also gone from the README and a code comment).
+- **Share with friends** on the "You got a quiz" page makes an Only for playing short link (shortlink-plan.md "Share with friends"). The skill itself can't: its code can't reach the website.
+
+**Tests:** `npm test`, `npm run test:web`, `npm run e2e`, `npm run e2e:web`.

@@ -989,6 +989,19 @@ try {
   assert.equal(await solo.getAttribute('#quiz-card .quiz-play', 'href'), `/play#${aloneFragment}`);
   assert.deepEqual(await smallOnQuiz(solo), []);
   await shot(solo, 'web-quiz-link-play');
+  // Share with friends: a long link gets an "Only for playing" short link made here, and the same one again later.
+  await solo.click('#quiz-card .quiz-friends-make');
+  await solo.waitForSelector('#quiz-card .quiz-friends .share-address');
+  const friendsAt = (await solo.textContent('#quiz-card .quiz-friends .share-address')).trim();
+  const friendsCode = friendsAt.split('/p/')[1];
+  assert.match(friendsCode ?? '', /^[A-Z0-9]{8}$/, friendsAt);
+  assert.equal((await (await fetch(`${base}/q/${friendsCode}/quiz.json`)).json()).playOnly, true);
+  assert.deepEqual(await smallOnQuiz(solo), []);
+  await shot(solo, 'web-quiz-link-friends');
+  await solo.reload();
+  await solo.click('#quiz-card .quiz-friends-make');
+  await solo.waitForSelector('#quiz-card .quiz-friends .share-address');
+  assert.equal((await solo.textContent('#quiz-card .quiz-friends .share-address')).trim(), friendsAt);
   await solo.click('#lang-no');
   assert.equal(await solo.textContent('#quiz-card .quiz-play'), 'Spill selv');
   await solo.click('#lang-en');

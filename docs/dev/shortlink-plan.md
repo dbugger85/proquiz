@@ -272,3 +272,15 @@ Built as planned; how it works is in `editor.md` "Sharing and Import" and `web.m
 8. **The window is no longer than it was on a phone (390px).** The host's link is one line: its heading with **Copy link** beside it (no address of its own, no Share or WhatsApp button), and the two headings replace "Send a link". Gone from the made link: "Anyone with the link can read the questions and the answers" and "Whoever gets the link can also play the quiz alone…" (the two descriptions say it); a board quiz keeps the first. Measured with the same text-only quiz: about 683px against 685px before, with a share sheet about 741px against 743px; play-only about 610px. The window before the link is made is 48px longer (the tick).
 
 **Tests:** `test/shortlink.test.js` (`checkShare()`), `npm run test:web` (stored and returned; no flag for anything else or for a board quiz), `npm run e2e:web` (`web-share-players*.png`: both links, the copies, play-only, `/q/` → `/p/`, no Add button after the game, Import refused three ways), `npm run e2e:board` (the laptop's window against the pretend website: `editor-share-short.png`, `editor-share-only*.png`).
+
+## Share with friends (2026-12-11)
+
+**The owner's words**, about the quiz link the Claude skill gives: "Can the skill give me the share with friends link right away? Or at least that I can share it straight from the first screen?"
+
+**Decisions:**
+
+1. **Not from the skill.** Claude's code runs in a closed box that can't reach the website, so the skill can't store a quiz there. The link it gives stays a long link.
+2. **A Share with friends button on the "You got a quiz" page**, for a quiz that can be played alone. It makes an **Only for playing** short link (text only, like the long link) on the first press, and shows the play address with Share / WhatsApp / Copy link. Friends play and land on the top list, and can't add the quiz.
+3. **One link per long link:** this browser remembers it (`proquiz.shares`, id `got:<hash>`), so pressing again gives the same one. On a short link's page the button shows its `/p/` address without making anything.
+
+**Tests:** `npm run e2e:web` (`web-quiz-link-friends.png`: made, play-only on the website, the same link after a reload).

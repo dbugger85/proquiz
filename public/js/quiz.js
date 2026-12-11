@@ -10,7 +10,8 @@ import { validateSet, modeOf } from '/lib/validate.js';
 import { canPlayAlone } from '/lib/alone.js';
 import { summary } from '/lib/store-core.js';
 import { shortCodeOf, playAddress, readChallengeFragment } from '/lib/shortlink.js';
-import { readShort, fetchShortFiles, shortFileUrl, ShortError } from './shortshare.js';
+import { readShort, fetchShortFiles, shortFileUrl, ShortError, makeShort, rememberedShort, rememberShort, site } from './shortshare.js';
+import { shareRow } from './share.js';
 import { createBrowserStore } from './store-browser.js';
 import { t, countText, setLang, guessLang, translatePage } from './i18n.js';
 import { $, h, fill } from './ui.js';
@@ -67,6 +68,59 @@ function preview({ pkg, left, short }, problems) {
 const playHref = () => (state.short ? playAddress('', state.short.code) + state.short.dare : `/play#${state.fragment}`);
 const playLink = (cls = '') => (canPlayAlone(state.pkg.set, state.left) ? h('a', { class: `btn quiz-play${cls}`, href: playHref() }, t('aloneKicker')) : null);
 
+// "Share with friends": a link to the play page for a quiz that can be played alone, so friends play it without
+// getting the quiz. A short link has one already (/p/<CODE>). A long link (the kind the Claude skill makes) gets a
+// short link made here, "Only for playing", the first time; this browser remembers it, so a second tap or a reload
+// gives the same link. `friends` is null, { step: 'busy' }, { step: 'made', url } or { step: 'failed', code }.
+let friends = null;
+const FRIENDS_ID = (hash) => `got:${hash}`;
+async function fragmentHash() {
+  const sum = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(state.fragment));
+  return [...new Uint8Array(sum)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function shareWithFriends() {
+  if (friends?.step === 'busy') return;
+  if (state.short) {
+    friends = { step: 'made', url: playAddress(site() || location.origin, state.short.code) };
+    return render();
+  }
+  friends = { step: 'busy' };
+  render();
+  try {
+    // No crypto.subtle (a phone on the laptop's Wi-Fi address): made each time instead of remembered.
+    const id = await fragmentHash().then(FRIENDS_ID, () => null);
+    let made = id ? await rememberedShort(id, state.pkg.set) : null;
+    if (!made) {
+      made = await makeShort(state.pkg.set, { plain: true, playOnly: true });
+      if (id) await rememberShort(id, state.pkg.set, made);
+    }
+    friends = { step: 'made', url: playAddress(site() || location.origin, made.code) };
+  } catch (err) {
+    friends = { step: 'failed', code: err instanceof ShortError ? err.code : 'share-offline' };
+  }
+  render();
+}
+function friendsBox(problems) {
+  if (problems || !canPlayAlone(state.pkg.set, state.left)) return null;
+  if (friends?.step === 'made') {
+    const title = String(state.pkg.set.title ?? '').trim() || t('edNewQuizTitle');
+    return h(
+      'div',
+      { class: 'quiz-friends' },
+      h('h3', {}, t('quizFriends')),
+      h('p', { class: 'share-address', dir: 'ltr' }, friends.url.replace(/^https?:\/\//, '')),
+      shareRow({ text: t('sharePlayMessage', { title }), url: friends.url, title }),
+      h('p', { class: 'muted share-small' }, t('quizFriendsText')),
+    );
+  }
+  return h(
+    'div',
+    { class: 'quiz-friends' },
+    h('button', { class: 'btn quiz-friends-make', type: 'button', disabled: friends?.step === 'busy', onclick: shareWithFriends }, friends?.step === 'busy' ? t('shareMaking') : t('quizFriends')),
+    friends?.step === 'failed' ? h('p', { class: 'error', role: 'alert' }, t(friends.code)) : null,
+  );
+}
+
 function render() {
   const card = $('#quiz-card');
   if (state.step === 'loading') return fill(card);
@@ -104,6 +158,7 @@ function render() {
       h('h1', { class: 'quiz-added' }, `✓ ${t('quizAdded')}`),
       ...preview(state, problems),
       h('div', { class: 'home-actions' }, host, h('a', { class: `btn quiz-edit${problems ? ' btn-primary' : ''}`, href: `/editor#${id}` }, t('quizEdit')), playLink(' quiz-play-wide')),
+      friendsBox(problems),
     );
   }
   const add = h('button', { class: 'btn btn-primary quiz-add', type: 'button', disabled: state.step === 'adding', onclick: addQuiz }, t('quizAdd'));
@@ -114,6 +169,7 @@ function render() {
     state.failed ? h('p', { class: 'error', role: 'alert' }, t(state.failed === 'share-offline' ? 'share-offline' : 'quizAddFailed')) : null,
     state.progress ? h('p', { class: 'quiz-getting', role: 'status' }, t('quizGettingFiles', { n: state.progress.done, total: state.progress.total })) : null,
     h('div', { class: 'home-actions' }, add, playLink()),
+    friendsBox(problems),
     h('p', { class: 'quiz-laptop' }, t('quizLaptop')),
     // A quiz kept on the website: the rule for sharing, and a way to report this one.
     state.short ? reportBox(state.short.code, render) : null,

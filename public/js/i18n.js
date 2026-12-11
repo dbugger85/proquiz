@@ -740,6 +740,8 @@ export const STRINGS = {
     quizEdit: 'Open in the editor',
     quizLaptop: 'Using the ProQuiz program on a laptop? Copy this link and paste it under Import there',
     quizHome: 'To the front page',
+    quizFriends: 'Share with friends',
+    quizFriendsText: 'Friends play it on their phone and land on the top list. They don’t get the questions to keep',
     // playing a Quick quiz alone (the /play page, play.js)
     aloneKicker: 'Play it yourself',
     alonePickTitle: 'Play a quiz alone',
@@ -1942,6 +1944,8 @@ export const STRINGS = {
     quizEdit: 'Åpne i redigeringen',
     quizLaptop: 'Bruker du ProQuiz-programmet på en PC? Kopier denne lenken og lim den inn under Importer der',
     quizHome: 'Til forsiden',
+    quizFriends: 'Del med venner',
+    quizFriendsText: 'Venner spiller den på mobilen og havner på topplisten. De får ikke spørsmålene',
     // spille en lynquiz alene (siden /play, play.js)
     aloneKicker: 'Spill selv',
     alonePickTitle: 'Spill en quiz alene',
