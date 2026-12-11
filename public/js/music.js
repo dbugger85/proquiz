@@ -1,4 +1,4 @@
-// Background music, Kahoot style: a tune for each moment of the game, made with the Web Audio API
+// Background music: a tune for each moment of the game, made with the Web Audio API
 // (four original tunes, no files needed), or the host's own music files per moment.
 //
 // Nothing about the music is stored in the game: moodFor(view) works it out from the phase, so a TV that

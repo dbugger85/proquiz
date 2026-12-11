@@ -7,7 +7,7 @@ A party quiz for the people in the room. A laptop runs the game, a TV shows it, 
 | Board quiz | Quick quiz |
 |---|---|
 | ![ProQuiz: the TV shows the question with the team that buzzed first, and each team's phone says who was first](docs/screenshots/hero.jpg) | ![A Quick quiz question on the TV: "Which is the largest ocean on Earth?" with four coloured answer tiles, a countdown and how many have answered](docs/screenshots/quick-tv-question.jpg) |
-| **Jeopardy style, for teams.** A board of categories and points. Each team's phone is a buzzer, and the fastest team answers out loud. | **Kahoot style, for everyone.** Multiple choice in sections. Every phone is a player, and everyone answers every question by tapping a coloured shape. |
+| **Jeopardy style, for teams.** A board of categories and points. Each team's phone is a buzzer, and the fastest team answers out loud. | **Quick quiz, for everyone.** Multiple choice in sections. Every phone is a player, and everyone answers every question by tapping a coloured shape. |
 | Up to 8 teams | Up to 100 players (more than 30 is untested) |
 
 ### Board quiz

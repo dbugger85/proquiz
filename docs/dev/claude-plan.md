@@ -40,7 +40,7 @@ test/fixtures/skill-cases.json   hand-made cases with expected results
 
 - Frontmatter: `name: proquiz`; `description` of **at most 200 characters** (the claude.ai limit; Claude Code allows more, one text serves both). Draft: "Makes a ProQuiz quiz (Jeopardy-style board or multiple-choice Quick quiz) and returns a link that opens it. Use when asked to make, write or fix a quiz for ProQuiz." A test checks the length.
 - Steps for Claude:
-  1. Settle kind (board when the user says Jeopardy-style or board; Quick when they say multiple choice, Kahoot-style or "quick"; otherwise ask once, board if asking is impossible), size, difficulty and language from the request. Ask when the topic is missing. Defaults follow the editor's dialog: 5 categories of 5 with a final, or 3 sections of 5, medium.
+  1. Settle kind (board when the user says Jeopardy-style or board; Quick when they say multiple choice or "quick"; otherwise ask once (the question names no other quiz app), board if asking is impossible), size, difficulty and language from the request. Ask when the topic is missing. Defaults follow the editor's dialog: 5 categories of 5 with a final, or 3 sections of 5, medium.
   2. Read `format.md`, write the quiz as JSON to a file.
   3. Run `python3 scripts/quiz_link.py quiz.json`.
   4. If it lists problems, fix the JSON and run again.
