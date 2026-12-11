@@ -474,7 +474,7 @@ test('a Quick quiz end to end: answers with press times, scores, the top 5 on th
   await host.wait((m) => m.type === 'state' && Object.keys(m.view.q?.answers ?? {}).length === 1);
   host.send({ type: 'mainMenu' });
   const menu = await host.wait((m) => m.type === 'state' && m.view.phase === 'lobby' && m.resume);
-  assert.deepEqual([menu.resume.mode, menu.resume.played, menu.resume.total], ['quick', 2, 15]);
+  assert.deepEqual([menu.resume.mode, menu.resume.played, menu.resume.total], ['quick', 2, 16]);
   host.send({ type: 'resume' });
   const back = await host.wait((m) => m.type === 'state' && !m.resume && m.view.phase === 'ready');
   assert.deepEqual(back.view.q.answers, {});

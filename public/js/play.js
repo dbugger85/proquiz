@@ -9,6 +9,9 @@
 // there (only the host's own browser may). It is played whole, with the cover, the pictures (also the slowly
 // appearing ones) and the sound clips. Nothing is sent anywhere, and a link from somebody else stays text-only.
 //
+// /p/<CODE> is a short link (docs/dev/web.md "Short links"): the quiz is fetched from the website and played whole
+// too, its pictures and clips read straight from the website; a challenge is then `#c1.…` after the code.
+//
 // Everything in a link is somebody else's text: it is only ever put on the page as text (h() and textContent).
 import { decodeShare, encodeShare, shareUrl, playUrl, ShareError, WEBSITE, MAX_CHALLENGE_NAME } from '/lib/sharelink.js';
 import { startAlone, stepAlone, aloneView, aloneMedia, resultOf, resultOn, playable, canPlayAlone, challengeFits, compare } from '/lib/alone.js';
@@ -26,6 +29,8 @@ import { unveilCanvas, runUnveil } from './unveil.js';
 import { keepAwake } from './wake.js';
 import { HOSTED } from './env.js';
 import { shareRow } from './share.js';
+import { shortCodeOf, quizAddress, playAddress, readChallengeFragment } from '/lib/shortlink.js';
+import { readShort, shortFileUrl, ShortError, rememberedShort } from './shortshare.js';
 
 const LANG_KEY = 'proquiz.lang'; // shared with the front page, the host page and the editor
 const SOUND_KEY = 'proquiz.aloneSound'; // '0' when the sound (the effects and the music) is turned off here
@@ -37,10 +42,13 @@ const COLOR = COLORS[4]; // the "phone" is one colour, like a player's in a game
 // that can't be played alone) or { step: 'ok', set, left, of, challenge, fragment }. `set` and `left` are kept
 // exactly as the link had them (a challenge link is made from the same two, see encodeShare()); `of` is the number
 // of questions that are played; `challenge` is the sender's score when the link has one that fits this quiz.
-// In local mode (#local.<id>) an 'ok', 'cant' or 'bad' link also has `local`: for 'ok' it is { id, names, url,
-// release, shareLeft }: the quiz's files (`names`), where the page reads one (`url(name)`), `release()` to let go
-// of them, and `shareLeft`: the questions a text-only link of this quiz leaves out (null when the quiz is too
-// big for a link). `left` is then empty: every question is played.
+// In local mode (#local.<id>) an 'ok', 'cant' or 'bad' link also has `local`: for 'ok' it is { id, shareLeft, short } (`short` is the code of a short link made for it here, or null):
+// `shareLeft` is the questions a text-only link of this quiz leaves out (null when the quiz is too big for a
+// link). `left` is then empty: every question is played.
+// A short link (/p/<CODE>) has `short`: { code }, and no `fragment`; { step: 'gone' } is one that has expired.
+// A quiz that is played with its pictures and clips (local mode, and a short link that has them) has `files`:
+// { names, url, release }: the quiz's files, where the page reads one (`url(name)`), and `release()` to let go
+// of them. Without `files` the quiz is text-only.
 let link = { step: 'loading' };
 let loadSeq = 0;
 // The picker's quizzes (/play without a link): null while they are being found, then [{ id, builtIn, title, of }]
@@ -111,9 +119,9 @@ function music() {
   syncMusic({ phase: g.phase, deadline: g.deadline, clip: media()?.clip ?? null, settings: { music: true, musicVolume: g.settings.musicVolume } }, Date.now());
 }
 
-// ----- the question's picture and sound clip (local mode only: a quiz from a link has none) -----
+// ----- the question's picture and sound clip (local mode and short links: a quiz from a long link has none) -----
 
-const media = () => (game && link.local ? aloneMedia(game) : null);
+const media = () => (game && link.files ? aloneMedia(game) : null);
 
 // The clip follows the game like on the TV (clip.js): it starts with the question, a trimmed clip stops by itself,
 // and it stops at the result. It is quiet with the sound button off and while the tab is hidden. A new question
@@ -138,7 +146,7 @@ const images = new Map(); // file → Image
 function imageFor(file) {
   if (!images.has(file)) {
     const im = new Image();
-    if (link.local?.url) im.src = link.local.url(file);
+    if (link.files) im.src = link.files.url(file);
     images.set(file, im);
   }
   return images.get(file);
@@ -149,7 +157,7 @@ runUnveil(() => Date.now(), imageFor);
 function releaseFiles() {
   forgetClips();
   images.clear();
-  link.local?.release?.();
+  link.files?.release();
 }
 
 // The question's picture: a slowly appearing one is a canvas until the result (blocks or a blur, see unveil.js),
@@ -161,7 +169,7 @@ function picture(m, settled = false) {
     canvas.classList.add('play-img');
     return canvas;
   }
-  return h('img', { class: `play-img${settled ? ' settled' : ''}`, src: link.local.url(m.image), alt: '' });
+  return h('img', { class: `play-img${settled ? ' settled' : ''}`, src: link.files.url(m.image), alt: '' });
 }
 
 // "Listen": moving bars while the clip plays, and a button to hear it again (with the sound off: to turn it on).
@@ -270,7 +278,7 @@ const answer = (e, payload) => step({ type: 'answer', ...payload, now: Date.now(
 
 const quizTitle = () => textOf(link.set, textLang, 'title').trim() || t('edNewQuizTitle');
 // Where "the quiz itself" opens: the website's "You got a quiz" page (the laptop version has no such page).
-const quizPage = () => shareUrl(HOSTED ? location.origin : WEBSITE, link.fragment);
+const quizPage = () => (link.short ? quizAddress(location.origin, link.short.code) : shareUrl(HOSTED ? location.origin : WEBSITE, link.fragment));
 const home = () => (HOSTED ? h('div', { class: 'home-actions' }, h('a', { class: 'btn btn-primary', href: '/' }, t('quizHome'))) : null);
 
 // "Read the questions in:" with a pill per language, when the quiz has translations.
@@ -353,6 +361,12 @@ async function makeDare(mine) {
   const seq = ++dareSeq;
   const forGame = game;
   const name = myName;
+  const code = shortCode();
+  if (code) {
+    // A short link's challenge is only the score after the #: made at once, and nothing is stored for it.
+    dare = { game: forGame, name, fragment: null, url: playAddress(link.short ? location.origin : shortSite, code, { name, ...mine }) };
+    return drawShare(mine);
+  }
   let fragment = null;
   try {
     const made = await encodeShare(link.set, { left: link.left, challenge: { name, ...mine } });
@@ -373,7 +387,7 @@ function drawShare(mine) {
   const ready = dare && dare.game === game && dare.name === myName;
   if (!ready) return void (box.dataset.state = 'busy');
   const field = $('#stage .play-name');
-  if (!dare.fragment) {
+  if (!dare.fragment && !dare.url) {
     if (field) field.hidden = true;
     box.dataset.state = 'none';
     return fill(box, h('p', { class: 'small play-no-link' }, t('aloneNoLink')));
@@ -382,7 +396,7 @@ function drawShare(mine) {
   box.dataset.state = 'ready';
   fill(
     box,
-    shareRow({ text: t('aloneDareMessage', { right: mine.right, of: mine.of, title }), url: playUrl(HOSTED ? location.origin : WEBSITE, dare.fragment), title }),
+    shareRow({ text: t('aloneDareMessage', { right: mine.right, of: mine.of, title }), url: dare.url ?? playUrl(HOSTED ? location.origin : WEBSITE, dare.fragment), title }),
     // A link made in the laptop version opens on the website, as quiz links do.
     HOSTED ? null : h('p', { class: 'small play-opens-on' }, t('shareOpensOn', { site: WEBSITE.replace(/^https?:\/\//, '') })),
   );
@@ -390,7 +404,13 @@ function drawShare(mine) {
 
 // The score a challenge carries. A quiz played with its pictures and clips (local mode) is sent as a text-only
 // link, so the friend plays only the questions that survive in it: the score on those (resultOn()).
-const dareScore = (mine) => (link.local?.shareLeft?.length ? resultOn(game, link.local.shareLeft) : mine);
+// Not when the quiz has a short link made here (below): the friend then gets every question.
+const dareScore = (mine) => (!link.local?.short && link.local?.shareLeft?.length ? resultOn(game, link.local.shareLeft) : mine);
+// The short link a challenge goes out as: the one this page was opened from, or, for a quiz kept on this device
+// (local mode), the one made for it in the editor's Share window, when the quiz is unchanged since and the link
+// has time left (shortlink-plan.md decision 13). Nothing is ever uploaded from here.
+const shortCode = () => link.short?.code ?? link.local?.short ?? null;
+const shortSite = HOSTED ? location.origin : WEBSITE;
 
 // The end screen between the score and Play again: "Challenge a friend", the name field and the share row.
 function endChallenge(full) {
@@ -402,6 +422,7 @@ function endChallenge(full) {
   input.addEventListener('input', () => {
     myName = tidyName(input.value);
     remember(NAME_KEY, myName);
+    if (shortCode()) return void makeDare(mine); // nothing to wait for
     drawShare(mine); // greyed until the new link is ready
     clearTimeout(dareTimer);
     dareTimer = setTimeout(() => {
@@ -507,6 +528,7 @@ function startCard() {
   card.classList.toggle('play-picker', link.step === 'pick');
   if (link.step === 'pick') return pickCard(card);
   if (link.step === 'loading') return fill(card);
+  if (link.step === 'gone') return fill(card, h('h2', { class: 'quiz-gone', tabindex: '-1' }, t('share-gone')), h('p', { class: 'quiz-bad' }, t('shareGoneText')), home());
   if (link.step === 'bad' && link.local) return fill(card, h('h2', { tabindex: '-1' }, t('aloneNotHereTitle')), h('p', { class: 'quiz-bad' }, t('aloneNotHere')), toPicker());
   if (link.step === 'bad') return fill(card, h('h2', { tabindex: '-1' }, t('dlgLinkTitle')), h('p', { class: 'quiz-bad' }, t(link.code)), home());
   if (link.step === 'cant') {
@@ -522,8 +544,8 @@ function startCard() {
     card,
     h('h1', {}, t(link.challenge ? 'aloneDareKicker' : 'aloneKicker')),
     ...startLead(),
-    // The quiz's cover picture (local mode: a link has no pictures).
-    link.local && link.set.cover ? h('img', { class: 'play-cover', src: link.local.url(link.set.cover), alt: '' }) : null,
+    // The quiz's cover picture (local mode and short links: a long link has no pictures).
+    link.files && link.set.cover ? h('img', { class: 'play-cover', src: link.files.url(link.set.cover), alt: '' }) : null,
     h('h2', { class: 'quiz-title', dir: 'auto', tabindex: '-1' }, quizTitle()),
     h('p', { class: 'quiz-meta' }, `${t('quickTag')} · ${countText('edQuestions', link.of)}`),
     link.left.length ? h('div', { class: 'share-note' }, h('p', { class: 'play-left-out' }, t('aloneLeftOut', { n: link.left.length }))) : null,
@@ -694,19 +716,57 @@ async function loadLocal(id, seq) {
       } catch {
         shareLeft = null; // too big for a link: no challenge can be sent (the end screen says so)
       }
-      const local = { id, names, url: (name) => api.fileUrl(name), release: () => store?.release(names), shareLeft };
-      next = { step: 'ok', set, left: [], of: playable(set).of, challenge: null, fragment: `local.${id}`, local };
+      const files = { names, url: (name) => api.fileUrl(name), release: () => store?.release(names) };
+      const kept = await rememberedShort(id, set); // a short link made for it in the editor (with its pictures)
+      next = { step: 'ok', set, left: [], of: playable(set).of, challenge: null, fragment: `local.${id}`, local: { id, shareLeft, short: kept && !kept.plain ? kept.code : null }, files };
     }
   } catch {
     // not here (or not this browser's to read): the message says so
   }
-  if (seq !== loadSeq) return next.local?.release?.();
+  if (seq !== loadSeq) return next.files?.release();
   link = next;
   if (link.step === 'ok') {
     chooseTextLang(link.set);
-    setClipSource(link.local.url);
-    for (const name of link.local.names) if (IMAGE_NAME.test(name)) imageFor(name);
-    preloadClips(link.set.sections.flatMap((sec) => sec.questions.filter((q) => q.audio).map((q) => q.audio)));
+    openFiles();
+  }
+  render();
+}
+
+// The quiz that was just opened has files: the clips are read from where they are, and the pictures and clips
+// start loading now, so none pops in late.
+function openFiles() {
+  setClipSource(link.files.url);
+  for (const name of link.files.names) if (IMAGE_NAME.test(name)) imageFor(name);
+  preloadClips(link.set.sections.flatMap((sec) => sec.questions.filter((q) => q.audio).map((q) => q.audio)));
+}
+
+// What is at stake in every link: can this quiz be played alone? → null, or why not.
+const whyNot = (set, of) => (modeOf(set) !== 'quick' ? 'board' : validateSet(set).length ? 'fixing' : of === 0 ? 'nothing' : null);
+
+// A short link: /p/<CODE>, with the sender's score after the # when it is a challenge. The quiz comes from the
+// website (which only keeps finished quizzes, but it is checked here as well), and its pictures and clips are read
+// from there as they are needed: the same site, so <img> and <audio> point straight at them.
+async function loadShort(code, seq) {
+  let next;
+  try {
+    const { set, left, media } = await readShort(code);
+    const of = modeOf(set) === 'quick' ? playable(set, left).of : 0;
+    const why = whyNot(set, of);
+    if (why) next = { step: 'cant', why, short: { code } };
+    else {
+      const dared = readChallengeFragment(location.hash);
+      const names = media.map((f) => f.name);
+      const files = names.length ? { names, url: (name) => shortFileUrl(code, name), release: () => {} } : null;
+      next = { step: 'ok', set, left, of, challenge: challengeFits(dared, of) ? dared : null, fragment: null, short: { code }, files };
+    }
+  } catch (err) {
+    next = err instanceof ShortError && err.code === 'share-gone' ? { step: 'gone' } : { step: 'bad', code: 'share-offline' };
+  }
+  if (seq !== loadSeq) return;
+  link = next;
+  if (link.step === 'ok') {
+    chooseTextLang(link.set);
+    if (link.files) openFiles();
   }
   render();
 }
@@ -716,6 +776,14 @@ async function load() {
   clearTimeout(timer);
   game = null;
   releaseFiles(); // of the quiz that was open
+  if (/^\/[qp]\//i.test(location.pathname)) {
+    // A short link (the website serves this page at /p/<CODE>). Something that can't be a code is shown as an
+    // expired link, without asking the website.
+    const code = shortCodeOf(location.pathname);
+    link = code ? { step: 'loading' } : { step: 'gone' };
+    render();
+    return code ? loadShort(code, seq) : undefined;
+  }
   const fragment = location.hash.replace(/^#/, '').trim();
   if (!fragment) {
     // No link at all: choose one of the quizzes kept here.
@@ -735,7 +803,7 @@ async function load() {
     if (seq !== loadSeq) return;
     const set = pkg.set;
     const of = modeOf(set) === 'quick' ? playable(set, left).of : 0;
-    const why = modeOf(set) !== 'quick' ? 'board' : validateSet(set).length ? 'fixing' : of === 0 ? 'nothing' : null;
+    const why = whyNot(set, of);
     if (why) link = { step: 'cant', why, fragment };
     else {
       link = { step: 'ok', set, left, of, challenge: challengeFits(challenge, of) ? challenge : null, fragment };

@@ -12,7 +12,10 @@
 // "nobody is hosting this room yet", the host page sends its autosave back, Continue puts everyone back with their
 // scores), the PIN (hosted wording, never on the TV, asked of a phone), branding kept in the browser (a logo, an
 // event name and an accent colour reaching the host bar, the TV, the phones and the editor, and coming along into a
-// new room), the game offered again in a new room, and a closed room on a phone. Screenshots go to
+// new room), the game offered again in a new room, and a closed room on a phone. Short links (a quiz kept on the
+// website with its pictures and clips, made through the API here): /q/<CODE> with the cover, Add to my quizzes,
+// /p/<CODE> played with a picture, a slowly appearing picture and a clip, a challenge, and the expired card.
+// Screenshots go to
 // test/screenshots/web-*.png. Waits are on the pages' own state (body[data-phase] and the like), never on time.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +27,9 @@ import { startWebDev } from './web-dev.mjs';
 import { startFakeUpstream, FAKE_PORT, SONGS } from './fake-upstream.mjs';
 import { ROOM_CODE } from '../lib/room.js';
 import { encodeShare, decodeShare } from '../lib/sharelink.js';
+import { FORMAT_VERSION } from '../lib/fileformat.js';
+import { SHARE_CODE, SHARE_FILE, readChallengeFragment } from '../lib/shortlink.js';
+import { usedFiles } from '../lib/validate.js';
 
 const shots = fileURLToPath(new URL('./screenshots', import.meta.url));
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -36,7 +42,9 @@ const fake = await startFakeUpstream({ port: FAKE_PORT, clip: CLIP });
 // Rooms close 20 s after the host leaves here (30 min on the site), so a closed room can be shown on a phone; the
 // host page is never away longer than that (its reconnect after the restart below takes at most 5 s).
 const IDLE_MS = 20_000;
-const devVars = { UPSTREAM: fake.base, ROOM_IDLE_MS: IDLE_MS };
+// SHARE_ADMIN is the owner's password for removing a short link (web/share.js): the expired card is shown with it.
+const SHARE_ADMIN = 'the-test-password';
+const devVars = { UPSTREAM: fake.base, ROOM_IDLE_MS: IDLE_MS, SHARE_ADMIN };
 let dev = await startWebDev({ vars: devVars });
 const base = dev.base;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' });
@@ -233,7 +241,7 @@ try {
   assert.equal(new URL(home.url()).pathname + new URL(home.url()).hash, '/play');
   assert.equal(await home.textContent('.play-pick-head'), 'Play a quiz alone');
   const pickRows = (pg) => pg.$$eval('.play-pick', (els) => els.map((a) => [a.querySelector('.play-pick-title').textContent, a.querySelector('.play-pick-meta').textContent]));
-  assert.deepEqual(await pickRows(home), [['Sample quick quiz', '15 questions · Sample']]);
+  assert.deepEqual(await pickRows(home), [['Sample quick quiz', '16 questions · Sample']]);
   assert.deepEqual(await home.$$eval('.play-pick, button, a.btn', (els) => els.filter((el) => el.offsetParent && el.getBoundingClientRect().height < 48).map((el) => el.textContent)), []);
   await home.click('.play-pick');
   await home.waitForSelector('body[data-play=start]');
@@ -771,14 +779,124 @@ try {
   await ed.bringToFront();
   await ed.click('.ed-head .ed-share');
   await ed.waitForSelector('#share-dialog[open] .share-row');
-  assert.match(await ed.textContent('#share-form .share-note'), /text-only copy[\s\S]*\(3\):/);
+  // ----- Make a short link (shortlink-plan.md Step 4): the quiz with its cover, pictures and clip goes to the
+  // website when the button is pressed, never when the window opens -----
+  const shareAsked = [];
+  const noteShare = (r) => /^\/(api\/share|q\/)/.test(new URL(r.url()).pathname) && shareAsked.push(`${r.method()} ${new URL(r.url()).pathname}`);
+  ed.on('request', noteShare);
+  assert.equal(await ed.textContent('#share-form .share-make'), 'Make a short link');
+  assert.equal(await ed.textContent('#share-form .share-stored'), 'When you make the link, the quiz is kept on the ProQuiz website for 90 days, and longer each time someone opens it');
+  assert.equal(await ed.isVisible('#share-form .share-long'), false);
   assert.doesNotMatch(await ed.textContent('#share-form'), /The link opens on/); // only the laptop says where
+  await shot(ed, 'web-editor-share');
+  const sharedSet = await stored(importedId);
+  const sharedNames = usedFiles(sharedSet);
+  assert.ok(sharedNames.some((n) => /\.mp3$/.test(n)) && sharedNames.some((n) => /\.(png|jpg|svg)$/.test(n)), `a picture and a clip: ${sharedNames}`);
+  assert.deepEqual(shareAsked, []);
+  await ed.click('#share-form .share-make');
+  await ed.waitForSelector('#share-form .share-address');
+  const madeCode = (await ed.textContent('#share-form .share-address')).split('/q/')[1];
+  assert.match(madeCode, SHARE_CODE);
+  assert.equal(await ed.textContent('#share-form .share-address'), `${base.replace('http://', '')}/q/${madeCode}`);
+  assert.deepEqual(shareAsked.map((a) => a.split(' ')[0]).sort(), ['POST', ...sharedNames.map(() => 'PUT')]);
+  assert.match(await ed.textContent('#share-form .share-kept'), /^Kept until \d{1,2} \w+ 20\d\d, and longer when someone opens it$/);
+  assert.equal(await ed.locator('#share-form .share-short .share-note').count(), 0);
+  await ed.click('#share-form .share-short .share-copy');
+  await ed.waitForFunction(() => document.querySelector('#share-form .share-short .share-copy').textContent === 'Copied');
+  const madeLink = await ed.evaluate(() => navigator.clipboard.readText());
+  assert.equal(madeLink, `${base}/q/${madeCode}`);
+  await ed.mouse.move(0, 0);
+  await shot(ed, 'web-editor-share-short');
+  // What the website keeps: the same quiz, every file there under its content's name (this quiz came from a file
+  // with the samples' own names, so they were renamed in the copy). The host's own quiz is as it was.
+  const keptMade = await (await fetch(`${base}/q/${madeCode}/quiz.json`)).json();
+  assert.equal(keptMade.set.title, sharedSet.title);
+  assert.equal(keptMade.media.length, sharedNames.length);
+  assert.ok(keptMade.media.every((f) => SHARE_FILE.test(f.name)), JSON.stringify(keptMade.media));
+  assert.deepEqual([...usedFiles(keptMade.set)].sort(), keptMade.media.map((f) => f.name).sort());
+  assert.deepEqual(await stored(importedId), sharedSet);
+  for (const f of keptMade.media) assert.equal(Number((await fetch(`${base}/q/${madeCode}/files/${f.name}`, { method: 'HEAD' })).headers.get('content-length') ?? f.size), f.size);
+  // Somebody else's browser opens the link: the quiz with its cover. They paste the same address under Import in
+  // their editor, and get the quiz with every picture and the clip.
+  const fresh = await open(`/q/${madeCode}`, { width: 1366, height: 768 }, 'made link', { context: 'made friend' });
+  await fresh.waitForSelector('#quiz-card .quiz-add');
+  assert.equal(await fresh.textContent('#quiz-card .quiz-title'), sharedSet.title);
+  await picsLoaded(fresh, '#quiz-card .quiz-cover');
+  await shot(fresh, 'web-short-made-open');
+  await fresh.goto(`${base}/editor?import`);
+  await fresh.waitForSelector('#import-dialog[open]');
+  await fresh.fill('#import-form textarea[name=link]', madeLink);
+  await shot(fresh, 'web-editor-import-short');
+  await fresh.click('#import-form .import-add');
+  await fresh.waitForFunction((title) => document.querySelector('.ed-name input')?.value === title, sharedSet.title);
+  assert.equal(await fresh.$('#import-dialog[open]'), null);
+  const theirs = await fresh.evaluate(async () => {
+    const { store } = await import('/js/quizapi.js');
+    const { usedFiles } = await import('/lib/validate.js');
+    const { set } = await store.get(location.hash.slice(1));
+    const names = usedFiles(set);
+    return { title: set.title, names, sizes: await Promise.all(names.map(async (n) => (await store.fileBlob(n))?.size ?? 0)) };
+  });
+  assert.deepEqual([...theirs.names].sort(), keptMade.media.map((f) => f.name).sort());
+  assert.deepEqual(theirs.sizes, theirs.names.map((n) => keptMade.media.find((f) => f.name === n).size), 'every file came along whole');
+  await shot(fresh, 'web-editor-imported-short');
+  // Stop sharing this link: ProQuiz's own question, then the link is gone at once and says "expired" to others.
+  await ed.bringToFront();
+  await ed.click('#share-form .share-stop');
+  await ed.waitForSelector('dialog.pq-modal[open]');
+  assert.match(await ed.textContent('dialog.pq-modal[open]'), /Stop sharing this link\?[\s\S]*The link stops working at once/);
+  await shot(ed, 'web-editor-share-stop');
+  await answerModal(ed);
+  await ed.waitForSelector('#share-form .share-make');
+  assert.equal(await ed.textContent('#share-form .share-stopped'), 'The link no longer works');
+  ed.off('request', noteShare);
+  const madeGoneFrom = errors.length;
+  await fresh.goto(`${base}/q/${madeCode}`);
+  await fresh.waitForSelector('#quiz-card .quiz-gone');
+  assert.equal(await fresh.textContent('#quiz-card h2'), 'This link has expired');
+  assert.deepEqual(errors.splice(madeGoneFrom).filter((e) => !/^made link: Failed to load resource: the server responded with a status of 404/.test(e)), []);
+  await fresh.close();
+  // A big photo that got into this browser without being shrunk (a quiz file may bring one): the link gets a
+  // smaller copy (1920 px, a JPEG), and the browser's own file stays as it is.
+  const bigShare = await ed.evaluate(async () => {
+    const { store } = await import('/js/quizapi.js');
+    const { makeShort, removeShort } = await import('/js/shortshare.js');
+    const c = document.createElement('canvas');
+    c.width = 2600;
+    c.height = 1300;
+    const g = c.getContext('2d');
+    for (let x = 0; x < 2600; x += 20) {
+      g.fillStyle = `hsl(${x % 360} 80% 50%)`;
+      g.fillRect(x, 0, 20, 1300);
+    }
+    const png = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const { name } = await store.addFile('big.png', png);
+    const set = { v: 1, kind: 'quick', title: 'Big photo', sections: [{ name: 'Only', seconds: 8, questions: [{ question: 'What is this?', options: ['Stripes', 'Dots'], correct: 0, image: name }] }] };
+    const steps = [];
+    const made = await makeShort(set, { fileBlob: (n) => store.fileBlob(n), onProgress: (p) => steps.push(`${p.step} ${p.done}/${p.total}`) });
+    const got = await (await fetch(`/q/${made.code}/quiz.json`)).json();
+    const bmp = await createImageBitmap(await (await fetch(`/q/${made.code}/files/${got.media[0].name}`)).blob());
+    await removeShort(made.code, made.key);
+    return { name, size: png.size, steps, sent: got.media[0], image: got.set.sections[0].questions[0].image, width: bmp.width, mine: (await store.fileBlob(name)).size, after: (await fetch(`/q/${made.code}/quiz.json`)).status };
+  });
+  assert.match(bigShare.name, /\.png$/);
+  assert.match(bigShare.sent.name, /^[0-9a-f]{16}\.jpg$/);
+  assert.equal(bigShare.image, bigShare.sent.name);
+  assert.equal(bigShare.width, 1920);
+  assert.equal(bigShare.mine, bigShare.size);
+  assert.deepEqual(bigShare.steps, ['files 0/1', 'files 1/1', 'send 0/1', 'send 1/1']);
+  assert.equal(bigShare.after, 404);
+  assert.deepEqual(errors.splice(madeGoneFrom).filter((e) => !/Failed to load resource: the server responded with a status of 404/.test(e)), []);
+  // Other ways: the long link, a text-only copy.
+  await ed.click('#share-form .share-other summary');
+  await ed.waitForSelector('#share-form .share-long .share-row');
+  assert.match(await ed.textContent('#share-form .share-long .share-note'), /text-only copy[\s\S]*\(3\):/);
   assert.equal(await ed.locator('#share-form .share-native').count(), 0); // no share sheet in this browser
-  await ed.click('#share-form .share-copy');
-  await ed.waitForFunction(() => document.querySelector('#share-form .share-copy').textContent === 'Copied');
+  await ed.click('#share-form .share-long .share-copy');
+  await ed.waitForFunction(() => document.querySelector('#share-form .share-long .share-copy').textContent === 'Copied');
   const quizLink = await ed.evaluate(() => navigator.clipboard.readText());
   assert.ok(quizLink.startsWith(`${base}/quiz#d1.`), quizLink.slice(0, 60));
-  await shot(ed, 'web-editor-share');
+  await shot(ed, 'web-editor-share-other');
   await ed.click('#share-form .ed-dialog-actions button');
   assert.equal(await ed.evaluate(async () => (await import('/js/quizapi.js')).store.lastExport()), null, 'opening Share is no backup');
   // The unfinished quiz as a link too (for the page's "needs fixing" line below).
@@ -928,14 +1046,14 @@ try {
   // board quizzes are not listed. (The quiz is made straight in the browser's store, and taken away again.)
   const picker = await open('/play', { width: 390, height: 844 }, 'picker', { context: 'home' });
   await picker.waitForSelector('body[data-play=pick] .play-picks');
-  assert.deepEqual(await pickRows(picker), [['Sample quick quiz', '15 questions · Sample']]);
+  assert.deepEqual(await pickRows(picker), [['Sample quick quiz', '16 questions · Sample']]);
   const pickId = await picker.evaluate(async (set) => {
     const made = await (await import('/js/quizapi.js')).api.create(set);
     return made.id ?? made;
   }, aloneQuiz);
   await picker.reload();
   await picker.waitForSelector('body[data-play=pick] .play-picks');
-  assert.deepEqual(await pickRows(picker), [['Two for one', '2 questions'], ['Sample quick quiz', '15 questions · Sample']]);
+  assert.deepEqual(await pickRows(picker), [['Two for one', '2 questions'], ['Sample quick quiz', '16 questions · Sample']]);
   await picker.waitForTimeout(200);
   await shot(picker, 'web-play-picker');
   await picker.click('.play-pick:has-text("Two for one")');
@@ -962,7 +1080,7 @@ try {
   picker.on('request', (r) => asked.push(r.url()));
   await picker.goto(`${base}/play`);
   await picker.waitForSelector('body[data-play=pick] .play-picks');
-  assert.deepEqual(await pickRows(picker), [['My pictures', '2 questions'], ['Sample quick quiz', '15 questions · Sample']]);
+  assert.deepEqual(await pickRows(picker), [['My pictures', '2 questions'], ['Sample quick quiz', '16 questions · Sample']]);
   await picker.click('.play-pick:has-text("My pictures")');
   await playScreen(picker, 'start');
   assert.equal(new URL(picker.url()).hash, `#local.${mine.id}`);
@@ -1024,6 +1142,241 @@ try {
   await tryIt.close();
   await ed2.evaluate(async (id) => (await import('/js/quizapi.js')).api.remove(id), mine.id);
   await ed2.close();
+
+  // ----- Short links (shortlink-plan.md Step 3): a quiz kept on the website, opened at /q/<CODE> and /p/<CODE> -----
+  // The quiz is made through the API, as the editor's "Make a short link" will: its files named by their content.
+  const sha16 = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+  const flagSvg = readFileSync(join(root, 'sets/files/sample-flag-japan.svg'));
+  const sf = { png: `${sha16(drawn[1])}.png`, flag: `${sha16(flagSvg)}.svg`, clip: `${sha16(CLIP)}.mp3` };
+  const sentFiles = { [sf.png]: drawn[1], [sf.flag]: flagSvg, [sf.clip]: CLIP };
+  const shortQuiz = {
+    v: 1,
+    kind: 'quick',
+    title: 'Short and sweet',
+    description: 'Sent as a short link',
+    cover: sf.png,
+    sections: [
+      {
+        name: 'Only',
+        seconds: 8,
+        questions: [
+          { question: 'What is this?', options: ['A drawing', 'Nothing'], correct: 0, image: sf.png },
+          { question: 'Whose flag is this?', options: ['Japan', 'Norway'], correct: 0, image: sf.flag, unveil: 4, unveilStyle: 'blur' },
+          { question: 'Which tune is this?', options: ['Twinkle', 'Jingle'], correct: 0, audio: sf.clip },
+          { question: 'One and one?', options: ['2', '3'], correct: 0 },
+        ],
+      },
+    ],
+  };
+  async function makeShort(set, files = {}) {
+    const media = Object.entries(files).map(([name, bytes]) => ({ name, size: bytes.length }));
+    const r = await fetch(`${base}/api/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proquiz: FORMAT_VERSION, set, media }) });
+    assert.equal(r.status, 201, `making a short link: ${r.status} ${await r.clone().text()}`);
+    const made = await r.json();
+    assert.match(made.code, SHARE_CODE);
+    for (const [name, bytes] of Object.entries(files)) {
+      const put = await fetch(`${base}/api/share/${made.code}/files/${name}`, { method: 'PUT', headers: { 'x-proquiz-share': made.key }, body: bytes });
+      assert.ok(put.ok, `${name}: ${put.status}`);
+    }
+    return made;
+  }
+  const short = await makeShort(shortQuiz, sentFiles);
+  const fileAt = (name) => `/q/${short.code}/files/${name}`;
+  // The "You got a quiz" page, opened in lower case (as somebody might type it): the cover is there.
+  const sq = await open(`/q/${short.code.toLowerCase()}`, { width: 1366, height: 768 }, 'short link', { context: 'short friend' });
+  await sq.waitForSelector('#quiz-card .quiz-add');
+  assert.equal(sq.url(), `${base}/q/${short.code}`);
+  assert.equal(await sq.textContent('#quiz-card h1'), 'You got a quiz');
+  assert.equal(await sq.textContent('#quiz-card .quiz-title'), 'Short and sweet');
+  assert.equal(await sq.textContent('#quiz-card .quiz-meta'), 'Quick quiz · 4 questions');
+  assert.equal(await sq.textContent('#quiz-card .quiz-desc'), 'Sent as a short link');
+  assert.equal(await sq.getAttribute('#quiz-card .quiz-cover', 'src'), fileAt(sf.png));
+  await picsLoaded(sq, '#quiz-card .quiz-cover');
+  assert.equal(await sq.locator('#quiz-card .quiz-no-media').count(), 0); // the pictures came along
+  assert.deepEqual(await sq.$$eval('#quiz-card .home-actions .btn', (els) => els.map((el) => el.textContent)), ['Add to my quizzes', 'Play it yourself']);
+  assert.equal(await sq.getAttribute('#quiz-card .quiz-play', 'href'), `/p/${short.code}`);
+  assert.deepEqual(await smallOnQuiz(sq), []);
+  await shot(sq, 'web-short-quiz');
+  // Add to my quizzes: the files are fetched into this browser first (held back here, so the count can be seen).
+  let letFilesGo;
+  const held = new Promise((r) => (letFilesGo = r));
+  await sq.route('**/q/*/files/*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await sq.click('#quiz-card .quiz-add');
+  await sq.waitForSelector('#quiz-card .quiz-getting');
+  assert.equal(await sq.textContent('#quiz-card .quiz-getting'), 'Getting the pictures and sound: 0 of 3');
+  assert.equal(await sq.isDisabled('#quiz-card .quiz-add'), true);
+  await shot(sq, 'web-short-adding');
+  letFilesGo();
+  await sq.waitForSelector('#quiz-card .quiz-host');
+  await sq.unroute('**/q/*/files/*');
+  assert.match(await sq.textContent('#quiz-card h1'), /Added to your quizzes/);
+  assert.equal(sq.url(), `${base}/quiz`); // a reload asks for nothing and adds nothing more
+  assert.equal(await sq.getAttribute('#quiz-card .quiz-play', 'href'), `/p/${short.code}`);
+  await picsLoaded(sq, '#quiz-card .quiz-cover');
+  const shortId = (await sq.getAttribute('#quiz-card .quiz-edit', 'href')).replace('/editor#', '');
+  const kept = await sq.evaluate(
+    async ({ id, names }) => {
+      const store = (await import('/js/store-browser.js')).createBrowserStore();
+      const sizes = {};
+      for (const name of names) sizes[name] = (await store.fileBlob(name))?.size ?? null;
+      return { set: (await store.get(id)).set, sizes };
+    },
+    { id: shortId, names: Object.keys(sentFiles) },
+  );
+  assert.equal(kept.set.cover, sf.png);
+  assert.deepEqual(kept.set.sections[0].questions.map((q) => q.image ?? q.audio ?? null), [sf.png, sf.flag, sf.clip, null]);
+  assert.deepEqual(kept.sizes, Object.fromEntries(Object.entries(sentFiles).map(([name, bytes]) => [name, bytes.length])), 'the pictures and the clip are in this browser now');
+  await shot(sq, 'web-short-added');
+  // Open in the editor: the cover shows from this browser's own store.
+  await sq.click('#quiz-card .quiz-edit');
+  await sq.waitForFunction(() => document.querySelector('.ed-name input')?.value === 'Short and sweet');
+  await sq.waitForFunction(() => {
+    const im = document.querySelector('#quiz-list .ed-item.on.with-cover img.ed-item-thumb');
+    return im?.src.startsWith('blob:') && im.complete && im.naturalWidth > 0;
+  });
+  await shot(sq, 'web-short-editor');
+  await sq.close();
+
+  // Play it yourself, on a phone: /p/<CODE> plays every question, the files straight from the website.
+  const sp = await open(`/p/${short.code}`, { width: 390, height: 844 }, 'short play');
+  const fromSite = (pg, sel, name) => pg.waitForFunction(({ sel, src }) => document.querySelector(sel)?.naturalWidth > 0 && document.querySelector(sel).getAttribute('src') === src, { sel, src: fileAt(name) });
+  await playScreen(sp, 'start');
+  assert.equal(await sp.textContent('#play-card h1'), 'Play it yourself');
+  assert.equal(await sp.textContent('#play-card .quiz-title'), 'Short and sweet');
+  assert.equal(await sp.textContent('.quiz-meta'), 'Quick quiz · 4 questions');
+  assert.equal(await sp.locator('.play-left-out').count(), 0);
+  assert.equal(await sp.getAttribute('body', 'data-local'), 'no');
+  await fromSite(sp, '.play-cover', sf.png);
+  await shot(sp, 'web-short-play-start');
+  await sp.click('.play-go');
+  await playScreen(sp, 'answer');
+  await fromSite(sp, '#stage img.play-img', sf.png);
+  await shot(sp, 'web-short-play-picture');
+  await sp.click('.choice[aria-label="A drawing"]');
+  await playScreen(sp, 'result');
+  await fromSite(sp, '#stage img.play-img.settled', sf.png);
+  await sp.click('.play-next');
+  // A slowly appearing picture: the TV's canvas while the answers are open, the clear picture at the result.
+  await playScreen(sp, 'answer');
+  await sp.waitForFunction(() => {
+    const c = document.querySelector('#stage canvas.play-img');
+    return c && c.width > 0 && c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] > 0; // something is drawn
+  });
+  await shot(sp, 'web-short-play-unveil');
+  await sp.click('.choice[aria-label="Japan"]');
+  await playScreen(sp, 'result');
+  await fromSite(sp, '#stage img.play-img.settled', sf.flag);
+  await sp.click('.play-next');
+  // A sound clip: it plays (the website serves it by Range).
+  await playScreen(sp, 'answer');
+  await sp.waitForSelector('.play-clip .clip-viz.on');
+  await sp.waitForFunction(async () => (await import('/js/clip.js')).clipTime()?.time > 0);
+  await shot(sp, 'web-short-play-clip');
+  await sp.click('.choice[aria-label="Twinkle"]');
+  await playScreen(sp, 'result');
+  await sp.click('.play-next');
+  await playScreen(sp, 'answer');
+  await sp.click('.choice[aria-label="3"]');
+  await playScreen(sp, 'result');
+  await sp.click('.play-next');
+  await playScreen(sp, 'over');
+  assert.equal(await sp.textContent('.play-you-got'), 'You got 3 of 4');
+  assert.equal(await sp.locator('.play-dare-sub').count(), 0); // the friend gets every question
+  assert.equal(await sp.getAttribute('.play-add', 'href'), `${base}/q/${short.code}`);
+  // The challenge is the same short link with the score after the #, there at once.
+  const dareOf = async (pg) => decodeURIComponent(await pg.getAttribute('#play-share a.share-whatsapp', 'href')).match(/(http\S+)$/)[1];
+  await sp.waitForSelector('#play-share[data-state=ready]');
+  await sp.fill('.play-name input', '<b>Kari</b>');
+  assert.equal(await sp.getAttribute('#play-share', 'data-state'), 'ready');
+  const shortDare = await dareOf(sp);
+  assert.match(shortDare, new RegExp(`^${base}/p/${short.code}#c1\\.3\\.4\\.\\d+\\.%3Cb%3EKari%3C%2Fb%3E$`));
+  assert.deepEqual({ ...readChallengeFragment(shortDare.split('#')[1]), points: 0 }, { name: '<b>Kari</b>', right: 3, of: 4, points: 0 });
+  await sp.evaluate(() => document.activeElement?.blur());
+  await sp.waitForTimeout(300);
+  await shot(sp, 'web-short-play-end');
+  await sp.close();
+  // Somebody else opens the challenge: the name is shown as the text it is, never as HTML.
+  const sd = await open(shortDare.slice(base.length), { width: 390, height: 844 }, 'short challenged');
+  await playScreen(sd, 'start');
+  assert.equal(await sd.textContent('#play-card h1'), 'You have been challenged');
+  assert.equal(await sd.textContent('.play-dare'), '<b>Kari</b> got 3 of 4. Can you beat that?');
+  assert.equal(await sd.locator('#play-card b').count(), 0);
+  assert.equal(await sd.textContent('.play-go'), 'Take the challenge');
+  await fromSite(sd, '.play-cover', sf.png);
+  await shot(sd, 'web-short-challenge');
+  await sd.click('.play-go');
+  for (const right of ['A drawing', 'Japan', 'Twinkle', '2']) {
+    await playScreen(sd, 'answer');
+    await sd.click(`.choice[aria-label="${right}"]`);
+    await playScreen(sd, 'result');
+    assert.match(await sd.textContent('.play-to-beat'), /<b>Kari<\/b>/);
+    await sd.click('.play-next');
+  }
+  await playScreen(sd, 'over');
+  assert.equal(await sd.textContent('.play-outcome'), 'You beat <b>Kari</b>');
+  assert.equal(await sd.textContent('.play-theirs .play-side-name'), '<b>Kari</b>');
+  assert.equal(await sd.locator('#stage b').count(), 0);
+  await sd.waitForSelector('#play-share[data-state=ready]');
+  assert.match(await dareOf(sd), new RegExp(`^${base}/p/${short.code}#c1\\.4\\.4\\.\\d+\\.`)); // my own score goes back
+  await sd.evaluate(() => document.activeElement?.blur());
+  await shot(sd, 'web-short-challenge-end');
+  // The challenge on the "You got a quiz" page: Play it yourself keeps it.
+  await sd.goto(`${base}/q/${short.code}#${shortDare.split('#')[1]}`);
+  await sd.waitForSelector('#quiz-card .quiz-play');
+  assert.equal(await sd.getAttribute('#quiz-card .quiz-play', 'href'), `/p/${short.code}#${shortDare.split('#')[1]}`);
+
+  // A short link without pictures (a text-only quiz): no cover, nothing to fetch, played as before.
+  const plain = await makeShort(aloneQuiz);
+  await sd.goto(`${base}/q/${plain.code}`);
+  await sd.waitForSelector('#quiz-card .quiz-add');
+  assert.equal(await sd.locator('#quiz-card .quiz-cover').count(), 0);
+  await sd.click('#quiz-card .quiz-add');
+  await sd.waitForSelector('#quiz-card .quiz-host');
+  assert.equal(sd.url(), `${base}/quiz`);
+  await sd.click('#quiz-card .quiz-play');
+  await playScreen(sd, 'start');
+  assert.equal(sd.url(), `${base}/p/${plain.code}`);
+  assert.equal(await sd.textContent('#play-card .quiz-title'), 'Two for one');
+  assert.equal(await sd.locator('.play-cover').count(), 0);
+  await sd.click('.play-go');
+  await playScreen(sd, 'answer');
+  assert.equal(await sd.locator('#stage .play-img, #stage .play-clip').count(), 0);
+
+  // The link is removed (here by the owner's password; a link nobody opens for 90 days ends the same way): both
+  // pages say it has expired. An address that can't be a code says so without asking the website.
+  const removed = await fetch(`${base}/api/share/${short.code}`, { method: 'DELETE', headers: { Authorization: `Bearer ${SHARE_ADMIN}` } });
+  assert.equal(removed.status, 204);
+  const goneBefore = errors.length;
+  await sd.goto(`${base}/p/${short.code}`);
+  await playScreen(sd, 'gone');
+  assert.equal(await sd.textContent('#play-card h2'), 'This link has expired');
+  assert.match(await sd.textContent('#play-card .quiz-bad'), /^A shared quiz is kept for about three months .* Ask for a new link$/);
+  assert.equal(await sd.getAttribute('#play-card a.btn', 'href'), '/');
+  assert.deepEqual(await smallOnQuiz(sd), []);
+  await shot(sd, 'web-short-expired-play');
+  await sd.goto(`${base}/q/${short.code}`);
+  await sd.waitForSelector('#quiz-card .quiz-gone');
+  assert.equal(await sd.textContent('#quiz-card h2'), 'This link has expired');
+  assert.equal(await sd.getAttribute('#quiz-card a.btn', 'href'), '/');
+  assert.equal(await sd.locator('#quiz-card .quiz-add').count(), 0);
+  assert.deepEqual(await smallOnQuiz(sd), []);
+  await shot(sd, 'web-short-expired');
+  await sd.click('#lang-no');
+  assert.equal(await sd.textContent('#quiz-card h2'), 'Denne lenken er utløpt');
+  await sd.click('#lang-en');
+  const askedShort = [];
+  sd.on('request', (r) => askedShort.push(new URL(r.url()).pathname));
+  await sd.goto(`${base}/q/ABC`);
+  await sd.waitForSelector('#quiz-card .quiz-gone');
+  await sd.goto(`${base}/p/K7M2XQ4O`); // an O is never in a code
+  await playScreen(sd, 'gone');
+  assert.deepEqual(askedShort.filter((p) => p.endsWith('/quiz.json')), [], 'nothing is asked for an address that can’t be a code');
+  // The browser notes the 404s (the quiz that is gone, and the two pages that are served with that status).
+  assert.deepEqual(errors.splice(goneBefore).filter((e) => !/^short challenged: Failed to load resource: the server responded with a status of 404/.test(e)), []);
+  await sd.close();
 
   // Export one quiz: the same .proquiz.json the laptop writes, the pictures and the clip inside, made in the browser.
   const [one] = await Promise.all([ed.waitForEvent('download'), ed.click('.ed-head button:has-text("Export")')]);

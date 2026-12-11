@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { startServer } from '../server.js';
+import { COLORS } from '../lib/game.js';
 
 const shots = fileURLToPath(new URL('./screenshots', import.meta.url));
 const srv = await startServer({ port: 3458, quiet: true, dataDir: mkdtempSync(join(tmpdir(), 'proquiz-single-')) });
@@ -301,6 +302,64 @@ try {
   await phase('over');
   await snap('host-phone-quick-7-over');
   await handCtx.close();
+
+  // ----- A spelling question with no TV: the laptop shows the TV view (the places and the mixed-up letters, then
+  // the word), and H shows the host view with the word and what was written wrong. (spelling-plan.md step 3) -----
+  {
+    const quiz = { v: 1, kind: 'quick', title: 'Spelling, one screen', lang: 'en', sections: [{ name: 'Spell it', questions: [{ question: 'A spice for buns', type: 'anagram', answer: 'Cardamom', accept: ['Cardamon'] }, { question: 'The capital of Norway', type: 'spell', answer: 'Oslo' }] }] };
+    const id = (await (await fetch(`${base}/api/sets`, { method: 'POST', body: JSON.stringify({ set: quiz }) })).json()).id;
+    const saved = await (await fetch(`${base}/api/sets/${id}`)).json();
+    srv.hub.dispatch({ type: 'restart' });
+    srv.hub.dispatch({ type: 'loadSet', set: saved.set, setId: id });
+    const laptop = await open('/host', { width: 1366, height: 768 }, 'host (spelling)');
+    laptop.on('dialog', (d) => (errors.push(`host (spelling): a browser ${d.type()} appeared: ${d.message()}`), d.dismiss().catch(() => {})));
+    const at = (p) => laptop.waitForSelector(`body[data-phase=${p}]`, { state: 'attached', timeout: 8000 });
+    await at('lobby');
+    if (state().teams.length < 2) for (const [k, name] of ['Quizzy Rascals', 'Blue Steel'].entries()) if (!state().teams.some((tm) => tm.name === name)) srv.hub.dispatch({ type: 'join', teamId: `spell-${k}`, name, color: COLORS[k + 4] });
+    srv.hub.dispatch({ type: 'start', seed: 21 });
+    await at('section');
+    await laptop.waitForSelector('.stage-area:not([hidden]) iframe');
+    const screen = laptop.frameLocator('.stage-area iframe');
+    srv.hub.dispatch({ type: 'next' });
+    await at('ready');
+    await screen.locator('.quick-ready .quick-style.anagram').waitFor();
+    srv.hub.dispatch({ type: 'next' });
+    await at('open');
+    await screen.locator('.tv-spell .tv-letter').first().waitFor();
+    assert.equal(await screen.locator('.tv-spell .tv-letter').count(), 8);
+    assert.equal(await screen.locator('.tv-spell .tv-slot.hole').count(), 8);
+    assert.doesNotMatch((await laptop.locator('body').innerText()).replace(/\s+/g, ''), /CARDAMOM/i);
+    assert.doesNotMatch((await screen.locator('body').innerText()).replace(/\s+/g, ''), /CARDAMOM/i);
+    await laptop.waitForTimeout(700);
+    await laptop.screenshot({ path: `${shots}/single-spell-1-open.png` });
+    const [one, two] = state().teams;
+    srv.hub.dispatch({ type: 'answer', teamId: one.id, text: 'cardamon' }); // the other spelling counts
+    srv.hub.dispatch({ type: 'answer', teamId: two.id, text: 'Cardigan' });
+    for (const tm of state().teams.slice(2)) srv.hub.dispatch({ type: 'answer', teamId: tm.id, text: 'Cardigan' });
+    await at('result');
+    await screen.locator('.tv-spell.result').waitFor();
+    assert.equal((await screen.locator('.tv-spell.result .tv-slot').allTextContents()).join(''), 'CARDAMOM');
+    await laptop.waitForTimeout(2200); // the letters have landed
+    await laptop.screenshot({ path: `${shots}/single-spell-2-result.png` });
+    // H: the host view, with the word, the other spelling, and the wrong answer as text.
+    await laptop.keyboard.press('h');
+    await laptop.waitForSelector('.host-game .host-quick .answer');
+    assert.equal((await laptop.innerText('.host-quick .answer')).replace(/\s+/g, ' '), 'Answer: Cardamom');
+    assert.equal((await laptop.innerText('.host-quick .host-also')).replace(/\s+/g, ' '), 'Also counts: Cardamon');
+    assert.deepEqual(await laptop.$$eval('.host-wrong li span', (els) => els.map((el) => el.textContent)), ['Cardigan']);
+    await laptop.screenshot({ path: `${shots}/single-spell-3-host-view.png` });
+    await laptop.keyboard.press('h');
+    await laptop.waitForSelector('.stage-area:not([hidden]) iframe');
+    // "Type the answer": nothing but the question on the screen until the result.
+    for (let k = 0; k < 6 && state().phase !== 'open'; k++) srv.hub.dispatch({ type: 'next' });
+    await at('open');
+    await screen.locator('.quick-q.spelling .quick-style.spell').waitFor();
+    assert.equal(await screen.locator('.tv-spell, .quick-opts').count(), 0);
+    for (const tm of state().teams) srv.hub.dispatch({ type: 'answer', teamId: tm.id, text: 'oslo' });
+    await at('result');
+    assert.equal((await screen.locator('.tv-spell.result .tv-slot').allTextContents()).join(''), 'OSLO');
+    await laptop.close();
+  }
 
   assert.deepEqual(errors, []);
   console.log('e2e single screen: all good. Screenshots in test/screenshots/single-*');

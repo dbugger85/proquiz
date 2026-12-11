@@ -2,10 +2,15 @@
 // address here in the browser (the part after the # never reaches a server), shown as a small preview, and added to
 // this browser's quizzes with the same import a quiz file goes through. Everything in a link is somebody else's
 // text: it is only ever put on the page as text (h() and textContent), never as HTML.
+//
+// The same page at /q/<CODE> opens a short link (docs/dev/web.md "Short links"): the quiz is then fetched from the
+// website, with its cover, and Add to my quizzes fetches its pictures and clips into this browser first.
 import { decodeShare, ShareError } from '/lib/sharelink.js';
 import { validateSet, modeOf } from '/lib/validate.js';
 import { canPlayAlone } from '/lib/alone.js';
 import { summary } from '/lib/store-core.js';
+import { shortCodeOf, playAddress, readChallengeFragment } from '/lib/shortlink.js';
+import { readShort, fetchShortFiles, shortFileUrl, ShortError } from './shortshare.js';
 import { createBrowserStore } from './store-browser.js';
 import { t, countText, setLang, guessLang, translatePage } from './i18n.js';
 import { $, h, fill } from './ui.js';
@@ -14,8 +19,11 @@ const LANG_KEY = 'proquiz.lang'; // shared with the front page, the host page an
 const LAST_SET = 'proquiz.lastSet'; // the quiz the host page chooses when it opens (host.js)
 const SHOWN_NAMES = 6;
 
-// What the page shows: 'loading', 'quiz' ({ pkg, left, fragment }), 'adding', 'added' ({ id }) or 'bad' ({ code }).
-// `fragment` is the link as it was opened (the address loses it once the quiz is added).
+// What the page shows: 'loading', 'quiz' ({ pkg, left, fragment }), 'adding', 'added' ({ id }), 'bad' ({ code })
+// or 'gone' (a short link that has expired or was removed).
+// `fragment` is the link as it was opened (the address loses it once the quiz is added). A quiz from a short link
+// has `short` instead: { code, names, dare }: its code, its pictures and clips, and the challenge that was after
+// the # ('' or '#c1…'), which goes along to the play page. While its files are fetched, `progress` is { done, total }.
 let state = { step: 'loading' };
 
 function useLang(code) {
@@ -33,13 +41,15 @@ function useLang(code) {
 
 // The quiz as a few lines: its name, what kind it is, how many questions, the first line of the description and
 // the first category or section names.
-function preview({ pkg, left }, problems) {
+function preview({ pkg, left, short }, problems) {
   const set = pkg.set;
   const about = summary('', set, false, 0);
   const groups = modeOf(set) === 'quick' ? set.sections : set.categories;
   const names = (Array.isArray(groups) ? groups : []).map((x) => (typeof x?.name === 'string' ? x.name.trim() : '')).filter(Boolean);
   const shown = names.slice(0, SHOWN_NAMES).join(' · ') + (names.length > SHOWN_NAMES ? ' …' : '');
   return [
+    // A short link has the pictures: the cover, straight from the website.
+    short && typeof set.cover === 'string' && short.names.includes(set.cover) ? h('img', { class: 'quiz-cover', src: shortFileUrl(short.code, set.cover), alt: '' }) : null,
     h('h2', { class: 'quiz-title' }, String(set.title ?? '').trim() || t('edNewQuizTitle')),
     h('p', { class: 'quiz-meta' }, `${t(about.kind === 'quick' ? 'quickTag' : 'quizKindBoard')} · ${countText('edQuestions', about.questions)}`),
     about.description ? h('p', { class: 'quiz-desc' }, about.description) : null,
@@ -52,11 +62,21 @@ function preview({ pkg, left }, problems) {
 
 // "Play it yourself": a Quick quiz can be played alone, right from the link (the /play page, play.js). The same
 // link goes along, so a challenge in it (a friend's score) is still there.
-const playLink = (cls = '') => (canPlayAlone(state.pkg.set, state.left) ? h('a', { class: `btn quiz-play${cls}`, href: `/play#${state.fragment}` }, t('aloneKicker')) : null);
+// From a short link it is /p/<CODE>, where the pictures and clips are played too.
+const playHref = () => (state.short ? playAddress('', state.short.code) + state.short.dare : `/play#${state.fragment}`);
+const playLink = (cls = '') => (canPlayAlone(state.pkg.set, state.left) ? h('a', { class: `btn quiz-play${cls}`, href: playHref() }, t('aloneKicker')) : null);
 
 function render() {
   const card = $('#quiz-card');
   if (state.step === 'loading') return fill(card);
+  if (state.step === 'gone') {
+    return fill(
+      card,
+      h('h2', { class: 'quiz-gone' }, t('share-gone')),
+      h('p', { class: 'quiz-bad' }, t('shareGoneText')),
+      h('div', { class: 'home-actions' }, h('a', { class: 'btn btn-primary', href: '/' }, t('quizHome'))),
+    );
+  }
   if (state.step === 'bad') {
     return fill(
       card,
@@ -82,7 +102,8 @@ function render() {
     card,
     h('h1', {}, t('quizGotTitle')),
     ...preview(state, problems),
-    state.failed ? h('p', { class: 'error', role: 'alert' }, t('quizAddFailed')) : null,
+    state.failed ? h('p', { class: 'error', role: 'alert' }, t(state.failed === 'share-offline' ? 'share-offline' : 'quizAddFailed')) : null,
+    state.progress ? h('p', { class: 'quiz-getting', role: 'status' }, t('quizGettingFiles', { n: state.progress.done, total: state.progress.total })) : null,
     h('div', { class: 'home-actions' }, add, playLink()),
     h('p', { class: 'quiz-laptop' }, t('quizLaptop')),
   );
@@ -104,13 +125,31 @@ async function addQuiz() {
   state = { ...state, step: 'adding', failed: false };
   render();
   try {
-    const { ids } = await createBrowserStore().importPackage(state.pkg);
-    state = { ...state, step: 'added', id: ids[0] };
-    history.replaceState(null, '', location.pathname);
-  } catch {
-    state = { ...state, step: 'quiz', failed: true };
+    const store = createBrowserStore();
+    if (state.short?.names.length) await getFiles(store, state.short);
+    const { ids } = await store.importPackage(state.pkg);
+    state = { ...state, step: 'added', id: ids[0], progress: null };
+    // A short link's address becomes plain /quiz, so a reload neither asks the website nor adds the quiz again.
+    history.replaceState(null, '', state.short ? '/quiz' : location.pathname);
+  } catch (err) {
+    if (err instanceof ShortError && err.code === 'share-gone') state = { step: 'gone' }; // it ran out, or was removed, in the meantime
+    else state = { ...state, step: 'quiz', progress: null, failed: err instanceof ShortError ? err.code : true };
   }
   render();
+}
+
+// A short link's pictures and clips, into this browser's store before the quiz itself, with "3 of 12" on the page.
+// The store names a file by its content, which is the name the quiz already uses; anything else is not kept as
+// the quiz's file, so it counts as a failure.
+async function getFiles(store, { code, names }) {
+  const keep = async (name, blob) => {
+    if ((await store.addFile(name, blob)).name !== name) throw new Error('not-that-file');
+  };
+  await fetchShortFiles(code, names, keep, (done, total) => {
+    if (state.step !== 'adding') return; // one file failed and the page moved on
+    state = { ...state, progress: { done, total } };
+    render();
+  });
 }
 
 let saved = null;
@@ -123,8 +162,27 @@ useLang(saved === 'no' || saved === 'en' ? saved : guessLang());
 $('#lang-en').addEventListener('click', () => useLang('en'));
 $('#lang-no').addEventListener('click', () => useLang('no'));
 
+// /q/<CODE> (the Worker serves this page there): a short link. Something that can't be a code is shown as an
+// expired link without asking the website.
+async function openShort() {
+  const code = shortCodeOf(location.pathname);
+  if (!code) return { step: 'gone' };
+  try {
+    const { proquiz, set, left, media } = await readShort(code);
+    const dare = readChallengeFragment(location.hash) ? location.hash : '';
+    return { step: 'quiz', pkg: { proquiz, set }, left, short: { code, names: media.map((f) => f.name), dare } };
+  } catch (err) {
+    return err instanceof ShortError && err.code === 'share-gone' ? { step: 'gone' } : { step: 'bad', code: 'share-offline' };
+  }
+}
+
 const fragment = location.hash.replace(/^#/, '').trim();
-decodeShare(fragment)
-  .then((got) => (state = { step: 'quiz', ...got, fragment }))
-  .catch((err) => (state = { step: 'bad', code: err instanceof ShareError ? err.code : 'share-bad' }))
-  .then(render);
+const opened = /^\/[qp]\//i.test(location.pathname)
+  ? openShort()
+  : decodeShare(fragment)
+      .then((got) => ({ step: 'quiz', ...got, fragment }))
+      .catch((err) => ({ step: 'bad', code: err instanceof ShareError ? err.code : 'share-bad' }));
+opened.then((next) => {
+  state = next;
+  render();
+});

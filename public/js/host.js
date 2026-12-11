@@ -18,7 +18,7 @@ import { MAX_ROOM_FILE } from '/lib/room.js';
 import { logoKind } from '/lib/mime.js';
 import { MAX_LOGO, NO_BRAND } from '/lib/brand-core.js';
 import { myRoom, makeRoom } from './myroom.js';
-import { usedFiles, validateSet } from '/lib/validate.js';
+import { usedFiles, validateSet, isSpelling } from '/lib/validate.js';
 import { shownQuizzes, SAMPLES, TWIN } from '/lib/store-core.js';
 import { api, store } from './quizapi.js';
 import { refreshBackup } from './backup.js';
@@ -1650,14 +1650,46 @@ function quickWhere() {
     q ? h('b', {}, sec.name) : null, // the section card has the name as its heading
     q ? t('quickQuestionOf', { n: view.pos.i + 1, total: sec.questions.length }) : null,
     q?.points === 2000 ? h('span', { class: 'pts-badge double' }, `×2 ${t('quickDouble')}`) : q?.points === 0 ? h('span', { class: 'pts-badge' }, t('quickSurvey')) : null,
-    q?.type === 'multi' || q?.type === 'order' ? h('span', { class: 'pts-badge kind' }, t(q.type === 'order' ? 'quickStyleOrder' : 'quickStyleMulti')) : null,
+    KIND_BADGES[q?.type] ? h('span', { class: 'pts-badge kind' }, t(KIND_BADGES[q.type])) : null,
   );
+}
+
+const KIND_BADGES = { multi: 'quickStyleMulti', order: 'quickStyleOrder', anagram: 'quickStyleAnagram', gaps: 'quickStyleGaps', spell: 'quickStyleSpell' };
+
+// A spelling question as the host sees it: the word all along (with its translations in grey, and the other
+// spellings that count), what the TV shows (the mixed-up letters, or the word with its holes), and after the
+// answers close what the players who got it wrong wrote, with how many wrote each. That text is a player's own:
+// it only ever goes on the page as text.
+function quickSpelling() {
+  const q = view.q;
+  const src = quickSection().questions[view.pos.i];
+  const settled = ['result', 'ranks'].includes(view.phase);
+  const also = (Array.isArray(src.accept) ? src.accept : []).filter((a) => typeof a === 'string' && a.trim());
+  const letters = Array.isArray(q.letters) ? q.letters : null;
+  const holes = q.type === 'gaps' && Array.isArray(q.slots) ? q.slots.map((s) => s ?? '_').join('') : null;
+  const wrong = settled && Array.isArray(q.wrong) ? q.wrong.filter((w) => typeof w?.text === 'string') : [];
+  return [
+    h('p', { class: 'answer' }, h('span', {}, `${t('answerLabel')}:`), String(q.answer ?? src.answer ?? '')),
+    translationLines(src, 'answer', 'under-answer'),
+    also.length ? h('p', { class: 'host-also' }, h('span', {}, `${t('quickAlsoRight')}:`), also.join(', ')) : null,
+    letters ? h('p', { class: 'host-letters' }, h('span', {}, `${t('quickHostOnTv')}:`), holes ? h('b', {}, holes) : null, h('b', { class: holes ? 'pick' : '' }, letters.join(' '))) : null,
+    wrong.length
+      ? h(
+          'div',
+          { class: 'host-wrong' },
+          h('span', { class: 'host-wrong-label' }, `${t('quickWrongTyped')}:`),
+          h('ul', {}, wrong.map((w) => h('li', {}, h('span', { dir: 'auto' }, w.text), h('b', {}, `×${w.n}`)))),
+        )
+      : null,
+  ];
 }
 
 // The options as the host sees them (in the order the TV and phones show them): the right ones marked, and after
 // the answers close how many picked (ticked) each. A "put in order" question shows each option's right place.
 function quickOptions() {
   const q = view.q;
+  if (isSpelling(q)) return quickSpelling();
+  if (!Array.isArray(q.options)) return null;
   const settled = q.counts != null && ['result', 'ranks'].includes(view.phase);
   const order = q.type === 'order';
   const src = quickSection().questions[view.pos.i];
@@ -1683,7 +1715,7 @@ function quickOptions() {
           h('span', { class: 'opt-shape' }, shapeSvg(SHAPES[i])),
           h('span', { class: 'opt-text' }, text, optionTranslations(i)),
           !order && rights.includes(i) ? h('span', { class: 'opt-right', title: t('quickRightMark') }, '✓') : null,
-          settled ? h('span', { class: 'opt-count' }, t(countKey, { n: q.counts[i] })) : null,
+          settled ? h('span', { class: 'opt-count' }, t(countKey, { n: q.counts[i] ?? 0 })) : null,
         ),
       ),
     ),
@@ -1694,7 +1726,7 @@ function quickOptions() {
 function quickStatus() {
   const q = view.q;
   const p = view.phase;
-  const answered = Object.keys(q.answers).filter((id) => view.teams.some((tm) => tm.id === id)).length;
+  const answered = Object.keys(q.answers ?? {}).filter((id) => view.teams.some((tm) => tm.id === id)).length;
   if (p === 'ready') return h('p', { class: 'host-status' }, t(handheld() ? (view.deadline == null ? 'quickHandReadyWait' : 'quickHandReady') : view.deadline == null ? 'quickHostReadyWait' : 'quickHostReady'));
   if (p === 'open') return h('p', { class: 'host-status' }, t('quickAnswered', { n: answered, total: view.teams.length }));
   const right = q.nRight ?? [].concat(q.correct ?? []).reduce((n, i) => n + (q.counts?.[i] ?? 0), 0); // everyone who got it right

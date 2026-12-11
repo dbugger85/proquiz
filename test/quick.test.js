@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { apply, newGame, COLORS, MAX_TEAMS, MAX_PLAYERS, REACTIONS, reactionFor, hostView, displayView, phoneView, clipFor, pointsFor, resumeFix, DEFAULT_SETTINGS, unveilProgress } from '../lib/game.js';
 import { shuffledOrder, answerOf, isRightAnswer, isLastQuestion, secondsOf, rightKeys, answerIn, puzzleFor } from '../lib/quick.js';
-import { lettersOf, keyOf } from '../lib/spelling.js';
+import { lettersOf, keyOf, scrambleOk } from '../lib/spelling.js';
 import { inkFor } from '../public/js/ui.js';
 import { validateSet, modeOf, rightSet, typeOf, QUESTION_TYPES, SPELL_TYPES, isSpelling, SPELL_SECONDS, MAX_TYPED } from '../lib/validate.js';
 import { createStore, filesOf } from '../store.js';
@@ -58,14 +58,20 @@ test('the sample quick quizzes are valid and have what the plan asks for', () =>
     assert.deepEqual(validateSet(set), [], name);
     assert.equal(modeOf(set), 'quick');
     assert.equal(set.sections.length, 3);
-    assert.ok(set.sections.every((sec) => sec.questions.length === 5));
+    assert.deepEqual(set.sections.map((sec) => sec.questions.length), [6, 5, 5]);
     const qs = set.sections.flatMap((sec) => sec.questions);
     assert.ok(qs.some((q) => q.image === 'sample-flag-japan.svg'), `${name}: a picture question`);
     assert.ok(qs.some((q) => q.audio === 'sample-twinkle.mp3'), `${name}: a sound question`);
-    assert.ok(qs.some((q) => q.options.length === 2), `${name}: a true/false question`);
+    assert.ok(qs.some((q) => q.options?.length === 2), `${name}: a true/false question`);
     assert.ok(qs.some((q) => q.points === 2000), `${name}: a double-points question`);
     assert.ok(qs.some((q) => q.type === 'multi' && Array.isArray(q.correct) && q.correct.length === 2), `${name}: a "tick all" question with two right answers`);
     assert.ok(qs.some((q) => q.type === 'order' && q.options.length === 4 && q.correct === undefined), `${name}: a "put in order" question`);
+    // One anagram, mixed up by hand (never the word itself), with the word in the other language too.
+    const anagrams = qs.filter((q) => q.type === 'anagram');
+    assert.equal(anagrams.length, 1, `${name}: an anagram`);
+    assert.ok(scrambleOk(anagrams[0].scramble, anagrams[0].answer), `${name}: the anagram's letters fit its answer`);
+    assert.ok(Object.values(anagrams[0].translations).every((tr) => tr.question && lettersOf(tr.answer).length >= 3), `${name}: the anagram is translated`);
+    assert.equal(qs.filter(isSpelling).length, 1);
     // No question text says how many answers are right: the screens say what kind of question it is.
     assert.ok(!qs.some((q) => /are right|er riktige|to av|two of/i.test(q.question)), `${name}: no counts in the questions`);
   }
@@ -283,7 +289,7 @@ test('the store keeps a quick quiz tidy, lists its kind and finds its files', as
   const list = await store.list();
   const quick = list.find((q) => q.id === 'quick-sample');
   assert.equal(quick.kind, 'quick');
-  assert.equal(quick.questions, 15);
+  assert.equal(quick.questions, 16);
   assert.equal(quick.problems, 0);
   assert.equal(list.find((q) => q.id === 'lynquiz').kind, 'quick');
   assert.equal(list.find((q) => q.id === 'sample').kind, 'board');

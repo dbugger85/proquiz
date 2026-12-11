@@ -11,6 +11,8 @@ import { ICONS, ruleFor, badgeFor } from './specials.js';
 import { avatarEl } from './avatar.js';
 import { fileUrl, wsPath } from './env.js';
 import { unveilCanvas, runUnveil } from './unveil.js';
+import { isSpelling } from '/lib/validate.js';
+import { partsOf } from '/lib/spelling.js';
 
 let view = null;
 let connected = new Set();
@@ -401,15 +403,68 @@ function answeredCount(q) {
 // The right options (a list, from the result on; several when any of them counts), or for a "put in order"
 // question the right order (the shown positions, first first), or null before.
 const rightOf = (q) => (q.correct == null ? null : [].concat(q.correct));
+const countsOf = (q) => (Array.isArray(q.counts) ? q.counts : []);
 
-// "Tick all that are right" / "Put in the right order" under the question, so everyone knows what to do.
-// Never how many are right.
+// "Tick all that are right" / "Put in the right order" / "Unscramble the letters" under the question, so everyone
+// knows what to do. Never how many are right.
+const STYLES = { multi: ['✓✓', 'quickStyleMulti'], order: ['1 2 3', 'quickStyleOrder'], anagram: ['CBA', 'quickStyleAnagram'], gaps: ['A_C', 'quickStyleGaps'], spell: ['ABC', 'quickStyleSpell'] };
 function styleLine(q) {
-  if (q.type !== 'multi' && q.type !== 'order') return null;
-  return h('p', { class: `quick-style ${q.type}` }, h('span', { class: 'style-icon', 'aria-hidden': 'true' }, q.type === 'order' ? '1 2 3' : '✓✓'), t(q.type === 'order' ? 'quickStyleOrder' : 'quickStyleMulti'));
+  const style = STYLES[q.type];
+  if (!style) return null;
+  return h('p', { class: `quick-style ${q.type}` }, h('span', { class: 'style-icon', 'aria-hidden': 'true' }, style[0]), t(style[1]));
+}
+
+// ----- Spelling questions (anagram, missing letters, type the answer; docs/dev/quick-quiz.md) -----
+// The TV shows the word as places and the letters to pick from where the answer tiles would be, and at the result
+// the word itself, its letters landing one by one. "Type the answer" shows nothing until the result.
+
+// Places as elements, word by word, so a row only breaks between words. `places`: { text, cls, i } or { sep }.
+function tvPlaces(places) {
+  const words = [[]];
+  for (const p of places) {
+    if (p.sep != null) words.push(p.sep, []);
+    else words.at(-1).push(h('span', { class: `tv-slot ${p.cls}`, style: p.i == null ? null : `--i: ${p.i}` }, p.text ? h('b', {}, p.text) : null));
+  }
+  return h(
+    'div',
+    { class: 'tv-slots' },
+    words.map((w) => (Array.isArray(w) ? h('span', { class: 'tv-slot-word' }, w) : h('span', { class: 'tv-slot-sep', 'aria-hidden': 'true' }, w === '-' ? '-' : ''))),
+  );
+}
+const isSep = (s) => s === ' ' || s === '-';
+
+// While the answers are open: the places (empty, or with the letters that are given) and the letters, mixed up.
+function spellPuzzle(q, roomy) {
+  if (!Array.isArray(q.slots) || !Array.isArray(q.letters)) return null;
+  const places = q.slots.map((s) => (isSep(s) ? { sep: s } : s == null ? { cls: 'hole' } : { text: s, cls: 'given' }));
+  return h(
+    'div',
+    { class: `tv-spell ${q.type}${roomy ? ' roomy' : ''}`, style: `--n: ${Math.max(q.slots.length, 6)}; --m: ${Math.max(q.letters.length, 6)}` },
+    tvPlaces(places),
+    h('div', { class: 'tv-letters' }, q.letters.map((letter, i) => h('span', { class: 'tv-letter', style: `--i: ${i}` }, letter))),
+  );
+}
+
+// At the result: the word, filled in one letter at a time (the letters that were given are there from the start),
+// and the answer as it was written when that says more than the letters ("Rock 'n' roll").
+function spellAnswer(q) {
+  const answer = typeof q.answer === 'string' ? q.answer : '';
+  const parts = partsOf(answer);
+  const given = Array.isArray(q.slots) && q.slots.length === parts.length ? q.slots : null;
+  let k = 0;
+  const places = parts.map((p, i) => (p.sep != null ? { sep: p.sep } : given && given[i] != null ? { text: p.letter, cls: 'given' } : { text: p.letter, cls: 'filled', i: k++ }));
+  const plain = parts.map((p) => p.letter ?? p.sep).join('');
+  return h(
+    'div',
+    { class: 'tv-spell result', style: `--n: ${Math.max(parts.length, 6)}; --k: ${k}`, role: 'group', 'aria-label': `${t('quickAnswerIs')}: ${answer}` },
+    h('p', { class: 'tv-spell-label' }, h('span', { class: 'tv-spell-tick', 'aria-hidden': 'true' }, '✓'), t('quickAnswerIs')),
+    tvPlaces(places),
+    answer.normalize('NFC').trim().toUpperCase() === plain ? null : h('p', { class: 'tv-spell-written', dir: 'auto' }, answer),
+  );
 }
 
 function optionTiles(q) {
+  if (!Array.isArray(q.options)) return null;
   const rights = rightOf(q);
   const settled = rights !== null;
   const order = q.type === 'order';
@@ -440,8 +495,8 @@ function orderResult(q) {
         { style: `${optStyle(p)}; --i: ${k}` },
         h('b', { class: 'order-n' }, String(k + 1)),
         h('span', { class: 'opt-shape' }, shapeSvg(SHAPES[p])),
-        h('span', { class: 'opt-text' }, q.options[p]),
-        h('span', { class: 'order-count' }, t('quickPlaced', { n: q.counts[p] })),
+        h('span', { class: 'opt-text' }, q.options?.[p] ?? ''),
+        h('span', { class: 'order-count' }, t('quickPlaced', { n: countsOf(q)[p] ?? 0 })),
       ),
     ),
   );
@@ -450,7 +505,7 @@ function orderResult(q) {
 // "4 of 6 got it right", in the kind's words.
 function verdictText(q) {
   if (q.points === 0) return t('quickSurvey');
-  const n = q.nRight ?? rightOf(q).reduce((sum, i) => sum + (q.counts[i] ?? 0), 0); // everyone who picked a right one
+  const n = q.nRight ?? (rightOf(q) ?? []).reduce((sum, i) => sum + (countsOf(q)[i] ?? 0), 0); // everyone who picked a right one
   if (!n) return t('quickNobodyRight');
   return t(q.type === 'order' ? 'quickGotOrder' : q.type === 'multi' ? 'quickGotAll' : 'quickGotIt', { n, total: q.total });
 }
@@ -458,11 +513,12 @@ function verdictText(q) {
 // After the answers: a bar per option, as tall as how many picked it.
 function answerBars(q) {
   const rights = rightOf(q) ?? [];
-  const max = Math.max(1, ...q.counts);
+  const counts = countsOf(q);
+  const max = Math.max(1, ...counts);
   return h(
     'div',
     { class: 'quick-bars' },
-    q.counts.map((n, i) =>
+    counts.map((n, i) =>
       h(
         'div',
         { class: `qbar${rights.includes(i) ? ' right' : ''}`, style: `${optStyle(i)}; --h: ${n / max}; --i: ${i}` },
@@ -496,22 +552,24 @@ function quickQuestion(fresh) {
   }
   const settled = p === 'result' || p === 'ranks';
   const media = picture() ?? (view.clip ? clipViz() : null);
+  const spelling = isSpelling(q);
+  const word = spelling && settled ? spellAnswer(q) : null; // --k: how many letters land, so the verdict waits for them
   return h(
     'div',
-    { class: `quick-q${settled ? ' settled' : ''}${fresh ? ' fresh' : ''}` },
+    { class: `quick-q${settled ? ' settled' : ''}${fresh ? ' fresh' : ''}${spelling ? ' spelling' : ''}`, style: word ? `--k: ${word.style.getPropertyValue('--k') || 0}` : null },
     h('div', { class: 'quick-head' }, quickWhere(q), h('p', { class: 'question' }, q.question), styleLine(q)),
     h(
       'div',
       { class: `quick-mid${media && !settled ? ' has-media' : ''}${settled && unveiled ? ' with-picture' : ''}` },
       settled ? null : timerRing(),
       settled && unveiled ? h('div', { class: 'quick-media unveiled' }, media) : null,
-      settled ? (q.type === 'order' ? orderResult(q) : answerBars(q)) : h('div', { class: 'quick-media' }, media),
+      settled ? (word ?? (q.type === 'order' ? orderResult(q) : answerBars(q))) : h('div', { class: 'quick-media' }, media),
       settled ? null : answeredCount(q),
     ),
     settled ? h('div', { class: 'quick-verdict' }, h('span', {}, verdictText(q)), fastestBadge(q.fastest)) : null,
     settled ? creditLine(q.credit) : null,
     settled ? clipCreditLine(q.clipCredit) : null,
-    optionTiles(q),
+    spelling ? (settled ? null : spellPuzzle(q, !media)) : optionTiles(q), // (roomy: no picture or clip, so the letters can be bigger)
   );
 }
 

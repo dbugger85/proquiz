@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createStore } from '../store.js';
 import { FORMAT_VERSION, UPGRADES, upgradeExport, formatVersionOf, FormatError } from '../lib/fileformat.js';
-import { validateSet, usedFiles } from '../lib/validate.js';
+import { validateSet, usedFiles, isSpelling } from '../lib/validate.js';
 import { startServer, louderSettings } from '../server.js';
 import { DEFAULT_SETTINGS } from '../lib/game.js';
 import { BUILT_IN, SAMPLES, TWIN, shownQuizzes, clean } from '../lib/store-core.js';
@@ -397,7 +397,13 @@ test('a Quick quiz with spelling questions survives export and import, and the f
 test('quizzes without spelling questions are saved exactly as before: none of the new fields, byte for byte', async () => {
   const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
   const quizzes = [...BUILT_IN.map((id) => read(`../sets/${id}.json`)), ...['barnequiz-2', 'lynquiz-barn'].map((n) => read(`../examples/${n}.proquiz.json`).set)];
-  for (const set of quizzes) {
+  // (The two Quick samples have one anagram each since spelling-plan.md step 4: saving them twice must change
+  // nothing either, and the rest of them is checked without it.)
+  const older = (set) => (set.kind === 'quick' ? { ...set, sections: set.sections.map((sec) => ({ ...sec, questions: sec.questions.filter((q) => !isSpelling(q)) })) } : set);
+  for (const whole of quizzes) {
+    const all = JSON.stringify(clean(whole));
+    assert.equal(JSON.stringify(clean(JSON.parse(all))), all, `${whole.title}: saving again changes nothing`);
+    const set = older(whole);
     const once = JSON.stringify(clean(set));
     assert.equal(JSON.stringify(clean(JSON.parse(once))), once, `${set.title}: saving again changes nothing`);
     if (set.kind === 'quick') assert.doesNotMatch(once, /"answer"|"accept"|"scramble"|"anagram"|"gaps"|"spell"/, set.title);

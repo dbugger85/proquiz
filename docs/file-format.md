@@ -117,6 +117,15 @@ A quiz can also travel as a link (`lib/sharelink.js`): `https://<site>/quiz#d1.<
 - `left` (optional) lists the questions that had a picture or clip to go with the question: `{ "r": 1, "c": 0, "i": 2 }` (round, category, question) or `{ "r": "final" }` for a board quiz, `{ "s": 0, "i": 3 }` (section, question) for a Quick quiz.
 - A link is made only up to 12,000 characters; longer quizzes are shared as a file. Reading accepts up to 64,000 characters and at most 600 KB of unpacked text.
 
+### Short links
+
+The website can also keep a quiz for 90 days, with its pictures and clips, behind an 8-character code (`lib/shortlink.js`; how it is stored: `docs/dev/web.md` "Short links"): `https://<site>/q/<CODE>` opens it, `https://<site>/p/<CODE>` plays it alone. The code uses 32 symbols (no 0, O, 1 or I).
+
+- What the pages read is `GET /q/<CODE>/quiz.json`: `{ "proquiz": 1, "set": {…}, "left": […], "media": [{ "name": "…", "size": 12345 }], "expires": 1773300000000 }`. `set` is the quiz as in a file, `proquiz` the format version it was stored in, `left` (left out when empty) the same list as in a quiz link, for a quiz that was shared without its pictures. `expires` is a time in milliseconds.
+- The pictures and clips are not inside the JSON: each is at `/q/<CODE>/files/<name>`, and `media` lists them. Every file is named by its content, `<the first 16 hex characters of its sha256>.<ext>`, and the quiz uses those names (the same way the editor names an upload, so an imported file keeps its name).
+- A challenge is the sender's score after the `#`: `/p/<CODE>#c1.<right>.<of>.<points>.<name>`, the name URI-encoded (it may be empty) and the same limits as below. The `1` is the challenge's own version. Nothing after the `#` reaches the server, so a challenge stores nothing.
+- Long quiz links (above) keep working and are still what is made without internet.
+
 ### Challenge links
 
 A Quick quiz can be played alone, and the score sent to a friend as a challenge. That is the same link on another page, `https://<site>/play#d1.<data>`, with one more optional field in the JSON: `{ "proquiz": 1, "set": {…}, "left": […], "challenge": { "name": "Kari", "right": 12, "of": 15, "points": 9450 } }`.

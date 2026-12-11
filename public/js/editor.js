@@ -1,17 +1,20 @@
 // The question editor (laptop only). Quizzes save themselves a moment after each change.
-import { validateSet, usedFiles, cleanCredits, modeOf, MAX_DESCRIPTION, MIN_AUDIO_LENGTH, MAX_CATEGORIES, MAX_QUESTIONS, MAX_SECTIONS, MAX_SECTION_QUESTIONS, MAX_OPTION, MIN_SECONDS, MAX_SECONDS, DEFAULT_SECONDS, rightSet, typeOf, QUESTION_TYPES, SPELL_TYPES, UNVEIL_STYLES, MAX_LINK_URL, MAX_LINK_TEXT, cleanEndLink } from '/lib/validate.js';
+import { validateSet, usedFiles, cleanCredits, modeOf, MAX_DESCRIPTION, MIN_AUDIO_LENGTH, MAX_CATEGORIES, MAX_QUESTIONS, MAX_SECTIONS, MAX_SECTION_QUESTIONS, MAX_OPTION, MIN_SECONDS, MAX_SECONDS, DEFAULT_SECONDS, rightSet, typeOf, QUESTION_TYPES, SPELL_TYPES, isSpelling, MIN_LETTERS, MAX_LETTERS, MAX_SPELL_ANSWER, MAX_ACCEPT, SPELL_SECONDS, UNVEIL_STYLES, MAX_LINK_URL, MAX_LINK_TEXT, cleanEndLink } from '/lib/validate.js';
+import { lettersOf, scramble, scrambleOk, puzzleOf } from '/lib/spelling.js';
 import { buildRequest, parseReply, splitTopics, AiQuizError, DIFFICULTIES, FILL_DIFFICULTIES, MIN_SIZE, QUICK_SECTIONS, QUICK_PER_SECTION, gapsOf, guessLanguage, buildFillRequest, parseFill, suggestedTarget, buildTranslateRequest, parseTranslation } from '/lib/aiquiz.js';
-import { SHAPES, OPTION_COLORS } from '/lib/quick.js';
+import { SHAPES, OPTION_COLORS, secondsOf } from '/lib/quick.js';
 import { LANGUAGES, languageName, flagUrl, mainLang, languagesOf, translationSlots, slotTranslation, setSlotTranslation, missingTranslations, removeLanguage } from '/lib/languages.js';
 import { t, countText, pts, setLang, getLang, translatePage, licenseName, lengthText, mss } from './i18n.js';
 import { $, h, fill, setGlass, savedGlass, shapeSvg, optionStyle, setBrand, ask, tell, shortLink } from './ui.js';
 import { KINDS } from '/lib/crazy.js';
 import { ICONS } from './specials.js';
-import { api } from './quizapi.js';
+import { api, store } from './quizapi.js';
 import { shownQuizzes } from '/lib/store-core.js';
 import { copyText, canShare, share, shareRow } from './share.js';
 import { encodeShare, decodeShare, shareUrl, ShareError, WEBSITE } from '/lib/sharelink.js';
 import { canPlayAlone } from '/lib/alone.js';
+import { shortCodeOf, quizAddress } from '/lib/shortlink.js';
+import { makeShort, removeShort, rememberedShort, rememberShort, forgetShort, readShort, fetchShortFiles, ShortError, SHORT_CODES } from './shortshare.js';
 import { HOSTED } from './env.js';
 import { refreshBackup } from './backup.js';
 
@@ -388,16 +391,38 @@ $('#import-file').addEventListener('change', async (e) => {
   }
 });
 
-// "Open a quiz someone sent you": a .proquiz.json file (the hidden file field above), or a quiz link pasted here
-// (lib/sharelink.js). A link's quiz goes through the same import as a file, so it is checked and tidied the same way.
+// "Open a quiz someone sent you": a .proquiz.json file (the hidden file field above), or a quiz link pasted here.
+// A short link (a code, or an address ending in /q/<CODE> or /p/<CODE>) is tried first: its quiz and files are
+// fetched from the website (shortshare.js), on this press only. Else a long link (lib/sharelink.js). Either way
+// the quiz goes through the same import as a file, so it is checked and tidied the same way.
+async function importShort(code, onProgress) {
+  const { proquiz, set: got, left, media } = await readShort(code);
+  // Each file is kept as it is (never shrunk or re-encoded), so the store names it by its content: the name the
+  // quiz uses. Anything else is not the quiz's file.
+  const keep = async (name, blob) => {
+    const kept = HOSTED ? await store.addFile(name, blob) : await httpUpload(name, blob);
+    if (kept.name !== name) throw new Error('not-that-file');
+  };
+  await fetchShortFiles(code, media.map((f) => f.name), keep, onProgress);
+  return { pkg: { proquiz, set: got }, left };
+}
+const httpUpload = (name, blob) => api.upload(new File([blob], name, { type: blob.type }));
+
 function openImport() {
   const dialog = $('#import-dialog');
-  const link = h('textarea', { name: 'link', rows: 3, autocomplete: 'off', spellcheck: 'false', placeholder: 'https://…/quiz#…' });
+  const link = h('textarea', { name: 'link', rows: 3, autocomplete: 'off', spellcheck: 'false', placeholder: 'https://…/q/…' });
   const add = h('button', { class: 'btn btn-primary import-add', type: 'button' }, t('importAdd'));
+  const status = h('p', { class: 'import-getting', role: 'status', hidden: true });
   add.addEventListener('click', async () => {
     add.disabled = true;
     try {
-      const { pkg, left } = await decodeShare(link.value);
+      const code = shortCodeOf(link.value);
+      const { pkg, left } = code
+        ? await importShort(code, (n, total) => {
+            status.hidden = total === 0;
+            status.textContent = t('quizGettingFiles', { n, total });
+          })
+        : await decodeShare(link.value);
       const { id } = await api.importFile(JSON.stringify(pkg));
       dialog.close();
       await loadList();
@@ -405,10 +430,18 @@ function openImport() {
       foldList();
       if (left.length) tell({ title: t('importDoneTitle'), text: t('importNoMedia', { n: left.length }) });
     } catch (err) {
-      const text = err instanceof ShareError ? t(err.code) : t(err.code === 'quiz-too-new' ? 'share-too-new' : 'share-bad');
+      const text =
+        err instanceof ShortError
+          ? err.code === 'share-gone'
+            ? `${t('share-gone')}. ${t('shareGoneText')}`
+            : t('share-offline')
+          : err instanceof ShareError
+            ? t(err.code)
+            : t(err.code === 'quiz-too-new' ? 'share-too-new' : 'share-bad');
       tell({ title: t('dlgLinkTitle'), text });
     } finally {
       add.disabled = false;
+      status.hidden = true;
     }
   });
   fill(
@@ -417,6 +450,7 @@ function openImport() {
     h('p', { class: 'muted' }, t('importFileText')),
     h('div', { class: 'share-row' }, h('button', { class: 'btn btn-primary import-choose', type: 'button', onclick: () => $('#import-file').click() }, t('importChoose'))),
     h('label', { class: 'field import-link' }, h('span', {}, t('importLinkLabel')), link),
+    status,
     h('div', { class: 'share-row' }, add),
     h('div', { class: 'ed-dialog-actions' }, h('button', { class: 'btn btn-quiet', value: 'cancel' }, t('aiCancel'))),
   );
@@ -433,9 +467,24 @@ function leftWhere(x) {
   return x.r === 2 ? `${t('edRound2')}: ${text}` : text;
 }
 
-// Share the open quiz: as a link (the whole quiz without its pictures and clips, packed into the address; nothing
-// is stored anywhere) or as its file (everything). Both are made when the window opens, never inside a tap, since
-// a browser only opens its share sheet straight from a tap.
+// One of the open quiz's pictures or clips as a Blob (for a short link): out of this browser's store on the
+// website, from the laptop's own server otherwise. A sample's file that a quiz still names is on the server.
+async function fileBlob(name) {
+  const own = HOSTED ? await store.fileBlob(name) : null;
+  if (own) return own;
+  const res = await fetch(HOSTED ? `/sets/files/${encodeURIComponent(name)}` : api.fileUrl(name));
+  if (!res.ok) throw new Error('not-found');
+  return res.blob();
+}
+
+const shortDate = (ms) => new Date(ms).toLocaleDateString(getLang() === 'no' ? 'nb-NO' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+// Share the open quiz (editor.md "Sharing and Import"). First a short link: the quiz with its pictures and clips,
+// kept on the website for 90 days, sent there only when the host presses "Make a short link" (never when the
+// window opens); a link made here before for the quiz as it is now is shown again. Under "Other ways": the long
+// link (the quiz without its pictures and clips, packed into the address; nothing is kept anywhere) and the file
+// (everything). Those two are made when the window opens, never inside a tap, since a browser only opens its share
+// sheet straight from a tap.
 const SHOWN_LEFT = 8;
 let shareSeq = 0;
 async function shareQuiz() {
@@ -443,60 +492,153 @@ async function shareQuiz() {
   await saveNow();
   const seq = ++shareSeq;
   const id = currentId;
-  const title = set.title?.trim() || t('edNewQuizTitle');
+  const quiz = set;
+  const title = quiz.title?.trim() || t('edNewQuizTitle');
   const dialog = $('#share-dialog');
   let link = null;
   try {
-    link = await encodeShare(set);
+    link = await encodeShare(quiz);
   } catch (err) {
     if (!(err instanceof ShareError)) throw err; // too big for a link
   }
-  const hasFiles = usedFiles(set).length > 0;
+  const hasFiles = usedFiles(quiz).length > 0;
   const left = link?.left ?? [];
-  const note =
-    link && hasFiles
-      ? h(
-          'div',
-          { class: 'share-note' },
-          h('p', {}, t('shareTextOnly')),
-          left.length ? h('p', {}, t('shareLeft', { n: left.length })) : null,
-          left.length
-            ? h('ul', {}, ...left.slice(0, SHOWN_LEFT).map((x) => h('li', {}, leftWhere(x))), left.length > SHOWN_LEFT ? h('li', { class: 'muted' }, t('shareLeftMore', { n: left.length - SHOWN_LEFT })) : null)
-            : null,
-          h('p', {}, t('shareUseFile')),
-        )
-      : null;
+  const leftList = () =>
+    left.length ? h('ul', {}, ...left.slice(0, SHOWN_LEFT).map((x) => h('li', {}, leftWhere(x))), left.length > SHOWN_LEFT ? h('li', { class: 'muted' }, t('shareLeftMore', { n: left.length - SHOWN_LEFT })) : null) : null;
+  const note = link && hasFiles ? h('div', { class: 'share-note' }, h('p', {}, t('shareTextOnly')), left.length ? h('p', {}, t('shareLeft', { n: left.length })) : null, leftList(), h('p', {}, t('shareUseFile'))) : null;
   const fileRow = h(
     'div',
     { class: 'share-row share-file-row' },
     h('button', { class: 'btn share-download', type: 'button', onclick: async () => (await api.exportDownload(id), refreshBackup()) }, t('shareDownload')),
   );
+  const siteName = WEBSITE.replace(/^https?:\/\//, '');
+  const opensOn = () => (HOSTED ? null : h('p', { class: 'muted share-small' }, t('shareOpensOn', { site: siteName })));
+  const other = h(
+    'details',
+    { class: 'share-other' },
+    h('summary', {}, t('shareOther')),
+    h(
+      'div',
+      { class: 'share-other-body' },
+      h(
+        'div',
+        { class: 'share-long' },
+        h('h3', {}, t('shareLongHead')),
+        ...(link
+          ? [h('p', { class: 'muted' }, t('shareLinkIntro')), note, shareRow({ text: t('shareMessage', { title }), url: shareUrl(HOSTED ? location.origin : WEBSITE, link.fragment), title }), opensOn(), h('p', { class: 'muted share-small' }, t('shareAnyone'))]
+          : [h('p', { class: 'share-note share-too-big' }, t('share-too-big'))]),
+      ),
+      h('h3', {}, t('shareFileHead')),
+      h('p', { class: 'muted' }, t('shareFileIntro')),
+      fileRow,
+    ),
+  );
+
+  // The short link. `short` is the link made here for the quiz as it is ({ code, key, expires, plain }), or null.
+  let short = await rememberedShort(id, quiz);
+  let view = short ? { step: 'made' } : validateSet(quiz).length ? { step: 'problems' } : { step: 'idle' };
+  const box = h('div', { class: 'share-short' });
+  const status = h('p', { class: 'share-progress', role: 'status' });
+  const stale = () => seq !== shareSeq;
+  async function make(plain) {
+    view = { step: 'busy' };
+    status.textContent = t('shareMaking');
+    draw();
+    try {
+      const made = await makeShort(quiz, {
+        fileBlob,
+        plain,
+        onProgress: ({ step, done, total }) => (status.textContent = t(step === 'send' ? 'shareSending' : 'shareGetting', { n: done, total })),
+      });
+      if (made.tooBig) view = { step: 'big' };
+      else {
+        short = made;
+        await rememberShort(id, quiz, made);
+        view = { step: 'made' };
+      }
+    } catch (err) {
+      view = { step: 'failed', code: err instanceof ShortError ? err.code : 'share-offline', plain };
+    }
+    if (!stale()) draw(true);
+  }
+  async function stop() {
+    if (!(await ask({ title: t('shareStopTitle'), text: t('shareStopText'), ok: t('shareStopOk'), danger: true }))) return;
+    try {
+      await removeShort(short.code, short.key);
+    } catch {
+      view = { step: 'made', stopFailed: true };
+      return stale() ? null : draw(true);
+    }
+    forgetShort(id);
+    short = null;
+    view = { step: 'idle', stopped: true };
+    if (!stale()) draw(true);
+  }
+  const makeRow = (label, plain = false, disabled = false) =>
+    h('div', { class: 'share-row' }, h('button', { class: `btn btn-primary ${plain ? 'share-make-plain' : 'share-make'}`, type: 'button', disabled, onclick: () => make(plain) }, label));
+  const stored = () => h('p', { class: 'muted share-small share-stored' }, t(HOSTED ? 'shareStored' : 'shareStoredLaptop', { site: siteName }));
+  function draw(focus = false) {
+    const { step } = view;
+    if (step === 'made') {
+      const url = quizAddress(HOSTED ? location.origin : WEBSITE, short.code);
+      if (focus) other.open = false; // just made: the long link that a failed try opened is folded away again
+      fill(
+        box,
+        h('p', { class: 'share-address', dir: 'ltr' }, url.replace(/^https?:\/\//, '')),
+        short.plain && hasFiles ? h('div', { class: 'share-note share-plain' }, h('p', {}, t('shareShortPlain')), left.length ? h('p', {}, t('shareLeft', { n: left.length })) : null, leftList()) : null,
+        shareRow({ text: t('shareMessage', { title }), url, title }),
+        h('p', { class: 'muted share-small share-kept' }, t('shareKept', { date: shortDate(short.expires) })),
+        h('p', { class: 'muted share-small' }, t('shareAnyone')),
+        canPlayAlone(quiz, short.plain ? left : []) ? h('p', { class: 'muted share-small share-play-hint' }, t('aloneTryHint')) : null,
+        view.stopFailed ? h('p', { class: 'error', role: 'alert' }, t('share-offline')) : null,
+        h('div', { class: 'share-row share-stop-row' }, h('button', { class: 'btn btn-quiet share-stop', type: 'button', onclick: stop }, t('shareStop'))),
+      );
+    } else if (step === 'problems' || step === 'failed') {
+      // No short link: the long link under "Other ways" is opened, as the way out.
+      const code = step === 'problems' ? 'share-has-problems' : view.code;
+      const fixable = code === 'share-has-problems' || code === 'share-too-big' || code === 'share-too-new';
+      other.open = true;
+      fill(
+        box,
+        h('p', { class: 'share-note share-failed', role: 'alert' }, t(SHORT_CODES.includes(code) ? code : 'shareShortFailed')),
+        code === 'share-has-problems' || code === 'share-too-big' ? null : h('p', { class: 'muted share-small' }, t('shareUseLong')),
+        // A full website still takes a quiz without its pictures.
+        code === 'share-full' && hasFiles && !view.plain ? makeRow(t('shareMakePlain'), true) : fixable ? null : makeRow(t('shareTryAgain'), view.plain),
+      );
+    } else if (step === 'big') {
+      fill(
+        box,
+        h('div', { class: 'share-note share-big' }, h('p', {}, t('shareShortBig')), left.length ? h('p', {}, t('shareLeft', { n: left.length })) : null, leftList()),
+        makeRow(t('shareMakePlain'), true),
+      );
+    } else {
+      fill(
+        box,
+        h('p', { class: 'muted' }, t(hasFiles ? 'shareShortIntro' : 'shareShortIntroText')),
+        stored(),
+        view.stopped ? h('p', { class: 'share-stopped', role: 'status' }, t('shareStopped')) : null,
+        step === 'busy' ? status : null,
+        makeRow(t('shareMake'), false, step === 'busy'),
+      );
+    }
+    if (focus) box.querySelector('.btn:not(:disabled)')?.focus();
+  }
+  draw();
+
   fill(
     $('#share-form'),
     dialogHead(dialog, t('shareTitle', { title })),
     h('h3', {}, t('shareLinkHead')),
-    ...(link
-      ? [
-          h('p', { class: 'muted' }, t('shareLinkIntro')),
-          note,
-          shareRow({ text: t('shareMessage', { title }), url: shareUrl(HOSTED ? location.origin : WEBSITE, link.fragment), title }),
-          HOSTED ? null : h('p', { class: 'muted share-small' }, t('shareOpensOn', { site: WEBSITE.replace(/^https?:\/\//, '') })),
-          h('p', { class: 'muted share-small' }, t('shareAnyone')),
-          // Whoever gets the link can play a Quick quiz alone from it (the /play page), when a question is left in it.
-          canPlayAlone(set, link.left) ? h('p', { class: 'muted share-play-hint' }, t('aloneTryHint')) : null,
-        ]
-      : [h('p', { class: 'share-note share-too-big' }, t('share-too-big'))]),
+    box,
     // Try it here, in a new tab: the saved quiz itself, played from this device with its pictures and clips
     // (/play#local.<id>, web.md "Play alone"), so also a quiz whose every question has a picture.
-    ...(canPlayAlone(set)
+    ...(canPlayAlone(quiz)
       ? [
           hasFiles ? h('p', { class: 'muted share-small share-play-local' }, t('aloneTryLocal')) : null,
           h('div', { class: 'share-row share-play-row' }, h('a', { class: 'btn share-play', href: `/play#local.${id}`, target: '_blank', rel: 'noopener' }, t('aloneTry'))),
         ]
       : []),
-    h('h3', {}, t('shareFileHead')),
-    h('p', { class: 'muted' }, t('shareFileIntro')),
-    fileRow,
+    other,
     h('div', { class: 'ed-dialog-actions' }, h('button', { class: 'btn btn-primary', value: 'cancel' }, t('edDone'))),
   );
   dialog.showModal();
@@ -891,7 +1033,7 @@ function languagesBlock() {
             LANGUAGES.filter((l) => !langs.includes(l.code)).map((l) => h('option', { value: l.code, selected: l.code === main, lang: l.code }, l.name)),
           ),
         ),
-        h('div', { class: 'lang-chips' }, langs.map(chip), builtIn ? null : h('button', { class: 'btn btn-small ed-add-language', type: 'button', onclick: () => openLanguagePicker(main, langs, draw) }, `+ ${t('edAddLanguage')}`)),
+        h('div', { class: 'lang-chips' }, langs.map(chip), builtIn ? null : h('button', { class: 'btn btn-small ed-add-language', type: 'button', onclick: () => openLanguagePicker(main, langs, draw) }, t('edAddLanguage'))),
       ),
     );
   };
@@ -1321,21 +1463,27 @@ function orderButtons(list, n, removeLabel, remove) {
 }
 
 // One question's line in its section: number, text, the right answer with its shape (a "put in order" question
-// shows its answers numbered, in the right order), the kind, the time and the points.
+// shows its answers numbered, in the right order; a question answered by spelling shows the word), the kind, the
+// time and the points.
+const KIND_BADGES = { multi: 'edMultiBadge', order: 'edOrderBadge', anagram: 'edStyleAnagram', gaps: 'edStyleGaps', spell: 'edStyleSpell' };
 function questionRow(sec, c, q, i) {
   const type = typeOf(q);
+  const spelling = isSpelling(q);
   const chip = (n, num = null) => h('span', { class: 'ed-qright', style: optionStyle(OPTION_COLORS[n]) }, num ? h('b', { class: 'ed-qnum-small' }, `${num}.`) : null, shapeSvg(SHAPES[n]), h('span', {}, q.options[n]));
   const filled = (q.options ?? []).map((o, n) => n).filter((n) => q.options[n]?.trim());
   const rights = type === 'order' ? filled : rightSet(q).filter((n) => filled.includes(n));
   const blank = isBlank(q);
+  const word = typeof q.answer === 'string' ? q.answer.trim() : '';
   const meta = [
-    type === 'multi' ? h('span', { class: 'ed-qbadge kind' }, t('edMultiBadge')) : type === 'order' ? h('span', { class: 'ed-qbadge kind' }, t('edOrderBadge')) : null,
-    ...(rights.length
-      ? rights.map((n, k) => chip(n, type === 'order' ? k + 1 : null))
-      : blank || type === 'order'
-        ? [null]
-        : [h('span', { class: 'ed-qright none' }, t('edNoRight'))]),
-    h('span', { class: 'ed-qbadge secs', 'data-own': q.seconds != null }, t('quickSecs', { s: q.seconds ?? sec.seconds ?? DEFAULT_SECONDS })),
+    KIND_BADGES[type] ? h('span', { class: 'ed-qbadge kind' }, t(KIND_BADGES[type])) : null,
+    ...(spelling
+      ? [word ? h('span', { class: 'ed-qright word' }, h('span', {}, word)) : blank ? null : h('span', { class: 'ed-qright none' }, t('edNoAnswer'))]
+      : rights.length
+        ? rights.map((n, k) => chip(n, type === 'order' ? k + 1 : null))
+        : blank || type === 'order'
+          ? [null]
+          : [h('span', { class: 'ed-qright none' }, t('edNoRight'))]),
+    h('span', { class: 'ed-qbadge secs', 'data-own': q.seconds != null }, t('quickSecs', { s: secondsOf(q, sec) })),
     q.points === 2000 ? h('span', { class: 'ed-qbadge double' }, `×2 ${t('quickDouble')}`) : null,
     q.points === 0 ? h('span', { class: 'ed-qbadge none' }, t('edPointsNone')) : null,
   ];
@@ -1435,7 +1583,7 @@ function sectionCard(sec, c) {
               openQuestion(c, sec.questions.length - 1);
             },
           },
-          `+ ${t('edAddQuestion')}`,
+          t('edAddQuestion'),
         ),
   );
 }
@@ -1463,7 +1611,7 @@ function renderSections() {
                 changed({ board: true });
               },
             },
-            `+ ${t('edAddSection')}`,
+            t('edAddSection'),
           ),
           h('button', { class: 'btn ai-fill-open', type: 'button', onclick: openFillDialog }, `✨ ${t('aiFillButton')}`),
         ),
@@ -1483,7 +1631,11 @@ function markTiles() {
 function problemText(p) {
   if (quick()) {
     const cat = p.c !== undefined ? set.sections[p.c]?.name?.trim() || t('edSection', { n: p.c + 1 }) : '';
-    return t(`p-${p.code}`, { cat, where: p.i !== undefined ? t('edWhereQuick', { cat, n: p.i + 1 }) : cat });
+    // "The answer needs 3 to 20 letters" depends on the kind: an anagram also needs two different letters, and
+    // "type the answer" only a letter.
+    const kind = p.code === 'bad-letters' ? set.sections[p.c]?.questions[p.i]?.type : null;
+    const code = kind === 'anagram' || kind === 'spell' ? `${p.code}-${kind}` : p.code;
+    return t(`p-${code}`, { cat, where: p.i !== undefined ? t('edWhereQuick', { cat, n: p.i + 1 }) : cat, min: MIN_LETTERS, max: MAX_LETTERS, chars: MAX_SPELL_ANSWER });
   }
   const cats = catsOf(p.r ?? 1);
   const cat = p.c !== undefined ? cats[p.c]?.name || t('edCategory', { n: p.c + 1 }) : t('edFinal');
@@ -1721,7 +1873,7 @@ function openQuestion(c, i, r = 1) {
   // blocks that get smaller, or Blur: a heavy blur that sharpens). Not offered on the final question. In a Quick
   // quiz it runs while the answers are open, so a time longer than the question's seconds is cut to them (said here).
   const unveilBox = h('div');
-  const quickSeconds = () => Number(q.seconds) || Number(set.sections?.[c]?.seconds) || DEFAULT_SECONDS;
+  const quickSeconds = () => Number(secondsOf(q, set.sections?.[c])) || DEFAULT_SECONDS; // a word to spell gets at least 30
   function drawUnveil() {
     if (isFinal || !q.image) return fill(unveilBox);
     const on = Number(q.unveil) > 0;
@@ -1819,7 +1971,8 @@ function openQuestion(c, i, r = 1) {
   startBox.className = 'ed-media-wide';
   let title;
   let main;
-  if (isQuick) ({ title, fields: main } = quickFields(c, i, q, question, field, upd, drawUnveilNote));
+  let top = null; // a Quick question's kind, across both columns
+  if (isQuick) ({ title, top, fields: main } = quickFields(c, i, q, question, field, upd, drawUnveilNote));
   else {
     title = isFinal ? t('edFinal') : `${r === 2 ? `${t('edRound2')}: ` : ''}${cats[c].name || t('edCategory', { n: c + 1 })}`;
     main = [
@@ -1861,7 +2014,7 @@ function openQuestion(c, i, r = 1) {
   fill(
     form,
     dialogHead(dialog, title),
-    h('div', { class: 'ed-q-body' }, h('div', { class: 'ed-q-main' }, main), media),
+    h('div', { class: 'ed-q-body' }, top, h('div', { class: 'ed-q-main' }, main), media),
     h('div', { class: 'ed-dialog-actions' }, h('button', { class: 'btn btn-primary', value: 'done' }, t('edDone'))),
   );
   picQ.draw();
@@ -1877,13 +2030,19 @@ function openQuestion(c, i, r = 1) {
 }
 
 // The Quick quiz part of the question dialog: the kind of question (pick one, tick all that are right, put in
-// order), the question, 2 to 4 answers in their colours and shapes with one or more marked right (any of them
+// order, or one of the three answered by spelling a word: anagram, missing letters, type the answer), the
+// question, 2 to 4 answers in their colours and shapes with one or more marked right (any of them
 // counts for "pick one"; exactly these for "tick all"; a "put in order" question has no marks, its answers are
 // written in the right order), the time and the points. Empty answers are left out (so 2 filled in = two
 // choices), except the ones marked right, so the problem list can say it's empty. Answers after an empty one
 // move up (with a note) once the host leaves the answers, so the dialog shows the colours and shapes the game
 // will use; until then a note says it will happen (moving them while the host is still clicking there would be
 // confusing).
+// A kind answered by spelling shows other fields instead of the answer rows: the Answer, a preview of what the
+// players get (an anagram's letters in the order that is saved as `scramble`, with Shuffle again; an example of
+// the holes for "missing letters", which the game picks itself; nothing for "type the answer") and "Other
+// spellings that count" (`accept`). Switching kind keeps both sets of fields in the dialog, so switching back
+// loses nothing; only the fields of the chosen kind are saved.
 // A small picture of each way a picture can appear: a few blocks, or a soft blurred shape.
 // (An <i>, not a <span>: the pill's own styling is on `.pills span`.)
 function unveilIcon(style) {
@@ -1904,11 +2063,48 @@ function quickFields(c, i, q, question, field, upd, onSeconds = () => {}) {
   const slots = SHAPES.map((_, n) => String(q.options?.[n] ?? ''));
   // The translated options (lib/languages.js), by slot like the options themselves, so they move with them.
   const trSlots = Object.fromEntries(Object.entries(q.translations ?? {}).map(([code, tr]) => [code, SHAPES.map((_, n) => String(tr?.options?.[n] ?? ''))]));
-  // The kinds this dialog can edit. The spelling kinds get their own fields in step 4 of docs/dev/spelling-plan.md.
-  const kinds = QUESTION_TYPES.filter((k) => !SPELL_TYPES.includes(k));
+  const kinds = QUESTION_TYPES;
   let type = kinds.includes(typeOf(q)) ? typeOf(q) : 'choice';
+  const spells = () => SPELL_TYPES.includes(type);
   let right = rightSet(q).filter((n) => n < slots.length); // the slots marked right (one or more; any of them counts)
+  // A word to spell: the answer, the other spellings as typed (commas between), the translated answers, and an
+  // anagram's mixed-up letters (`mixed`, saved as `scramble`: what the dialog shows is what the players get).
+  let answer = typeof q.answer === 'string' ? q.answer : '';
+  let accept = (Array.isArray(q.accept) ? q.accept : []).join(', ');
+  const trAnswers = Object.fromEntries(Object.entries(q.translations ?? {}).map(([code, tr]) => [code, typeof tr?.answer === 'string' ? tr.answer : '']));
+  let mixed = scrambleOk(q.scramble, answer) ? lettersOf(q.scramble).join('') : '';
+  const newMix = () => Math.floor(Math.random() * 2 ** 32);
+  let mix = newMix(); // for the previews only; the game draws its own for the holes
+  const canMix = () => new Set(lettersOf(answer)).size > 1;
+  // Keeps the mixed-up letters while they still fit the answer; a changed answer gets a new order.
+  const fitMix = () => {
+    if (!scrambleOk(mixed, answer)) mixed = canMix() ? scramble(lettersOf(answer), mix).join('') : '';
+  };
+  const acceptAll = () => accept.split(',').map((a) => a.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const translations = () => Object.entries(q.translations ?? {}).filter(([, tr]) => tr && typeof tr === 'object');
   const sync = () => {
+    if (spells()) {
+      delete q.options;
+      delete q.correct;
+      q.type = type;
+      q.answer = answer;
+      const list = acceptAll().map((a) => a.slice(0, MAX_SPELL_ANSWER)).slice(0, MAX_ACCEPT);
+      if (list.length) q.accept = list;
+      else delete q.accept;
+      if (type === 'anagram') fitMix();
+      if (type === 'anagram' && mixed) q.scramble = mixed;
+      else delete q.scramble;
+      for (const [code, tr] of translations()) {
+        delete tr.options;
+        if (trAnswers[code]?.trim()) tr.answer = trAnswers[code];
+      }
+      changed();
+      return;
+    }
+    delete q.answer;
+    delete q.accept;
+    delete q.scramble;
+    for (const [, tr] of translations()) delete tr.answer;
     const keep = kept();
     q.options = keep.map((n) => slots[n]);
     for (const [code, list] of Object.entries(trSlots)) {
@@ -1931,8 +2127,12 @@ function quickFields(c, i, q, question, field, upd, onSeconds = () => {}) {
     });
   // The kind decides what the answer rows show: Right ticks, or the places 1. 2. 3. 4. of an order.
   const hints = { choice: 'edOptionsHint', multi: 'edOptionsHintMulti', order: 'edOptionsHintOrder' };
-  const hint = h('small', {}, t(hints[type]));
+  const hint = h('small', {}, t(hints[type] ?? hints.choice));
   const showKind = () => {
+    opts.hidden = spells();
+    spellBox.hidden = !spells();
+    showSeconds();
+    if (spells()) return showSpell();
     hint.textContent = t(hints[type]);
     rows.forEach((row) => {
       row.querySelector('.ed-opt-right').hidden = type === 'order';
@@ -1941,6 +2141,7 @@ function quickFields(c, i, q, question, field, upd, onSeconds = () => {}) {
     opts.classList.toggle('ordered', type === 'order');
     showMarks();
   };
+  const PILLS = { choice: 'edStyleChoice', multi: 'edStyleMulti', order: 'edStyleOrder', anagram: 'edStyleAnagram', gaps: 'edStyleGaps', spell: 'edStyleSpell' };
   const kindPills = h(
     'div',
     { class: 'pills ed-kind-pills', role: 'radiogroup' },
@@ -1955,13 +2156,20 @@ function quickFields(c, i, q, question, field, upd, onSeconds = () => {}) {
           checked: k === type,
           disabled: builtIn,
           onchange: () => {
+            const was = type;
             type = k;
-            showKind();
+            // From "pick one" with one right answer and no word yet: that answer is the word to spell.
+            if (spells() && !answer.trim() && was === 'choice' && right.length === 1 && slots[right[0]].trim()) {
+              answer = slots[right[0]].trim().slice(0, MAX_SPELL_ANSWER);
+              answerInput.value = answer;
+            }
             sync();
+            showKind();
             gapNote();
+            onSeconds();
           },
         }),
-        h('span', {}, t(k === 'order' ? 'edStyleOrder' : k === 'multi' ? 'edStyleMulti' : 'edStyleChoice')),
+        h('span', {}, t(PILLS[k])),
       ),
     ),
   );
@@ -2031,10 +2239,118 @@ function quickFields(c, i, q, question, field, upd, onSeconds = () => {}) {
     movedNote.hidden = false;
     sync();
   };
-  const fallback = sec.seconds ?? DEFAULT_SECONDS;
+  // ----- a word to spell -----
+  const answerInput = h('input', {
+    type: 'text',
+    name: 'answer',
+    value: answer,
+    maxlength: MAX_SPELL_ANSWER,
+    autocomplete: 'off',
+    disabled: builtIn,
+    oninput: (e) => {
+      answer = e.target.value;
+      sync();
+      showSpell();
+    },
+  });
+  const answerHint = h('small', {});
+  const acceptMany = h('small', { class: 'ed-accept-many', role: 'status', hidden: true }, t('edAcceptMany', { n: MAX_ACCEPT }));
+  const acceptInput = h('input', {
+    type: 'text',
+    name: 'accept',
+    value: accept,
+    maxlength: 300,
+    autocomplete: 'off',
+    placeholder: t('edAcceptExample'),
+    disabled: builtIn,
+    oninput: (e) => {
+      accept = e.target.value;
+      sync();
+      showSpell();
+    },
+  });
+  const preview = h('div', { class: 'ed-spell-preview' });
+  const shuffleAgain = () => {
+    const letters = lettersOf(answer);
+    const before = mixed;
+    // A new order, and a different one whenever the letters allow it (two letters have only one).
+    for (let n = 0; n < 30 && mixed === before; n++) {
+      mix = newMix();
+      mixed = scramble(letters, mix).join('');
+    }
+    sync();
+    showSpell();
+    preview.querySelector('.ed-shuffle')?.focus();
+  };
+  // The preview uses the phone's own look (.spell-slots, .letter-tile), but nothing in it can be tapped.
+  function showSpell() {
+    const n = lettersOf(answer).length;
+    const counted = type !== 'spell';
+    const fits = n > 0 && (!counted || (n >= MIN_LETTERS && n <= MAX_LETTERS)) && (type !== 'anagram' || canMix());
+    answerHint.textContent = t(counted ? 'edAnswerHintLetters' : 'edAnswerHintSpell', { min: MIN_LETTERS, max: MAX_LETTERS });
+    answerHint.classList.toggle('bad', answer.trim() !== '' && !fits);
+    acceptMany.hidden = acceptAll().length <= MAX_ACCEPT;
+    const puzzle = fits ? puzzleOf(type, answer, mix, mixed) : null;
+    preview.hidden = !puzzle;
+    if (!puzzle) return fill(preview);
+    if (type === 'anagram') {
+      fill(
+        preview,
+        h('span', { class: 'ed-spell-cap' }, t('edPreviewAnagram')),
+        h('div', { class: `spell-letters${puzzle.letters.length > 12 ? ' many' : ''}`, role: 'img', 'aria-label': puzzle.letters.join(' ') }, puzzle.letters.map((l) => h('span', { class: 'letter-tile', 'aria-hidden': 'true' }, l))),
+        builtIn ? null : h('button', { class: 'btn ed-shuffle', type: 'button', onclick: shuffleAgain }, t('edShuffle')),
+      );
+    } else {
+      fill(
+        preview,
+        h('span', { class: 'ed-spell-cap' }, t('edPreviewGaps')),
+        h(
+          'div',
+          { class: 'spell-slots', style: `--cols: ${Math.min(puzzle.slots.length, 10)}`, role: 'img', 'aria-label': puzzle.slots.map((s) => s ?? '_').join('') },
+          puzzle.slots.map((s) => (s === ' ' || s === '-' ? h('span', { class: 'slot-sep', 'aria-hidden': 'true' }, s === '-' ? '-' : '') : h('span', { class: s === null ? 'slot hole' : 'slot given', 'aria-hidden': 'true' }, s ?? ''))),
+        ),
+      );
+    }
+  }
+  const spellBox = h(
+    'div',
+    { class: 'ed-spell', hidden: !spells() },
+    h('label', { class: 'field' }, h('span', {}, t('edAnswer')), answerInput, answerHint),
+    preview,
+    h('label', { class: 'field' }, h('span', {}, t('edAccept')), acceptInput, h('small', {}, t('edAcceptHint', { n: MAX_ACCEPT })), acceptMany),
+  );
+  // An anagram opened without mixed-up letters of its own (made by hand or by an AI) gets the ones shown here,
+  // saved when the dialog closes: what the maker saw is what the players get.
+  if (type === 'anagram' && !builtIn) {
+    fitMix();
+    if (mixed) q.scramble = mixed;
+  }
+  // The time a question without seconds of its own gets: the section's, and at least 30 s for a word to spell.
+  const fallback = () => secondsOf({ type }, sec);
+  const secondsInput = h('input', {
+    type: 'number',
+    name: 'seconds',
+    min: MIN_SECONDS,
+    max: MAX_SECONDS,
+    step: 1,
+    value: q.seconds ?? '',
+    disabled: builtIn,
+    oninput: (e) => {
+      const v = e.target.value.trim();
+      upd('seconds', v === '' ? null : Math.round(Number(v)));
+      onSeconds();
+    },
+  });
+  const secondsHint = h('small', {});
+  const showSeconds = () => {
+    const n = fallback();
+    secondsInput.placeholder = String(n);
+    secondsHint.textContent = n > (sec.seconds || DEFAULT_SECONDS) ? t('edSecondsHintSpell', { n, min: SPELL_SECONDS }) : t('edSecondsHint', { n });
+  };
   const opts = h(
     'div',
     {
+      hidden: spells(),
       class: `field ed-opts${type === 'order' ? ' ordered' : ''}`,
       // Leaving the answers (not just moving between them): close any gap.
       onfocusout: (e) => !e.currentTarget.contains(e.relatedTarget) && moveUp(),
@@ -2045,32 +2361,16 @@ function quickFields(c, i, q, question, field, upd, onSeconds = () => {}) {
     movedNote,
   );
   const title = `${sec.name?.trim() || t('edSection', { n: c + 1 })}: ${t('edQuestionN', { n: i + 1 })}`;
+  // The six kinds get the whole width of the dialog, so they are one row on a laptop.
+  const top = h('div', { class: 'field ed-q-top' }, h('span', {}, t('edStyle')), kindPills); // a div: a label around the pills' own labels would misfire
   const fields = [
-    h('div', { class: 'field' }, h('span', {}, t('edStyle')), kindPills), // a div: a label around the pills' own labels would misfire
     field(t('edQuestion'), question),
     opts,
+    spellBox,
     h(
       'div',
       { class: 'ed-q-row ed-quick-row' },
-      field(
-        t('edSeconds'),
-        h('input', {
-          type: 'number',
-          name: 'seconds',
-          min: MIN_SECONDS,
-          max: MAX_SECONDS,
-          step: 1,
-          value: q.seconds ?? '',
-          placeholder: String(fallback),
-          disabled: builtIn,
-          oninput: (e) => {
-            const v = e.target.value.trim();
-            upd('seconds', v === '' ? null : Math.round(Number(v)));
-            onSeconds();
-          },
-        }),
-        t('edSecondsHint', { n: fallback }),
-      ),
+      h('label', { class: 'field' }, h('span', {}, t('edSeconds')), secondsInput, secondsHint),
       field(
         t('edPoints'),
         h(
@@ -2085,7 +2385,9 @@ function quickFields(c, i, q, question, field, upd, onSeconds = () => {}) {
       ),
     ),
   ];
-  return { title, fields };
+  showSeconds();
+  if (spells()) showSpell();
+  return { title, top, fields };
 }
 
 // ----- "Find a free picture": search Openverse or Wikimedia Commons through ProQuiz's own server (pictures.js) -----

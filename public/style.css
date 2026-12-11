@@ -3063,6 +3063,12 @@ fieldset.pill-field legend {
   align-content: start;
   min-width: 0;
 }
+/* A Quick question's kind (six pills) sits above both columns. */
+.ed-q-top {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-bottom: -0.4rem; /* as close to the question as the fields are to each other */
+}
 .ed-q-media.board {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
@@ -4144,6 +4150,59 @@ fieldset.pill-field legend {
 }
 .ed-kind-pills label {
   flex: 1 1 auto;
+}
+/* A question answered by spelling a word (anagram, missing letters, type the answer): the Answer, a preview of
+   what the players get in the phone's own look (.spell-slots and .letter-tile, here only to look at) and the other
+   spellings that count. */
+.ed-opts[hidden],
+.ed-spell[hidden],
+.ed-spell-preview[hidden] {
+  display: none;
+}
+.ed-spell {
+  display: grid;
+  gap: 0.9rem;
+}
+.ed-spell small.bad {
+  color: var(--bad);
+}
+.ed-spell-preview {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  padding: 0.8rem;
+  border-radius: var(--r-m);
+  border: 1px solid var(--edge);
+  background: rgb(0 0 0 / 0.16);
+}
+.ed-spell-cap {
+  justify-self: start;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.ed-spell-preview .spell-letters {
+  gap: 6px;
+}
+.ed-spell-preview .letter-tile {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 1.35rem;
+  cursor: default;
+}
+.ed-spell-preview .spell-slots {
+  max-width: 30rem;
+}
+.ed-spell-preview .slot.given {
+  color: var(--ink);
+}
+/* The word on a question's row, where the other kinds show the right answer with its shape. */
+.ed-qright.word {
+  padding-left: 0.7rem;
+  background: rgb(46 229 157 / 0.1);
+  border-color: rgb(46 229 157 / 0.5);
 }
 /* A slowly appearing picture: the seconds and the Pixels / Blur choice on one row under the picture's card. */
 .ed-unveil-box {
@@ -8069,6 +8128,54 @@ button.accent:focus-visible span {
   margin: 0;
   padding-left: 1.25rem;
 }
+/* The short link in the Share window: the address itself, the quiet "Stop sharing this link", and "Other ways" */
+.share-short {
+  display: grid;
+  gap: 0.75rem;
+}
+.share-address {
+  font-size: 1.15rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.share-progress,
+.share-stopped,
+.import-getting {
+  color: var(--muted);
+}
+.share-stop-row .btn {
+  padding-left: 0;
+  padding-right: 0;
+}
+.share-other {
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+  padding-top: 0.25rem;
+}
+.share-other > summary {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  cursor: pointer;
+  font-weight: 700;
+  list-style: none;
+}
+.share-other > summary::-webkit-details-marker {
+  display: none;
+}
+.share-other > summary::before {
+  content: '▸';
+  width: 1.25rem;
+  color: var(--muted);
+}
+.share-other[open] > summary::before {
+  content: '▾';
+}
+.share-other-body,
+.share-long {
+  display: grid;
+  gap: 0.75rem;
+}
 .import-link textarea {
   min-height: 96px;
   word-break: break-all;
@@ -9025,4 +9132,255 @@ body.glass .tv-end-link {
 .play-team .play-share .share-row .btn:not(.share-native):hover {
   filter: none;
   background: rgb(255 255 255 / 0.13);
+}
+
+/* A quiz from a short link (/q/<CODE>, quiz.js): its cover on the "You got a quiz" card, and the line that counts
+   its pictures and clips while they are fetched */
+.quiz-card .quiz-cover {
+  align-self: center;
+  width: min(100%, 15rem);
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: var(--r-m);
+  border: 1px solid var(--edge);
+  background: var(--glass);
+}
+.quiz-card .quiz-getting {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ---------- Spelling questions on the TV and the host page (anagram, missing letters, type the answer) ----------
+   display.js: spellPuzzle() while the answers are open (the places and the mixed-up letters, where the answer
+   tiles would be) and spellAnswer() at the result (the word, its letters landing one by one, then the verdict).
+   Everything is sized from --n (places) and --m (letters), so twenty letters stay on one row, also at 720p.
+   host.js: quickSpelling() (the word, what the TV shows, and what the players who got it wrong wrote). */
+.tv-spell {
+  --w: 84vw;
+  --gap: 0.7vh;
+  --s: min(8vh, calc((var(--w) - (var(--n) - 1) * var(--gap)) / var(--n)));
+  --l: min(11vh, calc((var(--w) - (var(--m) - 1) * 1.2vh) / var(--m)));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.2vh;
+  min-width: 0;
+}
+.tv-spell.gaps {
+  --s: min(10vh, calc((var(--w) - (var(--n) - 1) * var(--gap)) / var(--n)));
+  --l: min(9.5vh, calc((var(--w) - (var(--m) - 1) * 1.2vh) / var(--m)));
+}
+.tv-spell.result {
+  --s: min(13vh, calc((var(--w) - (var(--n) - 1) * var(--gap)) / var(--n)));
+  gap: 2.6vh;
+}
+.quick-mid.with-picture .tv-spell {
+  --w: 48vw;
+}
+.tv-slots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap) calc(var(--s) * 0.45);
+  padding: 1.5vh 2vw;
+  border-radius: 3vh;
+  background: rgb(0 0 0 / 0.26);
+  box-shadow: inset 0 0.3vh 1.2vh rgb(0 0 0 / 0.25), inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.tv-slot-word {
+  display: flex;
+  gap: var(--gap);
+}
+.tv-slot-sep {
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: calc(var(--s) * 0.6);
+}
+.tv-slot-sep:empty {
+  display: none; /* a space: the gap between the words is enough */
+}
+.tv-slot {
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: var(--s);
+  height: calc(var(--s) * 1.2);
+  display: grid;
+  place-items: center;
+  border-radius: calc(var(--s) * 0.18);
+  border-bottom: 0.5vh solid transparent;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: calc(var(--s) * 0.7);
+  line-height: 1;
+}
+.tv-slot b {
+  font: inherit;
+}
+.tv-slot.hole,
+.tv-slot.filled {
+  background: rgb(255 255 255 / 0.15);
+  border-bottom-color: rgb(255 255 255 / 0.75);
+}
+.tv-slot.given {
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+.tv-slot.filled b {
+  position: absolute;
+  inset: 0 0 -0.5vh;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: #fff;
+  color: #10131f;
+  box-shadow: inset 0 calc(var(--s) * -0.08) 0 rgb(0 0 0 / 0.18), 0 1vh 2.4vh rgb(0 0 0 / 0.3);
+}
+.quick-q.fresh .tv-slot.filled b {
+  animation: tv-letter-in 340ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+  animation-delay: calc(500ms + var(--i) * 100ms);
+}
+@keyframes tv-letter-in {
+  from {
+    transform: translateY(-2vh) scale(0.5);
+    opacity: 0;
+  }
+}
+.quick-q.spelling.fresh .quick-verdict {
+  animation-fill-mode: backwards;
+  animation-delay: calc(800ms + var(--k, 0) * 100ms);
+}
+.tv-letters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.2vh;
+}
+.tv-letter {
+  box-sizing: border-box;
+  min-width: var(--l);
+  height: var(--l);
+  padding: 0 calc(var(--l) * 0.08);
+  display: grid;
+  place-items: center;
+  border-radius: calc(var(--l) * 0.22);
+  background: #fff;
+  color: #10131f;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: calc(var(--l) * 0.62);
+  line-height: 1;
+  box-shadow: inset 0 calc(var(--l) * -0.09) 0 rgb(0 0 0 / 0.18), 0 1.2vh 3vh rgb(0 0 0 / 0.3);
+}
+.quick-q.fresh .tv-letter {
+  animation: choice-in 380ms cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+  animation-delay: calc(var(--i) * 45ms);
+}
+.tv-spell-label {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 1.2vh;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 3.2vh;
+  color: var(--good);
+}
+.tv-spell-tick {
+  width: 4.4vh;
+  height: 4.4vh;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--good);
+  color: #03281a;
+  font-weight: 800;
+  font-size: 2.8vh;
+}
+.tv-spell-written {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 4vh;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick-q.fresh .tv-slot.filled b,
+  .quick-q.fresh .tv-letter,
+  .quick-q.spelling.fresh .quick-verdict {
+    animation-delay: 0s;
+  }
+}
+.host-also,
+.host-letters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.7rem;
+  margin: -0.75rem 0 1.25rem;
+  max-width: 860px;
+  font-size: 1rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.host-letters b {
+  font-family: var(--display);
+  font-size: 1.15rem;
+  letter-spacing: 0.14em;
+  color: var(--ink);
+}
+.host-letters b.pick {
+  color: var(--muted);
+}
+.host-wrong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.7rem;
+  margin: 0 0 1.25rem;
+  max-width: 860px;
+}
+.host-wrong-label {
+  font-weight: 700;
+  color: var(--muted);
+}
+.host-wrong ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.host-wrong li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.3rem 0.8rem;
+  border-radius: var(--pill);
+  background: rgb(255 77 109 / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(255 77 109 / 0.45);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.host-wrong li b {
+  flex: none;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+/* No picture or clip above: the places and the letters get the room. */
+.tv-spell.roomy {
+  --s: min(10.5vh, calc((var(--w) - (var(--n) - 1) * var(--gap)) / var(--n)));
+  --l: min(14vh, calc((var(--w) - (var(--m) - 1) * 1.2vh) / var(--m)));
+  gap: 3vh;
+  padding-bottom: 2vh;
+}
+.tv-spell.gaps.roomy {
+  --s: min(13vh, calc((var(--w) - (var(--n) - 1) * var(--gap)) / var(--n)));
+  --l: min(12vh, calc((var(--w) - (var(--m) - 1) * 1.2vh) / var(--m)));
 }

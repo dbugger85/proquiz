@@ -123,6 +123,18 @@
               ]
             }
           }
+        },
+        {
+          "question": "Et stort, grått dyr med snabel.",
+          "type": "anagram",
+          "answer": "Elefant",
+          "scramble": "FALNETE",
+          "translations": {
+            "en": {
+              "question": "A big grey animal with a trunk.",
+              "answer": "Elephant"
+            }
+          }
         }
       ],
       "translations": {

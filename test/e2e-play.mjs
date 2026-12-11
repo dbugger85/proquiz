@@ -612,7 +612,7 @@ try {
   const rows = (pg) => pg.$$eval('.play-pick', (els) => els.map((a) => [a.querySelector('.play-pick-title').textContent, a.querySelector('.play-pick-meta').textContent]));
   assert.deepEqual(
     (await rows(one)).sort((a, b) => (a[1].includes('Sample') ? 1 : b[1].includes('Sample') ? -1 : a[0].localeCompare(b[0]))),
-    [['Only pictures', '1 question'], ['Play test', '6 questions'], ['With pictures', '4 questions'], ['Sample quick quiz', '15 questions · Sample']],
+    [['Only pictures', '1 question'], ['Play test', '6 questions'], ['With pictures', '4 questions'], ['Sample quick quiz', '16 questions · Sample']],
   );
   assert.equal((await rows(one)).at(-1)[0], 'Sample quick quiz'); // your own first
   assert.equal(await one.locator('.play-go').count(), 0);
@@ -784,6 +784,31 @@ try {
   assert.equal(await one.textContent('.play-no-dare'), 'Every question here needs a picture or sound, so this quiz can’t be sent as a challenge');
   assert.equal(await one.locator('#play-share, .play-name, .play-dare-head').count(), 0);
   await shot(one, 'play-local-no-dare');
+  assert.deepEqual(outside, [], 'nothing is loaded from the internet');
+
+  // The same quiz once a short link was made for it in the editor's Share window (remembered in this browser, the
+  // quiz unchanged since): the challenge is that short link with the whole score after the #, so the friend gets
+  // every question with its picture. Nothing is sent anywhere from here.
+  const onlyId = one.url().split('#local.')[1];
+  await one.evaluate(async (id) => {
+    const { rememberShort } = await import('/js/shortshare.js');
+    const { set } = await (await fetch(`/api/sets/${id}`)).json();
+    await rememberShort(id, set, { code: 'K7M2XQ4R', key: 'only-this-browser', expires: Date.now() + 86_400_000 });
+  }, onlyId);
+  await one.reload();
+  await screen(one, 'start');
+  await one.click('.play-go');
+  await screen(one, 'answer', 9000);
+  await one.click('.choice[aria-label="Yes"]');
+  await screen(one, 'result');
+  await one.click('.play-next');
+  await screen(one, 'over');
+  assert.equal(await one.locator('.play-no-dare, .play-dare-sub').count(), 0);
+  await shareReady(one);
+  assert.match(await waText(one), new RegExp(`^I got 1 of 1 on Only pictures\\. Can you beat me\\? ${WEBSITE}/p/K7M2XQ4R#c1\\.1\\.1\\.\\d+\\.`));
+  assert.match(await one.textContent('.play-opens-on'), /The link opens on proquiz\.dbugger85\.workers\.dev/);
+  await shot(one, 'play-local-short-dare');
+  await one.evaluate(() => localStorage.removeItem('proquiz.shares'));
   assert.deepEqual(outside, [], 'nothing is loaded from the internet');
 
   // A quiz that is not here (or a board quiz) in local mode: a short message and the way back to the list.

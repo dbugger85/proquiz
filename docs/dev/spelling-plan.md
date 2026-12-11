@@ -2,7 +2,7 @@
 
 Status: **approved 2026-12-10** with all seven recommended answers (tap letter tiles, all three kinds, one try, no accent folding, the game picks the hidden letters, a plain typing field when phones get no question text, AI adds spelling questions only when asked). Being built. Owner's words: "add anagrams and other spelling questions as a question type for quick quiz" and "For anagrams, it should fade out each letter used when player types".
 
-**Progress:** Step 1 (rules and file format, no screens) built 2026-12-10: `npm test` (378), `e2e:quick`, `e2e:play` and `e2e:board` pass. Step 2 (phone and Play alone) built 2026-12-11: `npm test` (400), `e2e:quick`, `e2e:play` and `e2e:board` pass. Not committed. Next: Step 3 (TV and host). Build notes, with every deviation and the exact shapes the next steps need, are at the end of this file.
+**Progress:** Step 1 (rules and file format, no screens) built 2026-12-10: `npm test` (378), `e2e:quick`, `e2e:play` and `e2e:board` pass. Step 2 (phone and Play alone) built 2026-12-11: `npm test` (400), `e2e:quick`, `e2e:play` and `e2e:board` pass. Step 3 (TV and host) built 2026-12-11: `npm test` (400), `e2e:quick` and `e2e:single` pass. Step 4 (editor and samples) built 2026-12-11: `npm test` (400), `e2e:quick`, `e2e:board`, `e2e:play`, `e2e:single`, `e2e:brand` and `e2e:remote` pass. Not committed. Next: Step 5 (AI and the Claude skill). Build notes, with every deviation and the exact shapes the next steps need, are at the end of this file.
 
 ## For the owner, in plain language
 
@@ -174,3 +174,61 @@ How it plays:
 - `e2e:single` plays the TV inside the host page: a spelling question there will hit `display.js` too.
 
 **Tests added:** the spelling block in `test/e2e-play.mjs` (fixture `spelling`, screenshots `play-spell-*.png`) and the spelling game at the end of `test/e2e-quick.mjs` (`quick-spell-phone-*.png`).
+
+### Step 3 (2026-12-11): TV and host
+
+**Built:** on the TV (`display.js`) `spellPuzzle()` while the answers are open and `spellAnswer()` at the result, with `styleLine()` saying what to do for the three kinds; on the host page (`host.js`) `quickSpelling()` and a kind badge for every kind but pick-one; one block at the end of `style.css` ("Spelling questions on the TV and the host page"); seven texts in `i18n.js` (`quickStyleAnagram`, `quickStyleGaps`, `quickStyleSpell`, `quickAnswerIs`, `quickAlsoRight`, `quickHostOnTv`, `quickWrongTyped`). How it works is in `quick-quiz.md` "Spelling questions" ("On the TV", "On the host page").
+
+**Deviations from the plan, and choices it left open:**
+
+1. **`public/js/quiz.js` is untouched**: the `/quiz` preview shows only the name, kind, number of questions and description, never options.
+2. **The TV's classes are its own** (`.tv-spell`, `.tv-slots`, `.tv-slot`, `.tv-letter`), not the phone's `.spell-slots`/`.slot`/`.letter-tile`, since those are sized for a phone and are buttons. Everything is sized from the number of places and letters, so 20 letters are one row at 1080p and 720p.
+3. **The letters stand where the answer tiles would be** (under the clock), bigger when there is no picture or clip above (`.roomy`). At the result the word takes the bars' place in the middle.
+4. **"Type the answer" shows nothing on the TV while open** (no places, as decided in step 1): only the question and the line "Type the answer". At the result the word is shown as places like the others.
+5. **The verdict line waits for the last letter** (100 ms a letter after half a second: about 1.5 s for 8 letters, 3 s for 20). With reduced motion nothing waits.
+6. **An answer with more than letters** ("Rock 'n' roll") is also shown as written under the places at the result.
+7. **The host also sees** "Also counts: …" (the question's `accept`) and "On the TV: …" (the mixed-up letters; for missing letters the word with `_` first). The wrong answers are pills with `×n`, also when n is 1.
+8. **The kind line and badge use the same three texts** on the TV and the host page.
+9. **Tests:** the phone test's "two rows of ten" check failed once while the TV pages were added (a letter still popping in moved its top edge); it now reads `offsetTop`.
+
+**What step 4 (editor and samples) must know:**
+
+- A quiz with spelling questions now plays on every screen, so the samples can get one. The seed decides the letters: a test that reads the TV's letters should compare them with the phone's, not with a fixed text.
+- The texts `quickStyleAnagram`, `quickStyleGaps` and `quickStyleSpell` are instructions ("Unscramble the letters"). The editor's kind pills probably want names of their own ("Anagram", "Missing letters", "Type the answer").
+- The host shows `accept` as "Also counts", so the editor's field "Other spellings that count" has somewhere to be seen in a game.
+- For the editor's preview the TV's look can be reused inside any box: `.tv-spell` with `--n`, `--m` and `--w` (the width to fit, 84vw by default; sizes are in `vh`, so a preview needs its own caps), or the phone's `.spell-slots`/`.letter-tile`, which are in `rem` and fit a dialog better.
+- `display.js` and `host.js` no longer crash on a question without `options`; a question the editor leaves half-made (no `answer` yet) shows an empty answer on the host and no places on the TV.
+- Still open from step 1: the editor's kind pills filter out `SPELL_TYPES`, and saving a spelling question from the dialog turns it into pick-one until step 4 removes that.
+
+**Tests added:** the TV and host parts of the spelling game in `test/e2e-quick.mjs` (`quick-spell-tv-*.png`, `quick-glass-off-spell-tv-*.png`, `quick-spell-host-*.png`) and the last part of `test/e2e-single.mjs` (`single-spell-*.png`).
+
+### Step 4 (2026-12-11): editor and samples
+
+**Built:** the three kinds in the editor's question dialog (`quickFields()` in `public/js/editor.js`: Answer, the preview with **Shuffle again**, "Other spellings that count"), the word and the kind on a question's row (`questionRow()`), the problem texts, one block in `style.css` (after `.ed-kind-pills`) and 17 texts in `i18n.js`; one anagram in each Quick sample. How it works is in `editor.md` "A word to spell".
+
+**Deviations from the plan, and choices it left open:**
+
+1. **The kind pills moved above both columns of the dialog** (`.ed-q-top`, returned by `quickFields()` as `top`). Six pills in the left column were two rows, and a plain question then needed scrolling at 1280×800 (a check in `e2e:quick`). On a laptop they are one row; on a phone three rows of two.
+2. **The dialog always saves `scramble` for an anagram**, so "what you see is what the players get" holds: a changed answer gets new letters at once, and an anagram that came without letters (by hand, or from an AI) gets the ones shown as soon as its dialog is opened (saved when it closes). Only a built-in sample is left alone, and the samples have their own.
+3. **Three problem texts, not one:** `p-bad-letters` (missing letters: "3 to 20 letters"), `p-bad-letters-anagram` ("… and at least two different ones") and `p-bad-letters-spell` ("a letter or a number, and at most 40 characters"), picked by the question's kind in `problemText()`. The validator still has the one code `bad-letters`.
+4. **The pills have names of their own** (`edStyleAnagram` "Anagram", `edStyleGaps` "Missing letters" / "Manglende bokstaver", `edStyleSpell` "Type the answer" / "Skriv svaret"); the row's kind badge uses the same three.
+5. **Switching kind:** both sets of fields live on in the dialog until it closes, and only the chosen kind's are saved (a spelling kind deletes `options`, `correct` and the translated `options` from the quiz; the others delete `answer`, `accept`, `scramble` and the translated `answer`; switching back puts them in again). Outside the plan: from pick-one with exactly one right answer and no word yet, that answer becomes the word.
+6. **More than five other spellings:** the first five are saved and the line "Only the first 5 count" shows. Only a comma separates them.
+7. **The seconds field** shows 30 (or the section's, if longer) for a spelling kind, with the hint "A word to spell gets at least 30 s"; the row's seconds badge and the slowly appearing picture's cap use `secondsOf()` too.
+8. **The Answer's hint turns red** while the word cannot be used, since the problems list is behind the dialog.
+9. **The samples' anagram is the sixth question of the first section** (Elephant / Elefant, `scramble` NAPHELET / FALNETE, translated both ways), so the samples have 16 questions and the first section 6. Tests that counted were changed: `quick.test.js`, `alone.test.js`, `server.test.js` (15 → 16), "Question n of 5" → "of 6" in `e2e-quick.mjs`, and `export.test.js` checks "no new fields" on the samples without their anagram.
+10. **`test/skill.test.js` checks the samples without their anagram** (`known()` at the top), because the skill's Python script does not know the kinds before step 5. Step 5 must remove it.
+11. **New texts have no full stop at the end** (the owner's rule for all apps); the older hints next to them still have one.
+
+**What step 5 (AI and the Claude skill) must know:**
+
+- The editor can now make all three kinds, so the AI windows meet them in real quizzes:
+  - **"Fill the gaps with AI"** (`gapsOf()` → `quickGapsOf`) reports a spelling question as lacking `options` and `correct` (checked on the sample: `need: ['options', 'correct']`), also when its answer is there. It must ask for `answer` instead, and `parseQuickFill` must never put `options` on one.
+  - `quickAnswers` reads `q.options.length` (step 1's note).
+- Remove `known()` in `test/skill.test.js` and the filter in `lib/quizguide.js` `limits().questionTypes` together, once `quiz_link.py` knows the kinds; then the samples exercise them, and `bad-letters` gets its `broken()` cases.
+- An AI-made anagram needs no `scramble`: the game mixes it, and the editor gives it one the first time its dialog is opened.
+- The AI window's tick ("spelling questions too") goes in `openAiDialog()`; the kind names for a summary can reuse `edStyleAnagram`, `edStyleGaps` and `edStyleSpell`.
+- `sets/quick-sample.json` and `sets/lynquiz.json` are also what `npm run skill` and the skill tests read: after step 5, check the sample links still open (the anagram has no file, so it stays in a text-only link).
+- Seen, not changed: the section card's button says "+ Add a question" (the owner's rule is no plus on buttons).
+
+**Tests added:** the block "A word to spell" and the sample's anagram (read-only dialog; played as question 6 on the TV, an English phone and a Norwegian phone) in `test/e2e-quick.mjs` (`quick-editor-anagram.png`, `-1280`, `-390`, `quick-editor-anagram-bad.png`, `quick-editor-gaps.png`, `quick-editor-spell.png`, `quick-editor-sections-spelling.png`, `quick-tv-sample-anagram.png`, `quick-phone-sample-anagram-norwegian.png`); the anagram check in `quick.test.js` "the sample quick quizzes are valid".

@@ -6,7 +6,7 @@
 //
 // Needs Chromium (CHROMIUM=/path/to/chromium if not /usr/bin/chromium). Screenshots: test/screenshots/quick-*.png.
 
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,8 @@ import { lettersOf } from '../lib/spelling.js';
 const shots = fileURLToPath(new URL('./screenshots', import.meta.url));
 mkdirSync(shots, { recursive: true });
 
-const srv = await startServer({ port: 3459, quiet: true, dataDir: mkdtempSync(join(tmpdir(), 'proquiz-quick-')) });
+const dataDir = mkdtempSync(join(tmpdir(), 'proquiz-quick-'));
+const srv = await startServer({ port: 3459, quiet: true, dataDir });
 const base = `http://127.0.0.1:${srv.info.port}`;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' });
 const errors = [];
@@ -419,7 +420,7 @@ try {
 
   // ----- Question 3 (true or false, 10 s) runs out of time -----
   await host.keyboard.press(' ');
-  await host.waitForFunction(() => document.body.dataset.phase === 'ready' && /Question 3 of 5/.test(document.body.innerText));
+  await host.waitForFunction(() => document.body.dataset.phase === 'ready' && /Question 3 of 6/.test(document.body.innerText));
   await host.keyboard.press(' '); // show the answers now instead of waiting
   await phase(host, 'open');
   await tv.waitForSelector('.quick-opts.n2');
@@ -438,7 +439,7 @@ try {
   await host.keyboard.press(' ');
   await phase(host, 'ranks');
   await host.keyboard.press(' ');
-  await host.waitForFunction(() => document.body.dataset.phase === 'ready' && /Question 4 of 5/.test(document.body.innerText));
+  await host.waitForFunction(() => document.body.dataset.phase === 'ready' && /Question 4 of 6/.test(document.body.innerText));
   const unveil = (sel) => tv.$eval(sel, (c) => ({ step: Number(c.dataset.step), pct: Number(c.dataset.pct), blur: Number(c.dataset.blur) }));
   await tv.waitForSelector('.quick-ready canvas.unveil.pixels[data-step="0"]');
   assert.equal(await tv.locator('img.q-img').count(), 0, 'no clear picture while the question is read');
@@ -457,7 +458,7 @@ try {
   await shot(tv, 'quick-tv-unveil-pixels');
   await shot(host, 'quick-host-unveil');
   await host.keyboard.press('Escape'); // skip it
-  await host.waitForFunction(() => document.body.dataset.phase === 'ready' && /Question 5 of 5/.test(document.body.innerText));
+  await host.waitForFunction(() => document.body.dataset.phase === 'ready' && /Question 5 of 6/.test(document.body.innerText));
   assert.match(await host.textContent('.host-q .where'), /Put in the right order/);
   assert.match(await host.textContent('.host-order-note'), /Shown shuffled like this/);
   assert.deepEqual((await host.$$eval('.host-opt .opt-place', (els) => els.map((el) => el.textContent))).sort(), ['1.', '2.', '3.', '4.']);
@@ -544,6 +545,27 @@ try {
   await shot(host, 'quick-host-result-order');
   await nils.context().close();
   srv.hub.dispatch({ type: 'removeTeam', teamId: state().teams.find((tm) => tm.name === 'Nils').id });
+
+  // ----- Question 6, the sample's anagram: the TV and the English phones show the letters as the sample mixed them;
+  // a phone that reads Norwegian gets the Norwegian word's letters. -----
+  await host.keyboard.press(' ');
+  await phase(host, 'ranks');
+  await host.keyboard.press(' ');
+  await host.waitForFunction(() => document.body.dataset.phase === 'ready' && /Question 6 of 6/.test(document.body.innerText));
+  await host.keyboard.press(' ');
+  await phase(host, 'open');
+  await tv.waitForSelector('.tv-spell .tv-letter');
+  const sampleLetters = await tv.$$eval('.tv-spell .tv-letter', (els) => els.map((el) => el.textContent));
+  assert.equal(sampleLetters.join(''), 'NAPHELET');
+  await alex.waitForSelector('.spell-letters .letter-tile');
+  assert.deepEqual(await alex.$$eval('.spell-letters .letter-tile', (els) => els.map((el) => el.textContent)), sampleLetters, 'the phone shows the same letters as the TV');
+  await sofie.waitForSelector('.spell-letters .letter-tile');
+  const norwegian = await sofie.$$eval('.spell-letters .letter-tile', (els) => els.map((el) => el.textContent));
+  assert.equal([...norwegian].sort().join(''), [...lettersOf('Elefant')].sort().join(''));
+  assert.notEqual(norwegian.join(''), 'ELEFANT');
+  await tv.waitForTimeout(600);
+  await shot(tv, 'quick-tv-sample-anagram');
+  await shot(sofie, 'quick-phone-sample-anagram-norwegian');
 
   // ----- The next section's card: the standings, each with its face and place badge -----
   for (let n = 0; n < 20 && state().phase !== 'section'; n++) srv.hub.dispatch({ type: ['ready', 'open'].includes(state().phase) ? 'skip' : 'next' });
@@ -761,6 +783,16 @@ try {
   await ed.waitForSelector('.ed-sec');
   assert.equal(await ed.locator('.ed-sec').count(), 3);
   assert.equal(await ed.locator('.ed-mini').count(), 0); // the sample can't be changed
+  // The sample's anagram: its row shows the word and the kind, and the dialog the letters as the sample mixed them
+  // (nothing to change, so no Shuffle again).
+  assert.match(await ed.textContent('.ed-qrow[data-c="0"][data-i="5"]'), /Anagram.*Elephant.*30 s/);
+  await ed.click('.ed-qrow[data-c="0"][data-i="5"]');
+  await ed.waitForSelector('#q-dialog[open] .ed-spell-preview .letter-tile');
+  assert.equal((await ed.$$eval('.ed-spell-preview .letter-tile', (els) => els.map((el) => el.textContent))).join(''), 'NAPHELET');
+  assert.equal(await ed.locator('.ed-shuffle').count(), 0);
+  assert.equal(await ed.isDisabled('#q-form input[name=answer]'), true);
+  await ed.click('#q-form button[value=done]');
+  await ed.waitForSelector('#q-dialog:not([open])', { state: 'hidden' });
   await ed.click('#new-quiz'); // "What kind of quiz?"
   await ed.click('.ed-kind-modal[open] .ed-kind-quick');
   await ed.waitForSelector('.ed-sec input[name=sectionName]:not([disabled])');
@@ -829,7 +861,7 @@ try {
   await ed.waitForSelector('#q-dialog:not([open])', { state: 'hidden' });
   await ed.click('.ed-qrow[data-c="0"][data-i="0"]');
   await ed.waitForSelector('#q-dialog[open] input[name=option0]');
-  assert.deepEqual(await ed.$$eval('#q-form input[type=text]', (els) => els.map((e) => e.value)), ['Table', 'Chair', 'Green', '']);
+  assert.deepEqual(await ed.$$eval('#q-form .ed-opts input[type=text]', (els) => els.map((e) => e.value)), ['Table', 'Chair', 'Green', '']);
   assert.equal(await ed.isChecked('#q-form input[name=correct][value="2"]'), true);
   assert.equal(await ed.isHidden('.ed-opts-moved'), true);
   // Two right answers (any of them counts): Green and Red. Emptying "Chair" moves both up, ticks and all.
@@ -840,7 +872,7 @@ try {
   await ed.fill('#q-form input[name=option1]', '');
   await ed.click('#q-form textarea'); // leaving the answers
   await ed.waitForFunction(() => document.querySelector('#q-form input[name=option1]').value === 'Green');
-  assert.deepEqual(await ed.$$eval('#q-form input[type=text]', (els) => els.map((e) => e.value)), ['Table', 'Green', 'Red', '']);
+  assert.deepEqual(await ed.$$eval('#q-form .ed-opts input[type=text]', (els) => els.map((e) => e.value)), ['Table', 'Green', 'Red', '']);
   assert.deepEqual(await ed.$$eval('#q-form input[name=correct]', (els) => els.map((e) => e.checked)), [false, true, true, false]);
   assert.equal(await ed.locator('.ed-opt.right').count(), 2);
   await shot(ed, 'quick-editor-two-right');
@@ -875,6 +907,162 @@ try {
   const again = { set: await savedSet(saved.id, (s) => !s.sections[0].questions[0].type) };
   assert.deepEqual(again.set.sections[0].questions[0], { question: 'Which of these is a colour?', options: ['Table', 'Green', 'Red'], correct: [1, 2] });
   await shot(ed, 'quick-editor-sections-two-right');
+
+  // ----- A word to spell (spelling-plan.md step 4): Anagram, Missing letters and Type the answer. The answer rows
+  // give way to Answer, a preview and "Other spellings that count"; an anagram's letters are saved as they are
+  // shown, and Shuffle again changes both; switching kind keeps what was written. -----
+  {
+    const third = (s) => s.sections[0].questions[2];
+    const previewTiles = () => ed.$$eval('.ed-spell-preview .letter-tile', (els) => els.map((el) => el.textContent));
+    const sorted = (list) => [...list].sort().join('');
+    const problemsSay = (re) => ed.waitForFunction((src) => new RegExp(src).test(document.querySelector('#ed-problems').textContent), re.source);
+    await ed.click('.ed-qrow[data-c="0"][data-i="2"]');
+    await ed.waitForSelector('#q-dialog[open] input[name=option0]');
+    assert.deepEqual(await ed.$$eval('.ed-kind-pills label', (els) => els.map((el) => [el.querySelector('input').value, el.textContent])), [
+      ['choice', 'Pick one'],
+      ['multi', 'Tick all that are right'],
+      ['order', 'Put in order'],
+      ['anagram', 'Anagram'],
+      ['gaps', 'Missing letters'],
+      ['spell', 'Type the answer'],
+    ]);
+    assert.ok(await ed.$$eval('.ed-kind-pills span', (els) => els.every((el) => el.getBoundingClientRect().height >= 48)), 'every kind pill is 48px high');
+    assert.equal(await ed.isHidden('.ed-spell'), true);
+    assert.equal(await ed.getAttribute('#q-form input[name=seconds]', 'placeholder'), '15');
+    // Written as "pick one" first: the one right answer becomes the word.
+    await ed.fill('#q-form textarea', 'A spice for buns');
+    await ed.fill('#q-form input[name=option0]', 'Cardamom');
+    await ed.fill('#q-form input[name=option1]', 'Pepper');
+    await ed.check('#q-form input[name=correct][value="0"]');
+    await ed.click('.ed-kind-pills label:has(> input[value=anagram])');
+    assert.equal(await ed.isHidden('.ed-opts'), true);
+    assert.equal(await ed.isVisible('.ed-spell'), true);
+    assert.equal(await ed.inputValue('#q-form input[name=answer]'), 'Cardamom');
+    assert.match(await ed.textContent('.ed-spell'), /3 to 20 letters.*The players get the letters like this.*Shuffle again.*Other spellings that count/s);
+    let letters = await previewTiles();
+    assert.equal(sorted(letters), sorted(lettersOf('Cardamom')));
+    assert.notEqual(letters.join(''), 'CARDAMOM');
+    // A word to spell gets at least 30 seconds, and the dialog says so.
+    assert.equal(await ed.getAttribute('#q-form input[name=seconds]', 'placeholder'), '30');
+    assert.match(await ed.textContent('.ed-quick-row'), /A word to spell gets at least 30 s/);
+    let word = await savedSet(saved.id, (s) => third(s).type === 'anagram');
+    assert.deepEqual(third(word), { question: 'A spice for buns', type: 'anagram', answer: 'Cardamom', scramble: letters.join('') });
+    await shot(ed, 'quick-editor-anagram');
+    for (const [w, hgt] of [[1280, 800], [390, 844]]) {
+      await ed.setViewportSize({ width: w, height: hgt });
+      assert.ok(await ed.evaluate(() => document.querySelector('#q-form').scrollWidth <= document.querySelector('#q-form').clientWidth), `${w}: the spelling fields fit the dialog`);
+      await shot(ed, `quick-editor-anagram-${w}`);
+    }
+    await ed.setViewportSize({ width: 1366, height: 900 });
+    // Shuffle again: other letters in the preview, and those are the ones saved.
+    await ed.click('.ed-shuffle');
+    const shuffled = await previewTiles();
+    assert.notEqual(shuffled.join(''), letters.join(''));
+    assert.equal(sorted(shuffled), sorted(letters));
+    word = await savedSet(saved.id, (s) => third(s).scramble === shuffled.join(''));
+    assert.equal(third(word).scramble, shuffled.join(''));
+    assert.ok(await ed.$eval('.ed-shuffle', (el) => el.getBoundingClientRect().height >= 48 && !/^\+/.test(el.textContent)));
+    // Other spellings that count: commas between, at most 5, and the letters stay as they were.
+    await ed.fill('#q-form input[name=accept]', 'a1, b2, c3, d4, e5, f6');
+    assert.equal(await ed.isVisible('.ed-accept-many'), true);
+    assert.equal(await ed.textContent('.ed-accept-many'), 'Only the first 5 count');
+    word = await savedSet(saved.id, (s) => third(s).accept?.length === 5);
+    assert.deepEqual(third(word).accept, ['a1', 'b2', 'c3', 'd4', 'e5']);
+    await ed.fill('#q-form input[name=accept]', 'cardamon,  Cardamum , , ');
+    assert.equal(await ed.isHidden('.ed-accept-many'), true);
+    word = await savedSet(saved.id, (s) => third(s).accept?.length === 2);
+    assert.deepEqual(third(word), { question: 'A spice for buns', type: 'anagram', answer: 'Cardamom', accept: ['cardamon', 'Cardamum'], scramble: shuffled.join('') });
+    assert.deepEqual(await previewTiles(), shuffled);
+    // Another answer gets letters of its own; an answer that cannot be an anagram is said, and shows no letters.
+    await ed.fill('#q-form input[name=answer]', 'Kardemomme');
+    letters = await previewTiles();
+    assert.equal(sorted(letters), sorted(lettersOf('Kardemomme')));
+    word = await savedSet(saved.id, (s) => third(s).answer === 'Kardemomme');
+    assert.equal(third(word).scramble, letters.join(''));
+    await ed.fill('#q-form input[name=answer]', 'Aa');
+    await problemsSay(/Warm-up, question 3: the answer must have 3 to 20 letters, and at least two different ones/);
+    assert.equal(await ed.isHidden('.ed-spell-preview'), true);
+    assert.equal(await ed.locator('.ed-spell small.bad').count(), 1);
+    await shot(ed, 'quick-editor-anagram-bad');
+    await ed.fill('#q-form input[name=answer]', '');
+    await problemsSay(/Warm-up, question 3: write the answer/);
+    await ed.fill('#q-form input[name=answer]', 'Cardamom');
+    assert.equal(await ed.locator('.ed-spell small.bad').count(), 0);
+    letters = await previewTiles();
+    // Missing letters: an example with holes (the game picks them), nothing to shuffle and no letters saved.
+    await ed.click('.ed-kind-pills label:has(> input[value=gaps])');
+    assert.equal(await ed.inputValue('#q-form input[name=answer]'), 'Cardamom');
+    assert.match(await ed.textContent('.ed-spell-preview'), /An example\. The game picks which letters to hide/);
+    const holes = await ed.$$eval('.ed-spell-preview .slot', (els) => els.map((el) => (el.classList.contains('hole') ? null : el.textContent)));
+    assert.equal(holes.length, 8);
+    assert.equal(holes.filter((x) => x === null).length, 4);
+    holes.forEach((x, k) => x !== null && assert.equal(x, 'CARDAMOM'[k]));
+    assert.equal(await ed.locator('.ed-spell-preview .letter-tile, .ed-shuffle').count(), 0);
+    word = await savedSet(saved.id, (s) => third(s).type === 'gaps');
+    assert.deepEqual(third(word), { question: 'A spice for buns', type: 'gaps', answer: 'Cardamom', accept: ['cardamon', 'Cardamum'] });
+    await shot(ed, 'quick-editor-gaps');
+    await ed.fill('#q-form input[name=answer]', 'Ab');
+    await problemsSay(/Warm-up, question 3: the answer must have 3 to 20 letters(?!,)/);
+    await ed.fill('#q-form input[name=answer]', 'Cardamom');
+    // Type the answer: no preview at all, and any answer with a letter will do.
+    await ed.click('.ed-kind-pills label:has(> input[value=spell])');
+    assert.equal(await ed.isHidden('.ed-spell-preview'), true);
+    assert.match(await ed.textContent('.ed-spell'), /What the players must type/);
+    word = await savedSet(saved.id, (s) => third(s).type === 'spell');
+    assert.deepEqual(third(word), { question: 'A spice for buns', type: 'spell', answer: 'Cardamom', accept: ['cardamon', 'Cardamum'] });
+    await ed.fill('#q-form input[name=answer]', '?!');
+    await problemsSay(/Warm-up, question 3: the answer must have a letter or a number/);
+    await ed.fill('#q-form input[name=answer]', 'Cardamom');
+    await shot(ed, 'quick-editor-spell');
+    // Back to "Pick one": the answers and the mark are as they were left, and nothing of the word is saved.
+    await ed.click('.ed-kind-pills label:has(> input[value=choice])');
+    assert.equal(await ed.isHidden('.ed-spell'), true);
+    assert.deepEqual(await ed.$$eval('.ed-opts input[type=text]', (els) => els.map((e) => e.value)), ['Cardamom', 'Pepper', '', '']);
+    assert.equal(await ed.isChecked('#q-form input[name=correct][value="0"]'), true);
+    assert.equal(await ed.getAttribute('#q-form input[name=seconds]', 'placeholder'), '15');
+    word = await savedSet(saved.id, (s) => !third(s).type);
+    assert.deepEqual(third(word), { question: 'A spice for buns', options: ['Cardamom', 'Pepper'], correct: 0 });
+    // And to the anagram again: the word, the other spellings and the letters are still there.
+    await ed.click('.ed-kind-pills label:has(> input[value=anagram])');
+    assert.equal(await ed.inputValue('#q-form input[name=answer]'), 'Cardamom');
+    assert.equal(await ed.inputValue('#q-form input[name=accept]'), 'cardamon,  Cardamum , , ');
+    assert.deepEqual(await previewTiles(), letters);
+    const want = { question: 'A spice for buns', type: 'anagram', answer: 'Cardamom', accept: ['cardamon', 'Cardamum'], scramble: letters.join('') };
+    word = await savedSet(saved.id, (s) => third(s).type === 'anagram');
+    assert.deepEqual(third(word), want);
+    await ed.click('#q-form button[value=done]');
+    await ed.waitForSelector('#q-dialog:not([open])', { state: 'hidden' });
+    // The row: the kind, the word and the 30 seconds.
+    await ed.waitForFunction(() => document.querySelector('.ed-qrow[data-c="0"][data-i="2"] .ed-qright.word'));
+    assert.match(await ed.textContent('.ed-qrow[data-c="0"][data-i="2"]'), /A spice for buns.*Anagram.*Cardamom.*30 s/);
+    assert.equal(await ed.locator('.ed-qrow[data-c="0"][data-i="2"].bad').count(), 0);
+    await shot(ed, 'quick-editor-sections-spelling');
+    // Opened again and closed without a change, it is still the same anagram with the same letters: in the dialog,
+    // through the API and in the file on disk.
+    await ed.click('.ed-qrow[data-c="0"][data-i="2"]');
+    await ed.waitForSelector('#q-dialog[open] .ed-spell-preview .letter-tile');
+    assert.equal(await ed.isChecked('.ed-kind-pills input[value=anagram]'), true);
+    assert.equal(await ed.inputValue('#q-form input[name=accept]'), 'cardamon, Cardamum');
+    assert.deepEqual(await previewTiles(), letters);
+    await ed.click('#q-form button[value=done]');
+    await ed.waitForSelector('#q-dialog:not([open])', { state: 'hidden' });
+    await ed.waitForFunction(() => document.querySelector('#ed-status').textContent === 'Saved');
+    assert.deepEqual(third(await savedSet(saved.id, () => true)), want);
+    assert.deepEqual(third(JSON.parse(readFileSync(join(dataDir, 'sets', `${saved.id}.json`), 'utf8'))), want);
+    // An anagram that came without letters of its own (written by hand, or by an AI) gets the ones the dialog shows.
+    const bare = structuredClone(await savedSet(saved.id, () => true));
+    bare.sections[0].questions[3] = { question: 'A yellow fruit', type: 'anagram', answer: 'Banana' };
+    await fetch(`${base}/api/sets/${saved.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ set: bare }) });
+    await ed.reload();
+    await ed.waitForSelector('.ed-qrow[data-c="0"][data-i="3"] .ed-qright.word');
+    await ed.click('.ed-qrow[data-c="0"][data-i="3"]');
+    await ed.waitForSelector('#q-dialog[open] .ed-spell-preview .letter-tile');
+    const shown = (await previewTiles()).join('');
+    await ed.click('#q-form button[value=done]');
+    await ed.waitForSelector('#q-dialog:not([open])', { state: 'hidden' });
+    const fourth = (await savedSet(saved.id, (s) => s.sections[0].questions[3].scramble)).sections[0].questions[3];
+    assert.deepEqual(fourth, { question: 'A yellow fruit', type: 'anagram', answer: 'Banana', scramble: shown });
+  }
 
   // ----- Making a Quick quiz with AI -----
   await ed.click('#ai-quiz');
@@ -1067,8 +1255,10 @@ try {
   await host.waitForFunction(() => [...document.querySelectorAll('#set-picker option')].some((o) => o.textContent === 'Film og musikk · Quick quiz' && !o.disabled));
 
   // ----- Spelling questions on the phones (spelling-plan.md step 2): letter tiles that fade as they are used, a real
-  // keyboard, and a typing field. A game of its own on a second server with three phones and no TV or host page
-  // (those learn the spelling kinds in step 3); the quiz is saved through the API, since the editor comes later. -----
+  // keyboard, and a typing field. A game of its own on a second server with three phones; the quiz is saved through
+  // the API, since the editor comes later. And on the TV and the host page (step 3): a 1080p TV, a 720p one and the
+  // host laptop follow the same game: the places and the mixed-up letters, the word landing letter by letter at the
+  // result, and for the host the word all along and what the players got wrong. -----
   {
     const srv2 = await startServer({ port: 3461, quiet: true, dataDir: mkdtempSync(join(tmpdir(), 'proquiz-spell-')) });
     const base2 = `http://127.0.0.1:${srv2.info.port}`;
@@ -1114,6 +1304,40 @@ try {
         await p.waitForSelector('#team:not([hidden])');
         return p;
       };
+      // The TV (1080p and 720p) and the host page of this second game.
+      const open2 = async (path, viewport, label) => {
+        const ctx = await browser.newContext({ viewport });
+        const p = await ctx.newPage();
+        p.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
+        p.on('console', (m) => m.type() === 'error' && errors.push(`${label}: ${m.text()}`));
+        p.on('dialog', (d) => (errors.push(`${label}: a browser dialog appeared: ${d.message()}`), d.dismiss()));
+        await p.goto(base2 + path);
+        return p;
+      };
+      const host2 = await open2('/host', { width: 1366, height: 768 }, 'spelling host');
+      const tv2 = await open2('/display', { width: 1920, height: 1080 }, 'spelling tv');
+      const tv720 = await open2('/display', { width: 1280, height: 720 }, 'spelling tv 720p');
+      const tvs = [[tv2, '1080p'], [tv720, '720p']];
+      await host2.waitForSelector('#lobby:not([hidden])');
+      for (const [page] of tvs) await page.waitForSelector('#lobby:not([hidden])');
+      // What a TV shows of the word: the places (null = empty), the letters to pick from, and whether it all fits.
+      const tvPlaces = (page) => page.$$eval('.tv-spell .tv-slot', (els) => els.map((el) => (el.classList.contains('hole') ? null : el.textContent)));
+      const tvLetters = (page) => page.$$eval('.tv-spell .tv-letter', (els) => els.map((el) => el.textContent));
+      const tvFits = async (page, label) => {
+        const box = await page.evaluate(() => {
+          const r = document.querySelector('.tv-spell').getBoundingClientRect();
+          const rows = (sel) => new Set([...document.querySelectorAll(sel)].map((el) => el.offsetTop)).size; // (not moved by a letter's pop-in)
+          const stage = document.querySelector('.tv-stage').getBoundingClientRect();
+          return { in: r.left >= stage.left - 1 && r.right <= stage.right + 1 && r.bottom <= innerHeight && r.top >= 0, wide: document.documentElement.scrollWidth <= innerWidth, slotRows: rows('.tv-slot'), letterRows: rows('.tv-letter') };
+        });
+        assert.ok(box.in && box.wide, `the word fits the TV (${label})`);
+        assert.ok(box.slotRows <= 1 && box.letterRows <= 1, `the places and the letters are one row each (${label}): ${JSON.stringify(box)}`);
+      };
+      const tvText = async (page) => (await page.innerText('#game')).replace(/\s+/g, '');
+      const hostText = async (sel) => (await host2.innerText(sel)).replace(/\s+/g, ' ').trim();
+      // The word has landed on a TV: every letter's animation is over.
+      const landed = (page) => page.waitForFunction(() => document.querySelector('.tv-spell.result') && document.getAnimations().every((a) => a.playState !== 'running' || !a.effect?.target?.closest?.('.tv-spell, .quick-verdict')));
+
       const anna = await join('Anna', 1);
       const nils = await join('Nils', 6, 'no'); // reads the quiz in Norwegian
       const tore = await join('Tore', 3);
@@ -1142,8 +1366,18 @@ try {
         // Get ready: the question, and nothing of the word yet.
         await anna.waitForSelector('.ready-dots');
         assert.equal(await anna.locator('.spell, .spell-form, .choices').count(), 0);
+        // Nothing of the word on a TV either, and the host has it already.
+        for (const [page] of tvs) {
+          await page.waitForSelector('.quick-ready');
+          assert.equal(await page.locator('.tv-spell, .quick-opts').count(), 0);
+          assert.doesNotMatch(await tvText(page), new RegExp(lettersOf(st().q.answer).join(''), 'i'));
+        }
+        await host2.waitForSelector('body[data-phase=ready] .host-quick .answer');
+        assert.equal(await hostText('.host-quick .answer'), `Answer: ${st().q.answer}`);
         go({ type: 'next' });
         assert.equal(st().phase, 'open');
+        for (const [page] of tvs) await page.waitForSelector('.quick-q.spelling:not(.settled)');
+        await host2.waitForSelector('body[data-phase=open]', { state: 'attached' });
       };
 
       go({ type: 'start', seed: 21 });
@@ -1161,6 +1395,24 @@ try {
       assert.equal(await anna.locator('.choices').count(), 0);
       assert.equal(await anna.isDisabled('#submit-answers'), true);
       assert.equal(await anna.getAttribute('.spell-slots', 'aria-live'), 'polite');
+      // The TVs: the same mixed-up letters as the phones (the main language), eight empty places, no answer tiles.
+      for (const [page, label] of tvs) {
+        assert.deepEqual(await tvLetters(page), (await tiles(anna)).map((tl) => tl.text), `the phones' letters in the same order (${label})`);
+        assert.deepEqual(await tvPlaces(page), Array(8).fill(null));
+        assert.equal(await page.locator('.quick-opts, .quick-opt, .quick-bars').count(), 0);
+        assert.equal(await page.textContent('.quick-style'), 'CBAUnscramble the letters');
+        assert.doesNotMatch(await tvText(page), /CARDAMOM/i);
+        await tvFits(page, label);
+        await page.waitForTimeout(700); // the letters have popped in
+      }
+      await shot(tv2, 'quick-spell-tv-anagram');
+      await shot(tv720, 'quick-spell-tv-anagram-720');
+      // The host: the word, the kind, the Norwegian word in grey (Nils reads Norwegian), and what the TV shows.
+      assert.equal(await hostText('.host-quick .pts-badge.kind'), 'Unscramble the letters');
+      assert.equal(await hostText('.host-quick .host-trs.under-answer'), 'Kardemomme');
+      assert.equal(await hostText('.host-quick .host-letters'), `On the TV: ${(await tvLetters(tv2)).join(' ')}`);
+      assert.equal(await host2.locator('.host-opts, .host-wrong').count(), 0);
+      await shot(host2, 'quick-spell-host-anagram');
       const small = await anna.$$eval('.letter-tile, .answer-bar .btn', (els) => els.map((el) => el.getBoundingClientRect()).filter((r) => r.width < 48 || r.height < 48).length);
       assert.equal(small, 0, 'every letter and button is at least 48px');
       await shot(anna, 'quick-spell-phone-anagram');
@@ -1217,7 +1469,27 @@ try {
       await anna.waitForTimeout(600);
       await shot(anna, 'quick-spell-phone-result-right');
       await shot(nils, 'quick-spell-phone-result-wrong');
-      go({ type: 'next' }); // the standings between questions
+      // The TVs: the word lands in its places, then "2 of 3 got it right" and the fastest; no bars. Glass on and off.
+      for (const [page, label] of tvs) {
+        await landed(page);
+        assert.deepEqual(await tvPlaces(page), lettersOf('Cardamom'), label);
+        assert.equal(await page.locator('.tv-spell.result .tv-slot.filled').count(), 8);
+        assert.equal(await page.locator('.quick-bars, .quick-opts, .tv-letter, .tv-spell-written').count(), 0);
+        assert.match((await page.innerText('.quick-verdict')).replace(/\s+/g, ' '), /^2 of 3 got it right .*(Anna|Tore)/);
+        assert.equal(await page.locator('.quick-verdict .fastest .plate').count(), 1);
+        await tvFits(page, label);
+      }
+      await shot(tv2, 'quick-spell-tv-anagram-result');
+      await shot(tv720, 'quick-spell-tv-anagram-result-720');
+      go({ type: 'settings', settings: { glass: false } });
+      for (const [page] of tvs) await page.waitForSelector('body:not(.glass)');
+      await shot(tv2, 'quick-glass-off-spell-tv-anagram-result');
+      // The host: what the one who got it wrong wrote (a player's own text, so only ever text), with how many.
+      await host2.waitForSelector('body[data-phase=result] .host-wrong', { state: 'attached' });
+      assert.deepEqual(await host2.$$eval('.host-wrong li', (els) => els.map((el) => [el.querySelector('span').textContent, el.querySelector('b').textContent, el.children.length])), [['KARDEMOMEM', '×1', 2]]);
+      assert.match(await hostText('.host-quick .host-status'), /^2 of 3 got it right/);
+      await shot(host2, 'quick-spell-host-anagram-result');
+      await host2.keyboard.press('Space'); // the standings between questions, with the host's own key
       await anna.waitForSelector('.verdict-badge', { state: 'detached' });
       assert.equal(st().phase, 'ranks');
 
@@ -1239,6 +1511,21 @@ try {
       assert.ok(holes.every((pl, k) => (pl.hole ? pl.text === '' : pl.text === jam[k])));
       assert.deepEqual(sorted((await tiles(nils)).map((tl) => tl.text)), sorted(jam.filter((_, k) => holes[k].hole)));
       await shot(nils, 'quick-spell-phone-gaps');
+      // The TVs (glass off): the word with its holes and the seven missing letters. The phones without the texts
+      // have only this to go by.
+      for (const [page, label] of tvs) {
+        assert.deepEqual(await tvPlaces(page), holes.map((pl) => (pl.hole ? null : pl.text)), label);
+        assert.deepEqual(await tvLetters(page), (await tiles(nils)).map((tl) => tl.text));
+        assert.equal(await page.textContent('.quick-style'), 'A_CFill in the missing letters');
+        await tvFits(page, label);
+        await page.waitForTimeout(600);
+      }
+      await shot(tv2, 'quick-glass-off-spell-tv-gaps');
+      await shot(tv720, 'quick-glass-off-spell-tv-gaps-720');
+      assert.equal(await hostText('.host-quick .host-letters'), `On the TV: ${holes.map((pl) => (pl.hole ? '_' : pl.text)).join('')} ${(await tvLetters(tv2)).join(' ')}`);
+      await shot(host2, 'quick-glass-off-spell-host-gaps');
+      go({ type: 'settings', settings: { glass: true } });
+      for (const [page] of tvs) await page.waitForSelector('body.glass');
       await anna.fill('#spell-input', 'blåbærsyltetøy');
       assert.equal(await anna.isDisabled('#submit-answers'), false);
       await shot(anna, 'quick-spell-phone-type');
@@ -1259,6 +1546,16 @@ try {
       assert.equal(await tore.locator('.right-was').count(), 0);
       await tore.waitForTimeout(600);
       await shot(tore, 'quick-spell-phone-result-no-text');
+      // The word is on the TV: the letters that were given stay, the seven others land.
+      for (const [page, label] of tvs) {
+        await landed(page);
+        assert.deepEqual(await tvPlaces(page), jam, label);
+        assert.equal(await page.locator('.tv-spell.result .tv-slot.filled').count(), 7);
+        assert.equal(await page.locator('.tv-spell.result .tv-slot.given').count(), 7);
+        await tvFits(page, label);
+      }
+      await shot(tv2, 'quick-spell-tv-gaps-result');
+      assert.deepEqual(await host2.$$eval('.host-wrong li span', (els) => els.map((el) => el.textContent)), ['blabarsyltetoy']);
       go({ type: 'settings', settings: { quickPhoneText: true } });
 
       // Question 3, type the answer (6 seconds): Anna is wrong, Nils is right, Tore is too slow.
@@ -1266,6 +1563,15 @@ try {
       for (const p of all) await p.waitForSelector('#spell-input');
       assert.equal(await anna.locator('.spell, .spell-on-tv').count(), 0);
       assert.equal(await anna.textContent('.phone-question'), 'What is the capital of Norway?');
+      // "Type the answer": the TV gives no letters and no places, only what to do.
+      for (const [page] of tvs) {
+        assert.equal(await page.locator('.tv-spell, .quick-opts').count(), 0);
+        assert.equal(await page.textContent('.quick-style'), 'ABCType the answer');
+        assert.doesNotMatch(await tvText(page), /OSLO/i);
+      }
+      await shot(tv720, 'quick-spell-tv-type-720');
+      assert.equal(await hostText('.host-quick .pts-badge.kind'), 'Type the answer');
+      assert.equal(await host2.locator('.host-letters').count(), 0);
       await anna.fill('#spell-input', 'Bergen');
       await anna.keyboard.press('Enter');
       await nils.fill('#spell-input', ' OSLO ');
@@ -1278,11 +1584,28 @@ try {
       assert.equal(await tore.locator('.own-text').count(), 0);
       await tore.waitForTimeout(600);
       await shot(tore, 'quick-spell-phone-result-slow');
+      for (const [page, label] of tvs) {
+        await landed(page);
+        assert.deepEqual(await tvPlaces(page), lettersOf('Oslo'), label);
+        assert.match((await page.innerText('.quick-verdict')).replace(/\s+/g, ' '), /^1 of 3 got it right .*Nils/);
+      }
+      await shot(tv2, 'quick-spell-tv-type-result');
+      assert.deepEqual(await host2.$$eval('.host-wrong li span', (els) => els.map((el) => el.textContent)), ['Bergen']);
+      await shot(host2, 'quick-spell-host-type-result');
 
       // Question 4: twenty letters fit a phone, also a narrow one.
       await openNext();
       await anna.waitForSelector('.spell');
       assert.equal((await tiles(anna)).length, 20);
+      // Twenty letters are one row on a TV, also at 720p.
+      for (const [page, label] of tvs) {
+        assert.equal((await tvLetters(page)).length, 20);
+        assert.equal((await tvPlaces(page)).length, 20);
+        await tvFits(page, label);
+        await page.waitForTimeout(1300);
+      }
+      await shot(tv2, 'quick-spell-tv-20-letters');
+      await shot(tv720, 'quick-spell-tv-20-letters-720');
       await spellOut(anna, 'Menneskerett');
       await anna.waitForTimeout(350);
       for (const width of [320, 390]) {
@@ -1291,8 +1614,8 @@ try {
         assert.ok(await fitsWidth(anna), `twenty letters fit ${width}px`);
         const sizes = await anna.$$eval('.letter-tile:not(.used), .answer-bar .btn', (els) => els.map((el) => el.getBoundingClientRect()).filter((r) => r.width < 48 || r.height < 48).length);
         assert.equal(sizes, 0, `every letter is at least 48px at ${width}px`);
-        const rows = await anna.$$eval('.spell-slots .slot', (els) => new Set(els.map((el) => Math.round(el.getBoundingClientRect().top))).size);
-        assert.equal(rows, 2, 'twenty places are two rows of ten');
+        const rows = await anna.$$eval('.spell-slots .slot', (els) => new Set(els.map((el) => el.offsetTop)).size); // (offsetTop: not moved by a letter still popping in)
+        assert.equal(rows, 2, `twenty places are two rows of ten at ${width}px`);
         await anna.screenshot({ path: `${shots}/quick-spell-phone-20-letters-${width}.png`, fullPage: true });
       }
       await spellOut(anna, 'Menneskerettighetene');
@@ -1307,10 +1630,28 @@ try {
       await anna.waitForSelector('.verdict-badge.right');
       assert.match(await text(anna), /You wrote: MENNESKERETTIGHETENE/);
       await shot(anna, 'quick-spell-phone-20-letters-result');
-      go({ type: 'next' });
+      for (const [page, label] of tvs) {
+        await landed(page);
+        assert.deepEqual(await tvPlaces(page), lettersOf('Menneskerettighetene'), label);
+        assert.match((await page.innerText('.quick-verdict')).replace(/\s+/g, ' '), /^3 of 3 got it right/);
+        await tvFits(page, label);
+      }
+      await shot(tv2, 'quick-spell-tv-20-letters-result');
+      await shot(tv720, 'quick-spell-tv-20-letters-result-720');
+      assert.equal(await host2.locator('.host-wrong').count(), 0); // nobody got it wrong
+      // The host and the TVs in Norwegian.
+      go({ type: 'settings', settings: { lang: 'no' } });
+      await tv2.waitForFunction(() => /Riktig svar/.test(document.querySelector('.tv-spell-label')?.textContent ?? ''));
+      await host2.waitForFunction(() => document.querySelector('.host-quick .pts-badge.kind')?.textContent === 'Finn ordet i bokstavene');
+      await landed(tv2);
+      await shot(tv2, 'quick-spell-tv-20-letters-result-no');
+      go({ type: 'settings', settings: { lang: 'en' } });
+      await host2.waitForFunction(() => document.querySelector('.host-quick .pts-badge.kind')?.textContent === 'Unscramble the letters');
+      await host2.click('.controls .btn-primary'); // the last result goes straight to the podium
+      await host2.waitForSelector('body[data-phase=over]', { state: 'attached' });
       assert.equal(st().phase, 'over');
       await anna.waitForSelector('.medal');
-      for (const p of all) await p.context().close();
+      for (const p of [...all, host2, tv2, tv720]) await p.context().close();
     } finally {
       await srv2.close();
     }

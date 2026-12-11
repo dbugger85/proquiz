@@ -13,7 +13,7 @@ import { formatGuide, limits, TRUE_FALSE, SOFT_OPTION, SOFT_QUICK_QUESTION } fro
 import { RULES, quickRules, parseReply, LEVELS } from '../lib/aiquiz.js';
 import { decodeShare, textOnly, isShareLink, WEBSITE, MAX_SHARE_CHARS, LINK_VERSION } from '../lib/sharelink.js';
 import { packageSets, BUILT_IN } from '../lib/store-core.js';
-import { validateSet, usedFiles, MAX_CATEGORIES, MAX_SECTION_QUESTIONS } from '../lib/validate.js';
+import { validateSet, usedFiles, isSpelling, MAX_CATEGORIES, MAX_SECTION_QUESTIONS } from '../lib/validate.js';
 import { LANGUAGES } from '../lib/languages.js';
 
 const path = (rel) => fileURLToPath(new URL(rel, import.meta.url));
@@ -21,7 +21,11 @@ const read = (rel) => JSON.parse(readFileSync(path(rel), 'utf8'));
 const SKILL = '../skill/proquiz/';
 const SCRIPT = path(`${SKILL}scripts/quiz_link.py`);
 const BUILD = path('../scripts/skill-build.mjs');
-const QUIZZES = [...BUILT_IN.map((id) => [id, read(`../sets/${id}.json`)]), ...['barnequiz-2', 'lynquiz-barn'].map((n) => [n, read(`../examples/${n}.proquiz.json`).set])];
+// Until step 5 of docs/dev/spelling-plan.md the skill's script does not know the spelling kinds (limits().questionTypes
+// in lib/quizguide.js leaves them out), so the samples are checked here without their anagram. Step 5 removes
+// `known()` again and adds the `bad-letters` cases.
+const known = (set) => (set.kind === 'quick' ? { ...set, sections: set.sections.map((sec) => ({ ...sec, questions: sec.questions.filter((q) => !isSpelling(q)) })) } : set);
+const QUIZZES = [...BUILT_IN.map((id) => [id, known(read(`../sets/${id}.json`))]), ...['barnequiz-2', 'lynquiz-barn'].map((n) => [n, read(`../examples/${n}.proquiz.json`).set])];
 const CASES = read('fixtures/skill-cases.json');
 const has = (cmd, arg) => spawnSync(cmd, [arg]).status === 0;
 const PYTHON = has('python3', '--version');

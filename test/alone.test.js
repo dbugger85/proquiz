@@ -58,6 +58,7 @@ function rightAnswer(state) {
   const q = state.game.q;
   if (q.type === 'multi') return { options: q.correct };
   if (q.type === 'order') return { order: q.correct };
+  if (['anagram', 'gaps', 'spell'].includes(q.type)) return { text: state.game.set.sections[state.game.pos.s].questions[state.game.pos.i].answer }; // a word to spell
   return { option: q.correct[0] };
 }
 
@@ -155,7 +156,7 @@ test('every question answered right, by the rules of a real game, on the sample 
   for (const name of ['quick-sample', 'lynquiz']) {
     const { set, left } = textOnly(load(name));
     let s = startAlone(set, { left, now: 0 });
-    assert.equal(s.of, 15 - left.length, name);
+    assert.equal(s.of, 16 - left.length, name); // 15 to pick and one anagram
     let now = 0;
     let points = 0;
     for (let guard = 0; guard < 100 && s.game.phase !== 'over'; guard++) {
