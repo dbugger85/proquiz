@@ -217,7 +217,7 @@ try {
   assert.equal(await home.textContent('h1'), 'Quizkveld med mobilen som buzzer');
   await home.click('#lang-en');
   // Every tap target is at least 48px.
-  const small = await home.$$eval('button, a.btn, input', (els) => els.filter((el) => el.getBoundingClientRect().height < 48).map((el) => el.id || el.textContent));
+  const small = await home.$$eval('button, a.btn, input', (els) => els.filter((el) => el.getClientRects().length && el.getBoundingClientRect().height < 48).map((el) => el.id || el.textContent));
   assert.deepEqual(small, []);
   // The hosting card: Host a game and Make a quiz, side by side.
   assert.deepEqual(await home.$$eval('.home-host .home-actions a', (els) => els.map((el) => [el.id, el.textContent, el.getAttribute('href')])), [

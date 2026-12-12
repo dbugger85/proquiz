@@ -238,3 +238,10 @@ Microsoft Teams flagged the link to the website as unsafe when the owner shared 
 - **Share with friends** on the "You got a quiz" page makes an Only for playing short link (shortlink-plan.md "Share with friends"). The skill itself can't: its code can't reach the website.
 
 **Tests:** `npm test`, `npm run test:web`, `npm run e2e`, `npm run e2e:web`.
+
+## 2026-12-12: install as an app
+
+Owner: "please also make sure that ProQuiz can be installed as app on phone". The website got a manifest, icons (round-cornered and full-square, from the logo), a service worker that only shows a "No internet" page when a page can't load, and an **Install ProQuiz** card on the front page (Install where the browser offers it, the Share → Add to Home Screen steps on iPhone/iPad). Website only. Chromium reports no installability errors.
+
+**Tests:** `npm test`, `npm run test:web`, `npm run e2e:web` (the front page's 48px check now skips hidden buttons).
+

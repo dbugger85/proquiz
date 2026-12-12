@@ -21,11 +21,19 @@ mkdirSync(path(new URL('sets/files/', out)), { recursive: true });
 for (const f of readdirSync(path(new URL('sets/', root)))) if (f.endsWith('.json')) cpSync(path(new URL(`sets/${f}`, root)), path(new URL(`sets/${f}`, out)));
 cpSync(path(new URL('sets/files/', root)), path(new URL('sets/files/', out)), { recursive: true, filter: (src) => !skip(src) });
 
+// Installing as an app (docs/dev/web.md "Installing as an app"): the manifest, the icons, the service worker and its
+// "no internet" page are website-only, kept in web/app/ so the laptop version never has them.
+for (const f of ['manifest.webmanifest', 'sw.js', 'offline.html']) cpSync(path(new URL(`web/app/${f}`, root)), path(new URL(f, out)));
+cpSync(path(new URL('web/app/icons/', root)), path(new URL('icons/', out)), { recursive: true });
+cpSync(path(new URL('web/app/install.js', root)), path(new URL('js/install.js', out)));
+
 // Every page says it is the website version (env.js reads this, so `wrangler dev` on localhost counts as hosted too).
 for (const f of readdirSync(path(out))) {
   if (!f.endsWith('.html')) continue;
   const file = new URL(f, out);
-  const html = readFileSync(path(file), 'utf8').replace('<meta charset="utf-8">', '<meta charset="utf-8">\n  <meta name="proquiz" content="hosted">');
+  // …and can be installed as an app (the manifest, the iPhone icon, and the script that registers the service worker)
+  const app = '\n  <link rel="manifest" href="/manifest.webmanifest">\n  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">\n  <script type="module" src="/js/install.js"></script>';
+  const html = readFileSync(path(file), 'utf8').replace('<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta name="proquiz" content="hosted">${app}`);
   if (!html.includes('name="proquiz"')) throw new Error(`${f}: no <meta charset> to stamp after`);
   writeFileSync(path(file), html);
 }

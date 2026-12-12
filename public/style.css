@@ -7982,6 +7982,8 @@ button.accent:focus-visible span {
   margin: 0.8rem 0 0;
   max-width: 34ch;
 }
+/* Install ProQuiz (website front page): the button only where the browser offers to install (Android) */
+.home-install [hidden] { display: none !important; }
 .home-card {
   background: var(--glass);
   border: 1px solid var(--edge);

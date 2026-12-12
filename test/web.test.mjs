@@ -138,6 +138,23 @@ test('pages: the front page, the host and TV pages, and a room’s phone and TV 
   assert.equal((await get('/join.html')).status, 307);
 });
 
+test('installing as an app: every page links the manifest, and the manifest, icons, service worker and offline page are there', async () => {
+  for (const path of ['/', '/host', '/editor', '/play', '/quiz', '/display']) {
+    const html = await (await get(path)).text();
+    assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest">/, path);
+    assert.match(html, /<script type="module" src="\/js\/install\.js"><\/script>/, path);
+  }
+  const manifest = await (await get('/manifest.webmanifest')).json();
+  assert.equal(manifest.start_url, '/');
+  assert.equal(manifest.display, 'standalone');
+  for (const icon of manifest.icons) {
+    const r = await get(icon.src);
+    assert.equal(r.status, 200, icon.src);
+    assert.equal(r.headers.get('content-type'), 'image/png');
+  }
+  for (const path of ['/sw.js', '/js/install.js', '/offline', '/icons/apple-touch-icon.png']) assert.equal((await get(path)).status, 200, path);
+});
+
 test('addresses: a lower-case code is tidied, a wrong one goes back to the front page, /api/ is not here', async () => {
   const lower = await get('/r/abcdef/display');
   assert.equal(lower.status, 302);

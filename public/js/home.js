@@ -72,3 +72,29 @@ $('#tv-btn').addEventListener('click', () => {
 });
 
 input.focus();
+
+// Install as an app (docs/dev/web.md "Installing as an app"). Android's Chrome offers it (beforeinstallprompt): the
+// card's button opens its install window. An iPhone or iPad can't be asked from a page, so the card shows the steps.
+// Never in the installed app itself.
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let offer = null;
+if (!installed && apple) {
+  $('#install-ios').hidden = false;
+  $('#install-card').hidden = false;
+}
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); // our own card instead of the browser's bar
+  offer = e;
+  $('#install-btn').hidden = false;
+  $('#install-card').hidden = installed;
+});
+$('#install-btn').addEventListener('click', async () => {
+  if (!offer) return;
+  offer.prompt();
+  const { outcome } = await offer.userChoice;
+  offer = null;
+  $('#install-btn').hidden = true;
+  if (outcome === 'accepted') $('#install-card').hidden = true;
+});
+addEventListener('appinstalled', () => ($('#install-card').hidden = true));
