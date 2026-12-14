@@ -40,7 +40,7 @@ This file holds the owner's decisions, the status and the open items. What was b
 
 ## Status and open items (2026-12-11)
 
-**Latest release: v2.10.0 (2026-12-11), website deployed the same day.** Everything built up to 2026-12-11 is released and live; nothing is waiting to be released.
+**Latest release: v2.11.0 (2026-12-14), website deployed the same day.** Everything built up to 2026-12-14 is released and live; nothing is waiting to be released.
 
 **Waiting for the owner (2026-12-11):**
 - Set the reports password once, from the project folder: `cd ~/Work/proquiz && npx wrangler secret put SHARE_ADMIN` (a long one). Until then `/admin/reports` stays closed and a quiz hidden after three reports can't be looked at.
@@ -49,7 +49,7 @@ This file holds the owner's decisions, the status and the open items. What was b
 - Real phones: the name field and the top list at the end of a short link; Share with friends on an iPhone (the share sheet).
 - The old workers.dev address must never be turned off (`workers_dev = true`): it sends pages on from 2026-12-12 11:00 UTC (`MOVE_AFTER` in wrangler.toml) and answers older laptops.
 
-**Releases 2026-12-10/11:** 2.5.0 (easy to share, host from a phone), 2.6.0 (play alone and challenge a friend, the Claude skill), 2.7.0 (link at the end, music when playing alone, Play alone on the front page), 2.7.1 (your own quizzes played alone with pictures and sound), 2.7.2 (glass look for Play alone), 2.8.0 (spelling questions, short links with pictures), 2.9.0 (top list, Report this quiz, hidden from search engines), 2.10.0 (play links, Only for playing, Share with friends, the new address, the skill asks which kind).
+**Releases 2026-12-10/11:** 2.5.0 (easy to share, host from a phone), 2.6.0 (play alone and challenge a friend, the Claude skill), 2.7.0 (link at the end, music when playing alone, Play alone on the front page), 2.7.1 (your own quizzes played alone with pictures and sound), 2.7.2 (glass look for Play alone), 2.8.0 (spelling questions, short links with pictures), 2.9.0 (top list, Report this quiz, hidden from search engines), 2.10.0 (play links, Only for playing, Share with friends, the new address, the skill asks which kind), 2.11.0 on 2026-12-14 (the website can be installed as an app on a phone).
 
 **Release v2.4.0** (2026-10-11: song clips, quiz languages, Quick quiz reveal, editor tidy-up; commit 0a2c875). Releases this weekend: 2.0.0, 2.0.1, 2.0.2, 2.1.0 (picture search), 2.2.0 (tick-all / put-in-order questions, reactions, 100 players, 16 colours), 2.2.1 (icon, new-version notice, review fixes), 2.3.0 (Update now, louder defaults, archive, quiz description and cover, versioned export), 2.3.1 (Quit ProQuiz).
 

@@ -239,7 +239,7 @@ Microsoft Teams flagged the link to the website as unsafe when the owner shared 
 
 **Tests:** `npm test`, `npm run test:web`, `npm run e2e`, `npm run e2e:web`.
 
-## 2026-12-12: install as an app
+## 2026-12-12: install as an app — released as v2.11.0 on 2026-12-14
 
 Owner: "please also make sure that ProQuiz can be installed as app on phone". The website got a manifest, icons (round-cornered and full-square, from the logo), a service worker that only shows a "No internet" page when a page can't load, and an **Install ProQuiz** card on the front page (Install where the browser offers it, the Share → Add to Home Screen steps on iPhone/iPad). Website only. Chromium reports no installability errors.
 
